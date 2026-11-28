@@ -176,3 +176,69 @@ Cada criterio de aceptación (CA) debe quedar cubierto por al menos una prueba a
 - **CA2** No se puede desactivar el último administrador activo.
 - **CA3** Los meseros inactivos no aparecen para asignar pedidos ni pueden iniciar sesión.
 - **Desviaciones:** alcance según D50. Usuario de 3 a 30 caracteres guardado en minúsculas (`V2` conserva `varchar(40)`, así que los usuarios ya creados no se ven afectados); el cambio de rol queda fuera de la HU. El último administrador activo se protege con `FOR UPDATE` sobre los administradores activos, para serializar desactivaciones simultáneas. Un usuario desactivado no inicia sesión y su token se rechaza en cada petición (D24); sigue pendiente el refresco del rol con `/auth/me` al arrancar que se anotó en HU-01. Pantalla `/usuarios` solo para A; las pruebas del formulario y del diálogo viven en `users-page.spec.ts`.
+
+---
+
+## Épica 9 · Ajustes de revisión
+
+Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Decisiones D52 a D56.
+
+### LCV-HU-22 · CRUD de categorías ⬜
+- **CA1** El Administrador crea, edita y elimina categorías desde Menú; el nombre es obligatorio y único.
+- **CA2** No se puede eliminar una categoría con productos asociados → 409 con mensaje claro.
+- **CA3** En "Nuevo producto" y "Editar producto" la categoría se elige de una lista con las categorías existentes.
+
+### LCV-HU-23 · Formulario de producto según la demo ⬜
+- **CA1** Se retira el campo "Ícono o emoji"; el producto muestra el ícono por defecto como en la demo.
+- **CA2** "Lote inicial" y "Temporada" dejan de marcarse "(opcional)" y se muestran como secciones desplegables.
+- **CA3** Con cantidad inicial > 0 la fecha de vencimiento es obligatoria y no puede estar en el pasado; con temporada, "Disponible hasta" es obligatoria.
+
+### LCV-HU-24 · Volver a la vista completa del inventario ⬜
+- **CA1** Tras filtrar con una tarjeta de indicador, "Ver todos" (o un segundo clic en la tarjeta activa) quita el filtro y la tabla vuelve a su estado inicial.
+
+### LCV-HU-25 · Tipos de salida configurables ⬜
+- **CA1** El Administrador crea, edita, activa/desactiva y elimina tipos de salida de inventario (D53).
+- **CA2** "Registrar salida" lista solo los tipos activos; un tipo usado en movimientos no se elimina (409), solo se desactiva.
+- **CA3** Migración que crea la tabla con los tipos actuales y conserva los movimientos existentes.
+
+### LCV-HU-26 · Exportaciones CSV ⬜
+- **CA1** Exportar ventas, inventario y movimientos en CSV, copiando y adaptando Proto (`reports-page.html:9-15`, `movements-page.html:68`).
+- **CA2** Exportar el informe de caja (turno, movimientos, arqueo y conciliación por medio) en CSV.
+- **CA3** Solo el Administrador; los archivos se abren bien en Excel (UTF-8 con BOM, separador consistente).
+
+### LCV-HU-27 · Campana del mesero con pedidos por recoger ⬜
+- **CA1** Al tocar la campana se listan los pedidos listos para recoger con número de pedido y mesa.
+- **CA2** Desde la lista se marca "Entregado" y el contador de la campana se actualiza.
+
+### LCV-HU-28 · Avisos en Preparación ⬜
+- **CA1** Al tocar el aviso (o la campana) en el tablero de Preparación se ve el mensaje completo de la notificación.
+
+### LCV-HU-29 · Cobrar cuenta desde el detalle de la mesa ⬜
+- **CA1** Administrador y Cajero ven "Cobrar cuenta" en el detalle de una mesa con cuenta abierta y abre el mismo cobro de HU-17.
+- **CA2** Sin turno abierto se informa que el Administrador debe abrir la caja.
+
+### LCV-HU-30 · Caja solo para el Administrador ⬜
+- **CA1** Apertura, movimientos, arqueo y cierre solo para el Administrador (D52); el Cajero recibe 403 en esos endpoints y no ve la página de Arqueo.
+- **CA2** El Cajero sigue cobrando cuentas y reimprimiendo facturas con el turno abierto por el Administrador.
+- **CA3** Se actualizan `docs/01-especificacion-funcional.md` §1 y §7 y `docs/03-api.md`.
+
+### LCV-HU-31 · Validaciones y disposición del arqueo ⬜
+- **CA1** La base inicial debe ser mayor que cero (backend y frontend) (D54).
+- **CA2** Ningún campo del arqueo ni de los movimientos acepta valores negativos (validación en DTO y `min="0"` en los campos).
+- **CA3** El resumen "Total contado / Efectivo esperado / Diferencia / Resultado" se muestra en la parte superior de la página, como en Proto.
+
+### LCV-HU-32 · Conciliación de datáfono y transferencias ⬜
+- **CA1** Al cobrar por transferencia la referencia bancaria es obligatoria y queda en la factura (D55).
+- **CA2** En el arqueo el Administrador digita lo reportado por datáfono y por transferencias; se muestra esperado (facturas del turno por medio), reportado, diferencia y estado (Pendiente, Exacto, Faltante, Sobrante).
+- **CA3** El cierre se bloquea si un medio con facturas en el turno no tiene reportado; las diferencias no bloquean y quedan guardadas por turno y medio.
+- **CA4** Listado de facturas del turno por medio para revisarlas una por una.
+- Copiar y adaptar de Proto: `V7__create_cash_reconciliation.sql`, `CashReconciliation`, `CashResult.ofReconciliation`, `CashService.close`. Partir en encargo backend y frontend.
+
+### LCV-HU-33 · Caja y Arqueo según la demo ⬜
+- **CA1** Dos páginas: "Caja" (Administrador y Cajero: cuentas abiertas y facturas de hoy) y "Arqueo de caja" (solo Administrador: turno, movimientos, conteo y cierre) (D56).
+- **CA2** Caja muestra las tarjetas Cuentas abiertas, Total por cobrar, Facturas hoy y Cobrado hoy; cada cuenta tiene "Ver detalle completo" y "Cobrar cuenta".
+- **CA3** "Facturas emitidas hoy" es una tabla con Número, Hora, Mesa, Cliente, Medio de pago, Total e Imprimir.
+- **CA4** Tras cerrar, el turno se ve "Cerrado" con su resultado y el botón "Abrir nuevo turno".
+- **CA5** Formulario de movimiento en orden Tipo, Concepto, Valor; en el cobro, aprobación de datáfono hasta 40 caracteres y documento/NIT hasta 20.
+- **CA6** El conteo se guarda con "Guardar conteo"; "Limpiar conteo" pide confirmación (D56).
+
