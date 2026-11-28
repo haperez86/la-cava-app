@@ -91,7 +91,7 @@ PENDIENTE ──(Preparación: iniciar)──▶ EN_PREPARACION ──(Preparaci
 - Ranking de **productos más vendidos** (unidades y valor), ventas por medio de pago.
 - Detalle de cuentas con reimpresión de factura.
 - Exportación a Excel (`.xlsx`) con resumen, ranking y detalle.
-- Dashboard: ventas cobradas hoy, pedidos activos (y cuántos listos), mesas ocupadas, por cobrar; para el Administrador también el producto top del mes y las alertas de inventario.
+- Dashboard: ventas cobradas hoy, pedidos activos (y cuántos listos), mesas ocupadas, por cobrar; estado de las mesas (primeras 8) y actividad reciente (últimos 6 pedidos) como en la demo; para el Administrador también el producto top del mes y las alertas de inventario.
 
 ## 9. Usuarios
 - Crear (usuario único, nombre, rol, contraseña de mínimo 8 caracteres), activar o desactivar y restablecer contraseña.

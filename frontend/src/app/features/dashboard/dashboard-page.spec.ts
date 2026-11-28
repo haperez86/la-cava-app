@@ -4,17 +4,62 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { fakeSseClient } from '../../core/notifications/testing';
 import { REFRESH_BURST_MS } from '../../core/notifications/sse-client';
-import { Dashboard } from './dashboard.model';
+import { DiningTable } from '../tables/tables.model';
+import { Dashboard, DashboardActivity } from './dashboard.model';
 import { DashboardPage, NO_SALES_THIS_MONTH } from './dashboard-page';
 import { DASHBOARD_URL } from './dashboard.service';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const TABLES: readonly DiningTable[] = [
+  {
+    id: 1,
+    number: 1,
+    active: true,
+    status: 'OCCUPIED',
+    stage: 'READY',
+    openOrders: 2,
+    total: 76000,
+    waiterName: 'Laura Gómez',
+  },
+  {
+    id: 2,
+    number: 2,
+    active: true,
+    status: 'FREE',
+    stage: null,
+    openOrders: 0,
+    total: 0,
+    waiterName: null,
+  },
+];
+
+const ACTIVITY: readonly DashboardActivity[] = [
+  {
+    id: 9,
+    tableNumber: 1,
+    waiterName: 'Laura Gómez',
+    createdAt: '2026-11-30T22:10:00Z',
+    status: 'READY',
+    total: 76000,
+  },
+  {
+    id: 8,
+    tableNumber: 2,
+    waiterName: 'Camila Torres',
+    createdAt: '2026-11-30T21:50:00Z',
+    status: 'PENDING',
+    total: 18000,
+  },
+];
 
 const DAY: Omit<Dashboard, 'admin'> = {
   salesToday: { total: 125000, bills: 3 },
   activeOrders: { count: 5, ready: 2 },
   occupiedTables: { occupied: 4, total: 8 },
   receivable: { total: 96000, tables: 3 },
+  tables: TABLES,
+  activity: ACTIVITY,
 };
 
 const ADMIN: Dashboard = {
@@ -76,11 +121,13 @@ describe('DashboardPage (LCV-HU-19)', () => {
     expect(root.querySelector('[data-testid="dashboard-admin"]')).toBeNull();
     expect(root.querySelector('[data-testid="card-top"]')).toBeNull();
     expect(root.querySelector('[data-testid="card-out"]')).toBeNull();
+    expect(root.querySelector('[data-testid="alerts-title"]')).toBeNull();
   });
 
   it('CA2 the administrator sees the top product of the month and the three inventory alerts', async () => {
     await open(ADMIN);
 
+    expect(text('alerts-title')).toBe('Alertas de inventario');
     expect(text('card-top-value')).toBe('Copa de Malbec');
     expect(text('card-top')).toContain('14 unidades');
     expect(text('card-top')).toMatch(/252\.000/);
@@ -103,6 +150,31 @@ describe('DashboardPage (LCV-HU-19)', () => {
     expect(href('card-out')).toBe('/inventario?state=OUT');
     expect(href('card-expiring')).toBe('/inventario?state=EXPIRING');
     expect(href('card-expired')).toBe('/inventario?state=HAS_EXPIRED');
+  });
+
+  it('CA3 the dashboard shows the table states and a link to all tables', async () => {
+    await open(ADMIN);
+
+    expect(text('tables-title')).toBe('Estado de las mesas');
+    const tiles = Array.from(root.querySelectorAll<HTMLElement>('[data-testid="dashboard-table"]'));
+    expect(tiles.length).toBe(2);
+    expect(tiles[0].textContent).toContain('Mesa 1');
+    expect(tiles[0].textContent).toContain('Listo para recoger');
+    expect(tiles[1].textContent).toContain('Sin pedidos abiertos');
+    expect(root.querySelector('[data-testid="tables-all"]')?.getAttribute('href')).toBe('/mesas');
+  });
+
+  it('CA3 the dashboard shows recent orders with their status and total', async () => {
+    await open(ADMIN);
+
+    expect(text('activity-title')).toBe('Actividad reciente');
+    const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-testid="activity-row"]'));
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('Pedido #9 · Mesa 1');
+    expect(rows[0].textContent).toContain('Laura Gómez');
+    expect(rows[0].textContent).toContain('Listo');
+    expect(rows[0].textContent).toMatch(/76\.000/);
+    expect(root.querySelector('[data-testid="activity-all"]')?.getAttribute('href')).toBe('/pedidos');
   });
 
   it('CA1 reloads on order-changed (D43) with a single request per burst', async () => {
