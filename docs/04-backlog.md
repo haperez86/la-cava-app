@@ -156,9 +156,10 @@ Cada criterio de aceptación (CA) debe quedar cubierto por al menos una prueba a
 
 ## Épica 7 · Informes y dashboard
 
-### LCV-HU-19 · Dashboard ⬜
+### LCV-HU-19 · Dashboard ✅
 - **CA1** Ventas cobradas hoy, pedidos activos (y cuántos listos), mesas ocupadas y por cobrar.
 - **CA2** Para el Administrador, además: producto más vendido del mes, agotados, por vencer y con lotes vencidos (con acceso al inventario filtrado).
+- **Desviaciones:** definiciones según D48. Consultas propias con `JdbcTemplate` (de Proto solo la estructura por capas). Las tres alertas cuentan productos ("con lotes vencidos" = `HAS_EXPIRED`, corrección de la revisión). "Por cobrar" incluye mesas desactivadas con pedidos abiertos. `/inventario` acepta `?state=` para los enlaces. Se borró `features/home`. Pendiente menor: la prueba de alertas fija `expired = 1` en vez de compararlo con `GET /inventory?state=HAS_EXPIRED`.
 
 ### LCV-HU-20 · Informe mensual y Excel ⬜
 - **CA1** Por mes: pedidos, consumo, recaudado, saldo por cobrar, ranking de más vendidos y medios de pago.

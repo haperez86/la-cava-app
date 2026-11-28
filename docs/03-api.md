@@ -113,5 +113,7 @@ HU-16 (D44), turno de caja. `CashSessionResponse`: `{id, status: "OPEN"|"CLOSED"
 | GET | `/reports/monthly?month=YYYY-MM` | A | Indicadores, top productos, medios de pago y detalle de cuentas |
 | GET | `/reports/monthly.xlsx?month=YYYY-MM` | A | Excel con hojas Resumen, Top productos y Detalle |
 
+`GET /reports/dashboard` (D48; "hoy" y "mes" con el `Clock` en hora de Bogotá) → 200 con `{salesToday:{total, bills}, activeOrders:{count, ready}, occupiedTables:{occupied, total}, receivable:{total, tables}, admin?}`. `admin` solo viaja para A (para C la clave no existe): `{topProduct:{productId, name, units, value}|null, outOfStock, expiring, expired}`, con `topProduct` null si el mes no tiene ventas y `outOfStock` y `expiring` iguales a los de `GET /inventory/summary` y `expired` = productos con lotes vencidos (los de `GET /inventory?state=HAS_EXPIRED`, no unidades). M y P → 403. El frontend enlaza las alertas a `/inventario?state=OUT|EXPIRING|HAS_EXPIRED`.
+
 ## Usuarios
 `GET /users`, `POST /users`, `PATCH /users/{id}/active`, `POST /users/{id}/password` — solo A. `GET /users/waiters` (A, C): meseros activos para asignar pedidos.

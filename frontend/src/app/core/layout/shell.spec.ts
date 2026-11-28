@@ -4,7 +4,6 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Home } from '../../features/home/home';
 import { AuthService } from '../auth/auth.service';
 import { Role } from '../auth/role';
 import { storeTestSession } from '../auth/testing';
@@ -30,7 +29,7 @@ describe('Shell', () => {
             path: '',
             component: Shell,
             children: [
-              { path: 'dashboard', component: Home },
+              { path: 'dashboard', component: Blank },
               { path: 'mesas', component: Blank },
               { path: 'pedidos', component: Blank },
               { path: 'preparacion', component: Blank },
@@ -72,7 +71,6 @@ describe('Shell', () => {
     const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
     expect(root.querySelector('.brand app-brand-logo')).not.toBeNull();
     expect(root.querySelector('[data-testid="api-status"]')?.textContent).toContain('API conectada');
-    expect(root.querySelector('[data-testid="home-health"]')?.textContent).toContain('operativas');
   });
 
   it('the sidebar shows the La Cava logo as an accessible inline SVG instead of the "C" mark', async () => {

@@ -20,7 +20,7 @@ export const routes: Routes = [
         path: 'dashboard',
         title: 'Dashboard · La Cava',
         data: { roles: ['ADMIN', 'CASHIER'] },
-        loadComponent: () => import('./features/home/home').then((m) => m.Home),
+        loadComponent: () => import('./features/dashboard/dashboard-page').then((m) => m.DashboardPage),
       },
       {
         path: 'mesas',

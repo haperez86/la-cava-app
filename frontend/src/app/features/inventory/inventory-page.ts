@@ -1,5 +1,6 @@
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { Component, DestroyRef, inject, signal, viewChild } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { formatIsoDate } from '../../shared/dates/business-date';
@@ -51,6 +52,11 @@ export function writeOffMessage(result: WriteOffResult): string {
 
 const EMPTY_SUMMARY: InventorySummary = { outOfStock: 0, lowStock: 0, expiring: 0, expiredUnits: 0, seasons: [] };
 
+/** Filtro de estado válido de `?state=` o null (D48). */
+export function initialState(value: string | null): InventoryStateFilter | null {
+  return INVENTORY_STATE_FILTERS.find((f) => f.value !== null && f.value === value)?.value ?? null;
+}
+
 type OpenDialog = 'none' | 'entry' | 'output' | 'writeOff';
 
 /**
@@ -84,7 +90,10 @@ export class InventoryPage {
 
   protected readonly q = signal('');
   protected readonly categoryId = signal<number | null>(null);
-  protected readonly state = signal<InventoryStateFilter | null>(null);
+  /** Filtro inicial desde `?state=` (enlaces del dashboard, D48); un valor desconocido se ignora. */
+  protected readonly state = signal<InventoryStateFilter | null>(
+    initialState(inject(ActivatedRoute).snapshot.queryParamMap.get('state')),
+  );
   protected readonly season = signal<string | null>(null);
   protected readonly page = signal(0);
   protected readonly rows = signal<readonly InventoryRow[]>([]);
