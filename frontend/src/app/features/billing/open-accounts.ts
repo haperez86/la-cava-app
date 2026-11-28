@@ -1,11 +1,11 @@
 import { Component, inject, input, output, signal } from '@angular/core';
 import { problemMessage } from '../../core/http/problem';
 import { refreshOnOrderChange, refreshOnReconnect } from '../../core/notifications/sse-client';
-import { ToastService } from '../../core/notifications/toast.service';
-import { CopCurrencyPipe, formatCop } from '../../shared/pipes/cop-currency.pipe';
+import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { Bill, OpenAccount } from './billing.model';
 import { BillingService } from './billing.service';
 import { PayDialog } from './pay-dialog';
+import { PaymentDone } from './payment-done';
 
 export const NO_OPEN_ACCOUNTS = 'No hay cuentas pendientes.';
 export const SHIFT_REQUIRED = 'La caja no está abierta. Ábrela para poder cobrar.';
@@ -22,13 +22,12 @@ export function undeliveredText(count: number): string {
  */
 @Component({
   selector: 'app-open-accounts',
-  imports: [PayDialog, CopCurrencyPipe],
+  imports: [PayDialog, PaymentDone, CopCurrencyPipe],
   templateUrl: './open-accounts.html',
   styleUrl: './open-accounts.scss',
 })
 export class OpenAccounts {
   readonly #service = inject(BillingService);
-  readonly #toast = inject(ToastService);
 
   /** Hay un turno de caja abierto. */
   readonly shiftOpen = input.required<boolean>();
@@ -45,6 +44,8 @@ export class OpenAccounts {
   protected readonly loadError = signal('');
   /** Cuenta que se está cobrando en el modal. */
   protected readonly paying = signal<OpenAccount | null>(null);
+  /** Factura recién emitida: "Pago registrado" con "Imprimir factura" (HU-18 CA1). */
+  protected readonly paid = signal<Bill | null>(null);
 
   constructor() {
     void this.load();
@@ -66,10 +67,7 @@ export class OpenAccounts {
 
   protected onPaid(bill: Bill): void {
     this.paying.set(null);
-    const change = bill.changeAmount;
-    this.#toast.success(
-      `Factura ${bill.number} emitida` + (change ? `. Vueltas: ${formatCop(change)}.` : '.'),
-    );
+    this.paid.set(bill);
     this.changed.emit();
     void this.load();
   }

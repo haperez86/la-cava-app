@@ -140,9 +140,11 @@
 
 <app-open-accounts
   [shiftOpen]="!!session()"
-  (changed)="load(true)"
+  (changed)="load(true); billsReload.set(billsReload() + 1)"
   (openShiftRequested)="focusOpening()"
 />
+
+<app-issued-bills [reloadKey]="billsReload()" />
 
 @if (session(); as s) {
   <app-cash-count [session]="s" (saved)="session.set($event)" (closeRequested)="closing.set($event)" />

@@ -95,9 +95,9 @@ Al reconectar, el cliente pide un ticket nuevo y vuelve a consultar `unread` y l
 | PUT | `/cash/current/count` | A, C | `{counts:[{denomination, quantity}]}` |
 | POST | `/cash/current/close` | A, C | |
 | GET | `/billing/open-accounts` | A, C | Mesas con cuenta abierta: ítems consolidados, total y pedidos no entregados |
-| POST | `/billing/tables/{tableId}/pay` | A, C | `{paymentMethod, receivedAmount?, approvalCode?, customerName?, customerDoc?, customerEmail?}` → factura. 409 sin caja abierta o sin saldo; 422 por validaciones |
-| GET | `/billing/bills` | A, C | Filtros `from`, `to`; por defecto hoy |
-| GET | `/billing/bills/{number}` | A, C | Detalle para imprimir |
+| POST | `/billing/tables/{tableId}/pay` | A, C | `{paymentMethod, receivedAmount?, approvalCode?, customerName?, customerDoc?, customerEmail?}` → factura completa (misma forma que el detalle, con `waiterNames` y `business`). 409 sin caja abierta o sin saldo; 422 por validaciones |
+| GET | `/billing/bills` | A, C | Filtros `from`, `to` (`YYYY-MM-DD`, inclusivos, hora de Bogotá); por defecto hoy; `from` > `to` → 400. Lista `[{number, tableNumber, paymentMethod, total, cashierName, customerName, createdAt}]`, la más reciente primero (D47) |
+| GET | `/billing/bills/{number}` | A, C | Detalle para imprimir: `{id, number, tableId, tableNumber, paymentMethod, approvalCode, receivedAmount, changeAmount, total, customerName, customerDoc, customerEmail, cashierName, createdAt, lines[{productId, productName, unitPrice, quantity, subtotal}], waiterNames[], business{name, tagline, nit, address, phone}}`. 404 si no existe (D47) |
 
 HU-16 (D44), turno de caja. `CashSessionResponse`: `{id, status: "OPEN"|"CLOSED", openingAmount, openedAt, openedByName, closedAt, closedByName, cashSales, cashIn, cashOut, expectedCash, countedCash, difference, result: "EXACT"|"SHORT"|"OVER"|null, counts:[{denomination, quantity, subtotal}], movements:[{id, type, typeLabel, amount, reason, userName, createdAt}]}`. `expectedCash` = `openingAmount` + `cashSales` + `cashIn` − `cashOut`; `cashSales` es la suma de las facturas `CASH` del turno (HU-17; transferencias y datáfono no cuentan). `countedCash`, `difference` y `result` son `null` mientras no haya conteo; `result` sale de `difference` = contado − esperado (0 → `EXACT` "Cuadre exacto", < 0 → `SHORT` "Faltante", > 0 → `OVER` "Sobrante"). Al cerrar se guardan `expectedCash`, `countedCash` y `difference`. Solo A y C (M y P → 403).
 - `GET /cash/current`: 200 con el turno abierto o 204 sin cuerpo si no hay.

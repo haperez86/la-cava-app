@@ -5,6 +5,7 @@ import { refreshOnOrderChange, refreshOnReconnect } from '../../core/notificatio
 import { ToastService } from '../../core/notifications/toast.service';
 import { formatBusinessDateTime } from '../../shared/dates/business-date';
 import { CopCurrencyPipe, formatCop } from '../../shared/pipes/cop-currency.pipe';
+import { IssuedBills } from '../billing/issued-bills';
 import { OpenAccounts } from '../billing/open-accounts';
 import { ConfirmDialog } from '../inventory/confirm-dialog';
 import { CashCount } from './cash-count';
@@ -31,7 +32,7 @@ export function closeMessage(session: CashSession): string {
  */
 @Component({
   selector: 'app-cash-page',
-  imports: [FormField, CashMovementForm, CashCount, ConfirmDialog, CopCurrencyPipe, OpenAccounts],
+  imports: [FormField, CashMovementForm, CashCount, ConfirmDialog, CopCurrencyPipe, OpenAccounts, IssuedBills],
   templateUrl: './cash-page.html',
   styleUrl: './cash-page.scss',
 })
@@ -52,6 +53,8 @@ export class CashPage {
   /** Turno con el conteo ya guardado que espera la confirmación del cierre. */
   protected readonly closing = signal<CashSession | null>(null);
   protected readonly closeBusy = signal(false);
+  /** Sube tras un cobro para que "Facturas emitidas hoy" se recargue (HU-18). */
+  protected readonly billsReload = signal(0);
 
   protected readonly openingModel = signal({ openingAmount: 0 });
   protected readonly openingForm = form(this.openingModel, (p) => {

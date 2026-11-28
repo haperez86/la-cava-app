@@ -1,0 +1,21 @@
+@use '../inventory/modal';
+
+@include modal.modal-shell(480px);
+@include modal.modal-actions;
+
+.order-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.total-line {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 0 4px;
+  font-weight: 700;
+  font-size: 17px;
+}

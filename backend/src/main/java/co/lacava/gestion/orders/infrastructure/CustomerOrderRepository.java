@@ -31,6 +31,9 @@ public interface CustomerOrderRepository
     List<CustomerOrder> findForUpdateByTableAndStatus(@Param("tableId") Long tableId,
             @Param("statuses") Collection<OrderStatus> statuses);
 
+    /** Pedidos cerrados con una factura, del más antiguo al más reciente (detalle de la factura, D47). */
+    List<CustomerOrder> findByBillIdOrderByCreatedAtAscIdAsc(Long billId);
+
     /** Pedidos de la mesa en los estados indicados, del más antiguo al más reciente. */
     List<CustomerOrder> findByTableIdAndStatusInOrderByCreatedAtAscIdAsc(Long tableId,
             Collection<OrderStatus> statuses);

@@ -65,3 +65,7 @@
     (closed)="paying.set(null)"
   />
 }
+
+@if (paid(); as bill) {
+  <app-payment-done [bill]="bill" (closed)="paid.set(null)" />
+}

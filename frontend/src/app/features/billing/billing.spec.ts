@@ -3,7 +3,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { REFRESH_BURST_MS } from '../../core/notifications/sse-client';
 import { fakeSseClient } from '../../core/notifications/testing';
+import { HtmlPrinter, PRINT_ERROR } from '../../core/print/print-html';
 import { ToastService } from '../../core/notifications/toast.service';
+import { billHtml } from './bill-ticket';
 import { Bill, OpenAccount } from './billing.model';
 import { BillingService, OPEN_ACCOUNTS_URL, payUrl } from './billing.service';
 import { NO_OPEN_ACCOUNTS, OpenAccounts, SHIFT_REQUIRED, undeliveredText } from './open-accounts';
@@ -45,6 +47,14 @@ const BILL: Bill = {
   cashierName: 'Camila Torres',
   createdAt: '2026-11-28T15:00:00Z',
   lines: ACCOUNT.items,
+  waiterNames: ['Laura Gómez', 'Andrés Rojas'],
+  business: {
+    name: 'LA CAVA',
+    tagline: 'Copas y Tablas',
+    nit: '900.000.000-0 (demo)',
+    address: 'Calle 1 # 2-3',
+    phone: '300 000 0000',
+  },
 };
 
 describe('BillingService (LCV-HU-17)', () => {
@@ -92,6 +102,7 @@ describe('OpenAccounts (LCV-HU-17)', () => {
   let sse: ReturnType<typeof fakeSseClient>;
   let changed: number;
   let openRequested: number;
+  let print: ReturnType<typeof vi.fn>;
 
   const $ = (selector: string) => root.querySelector<HTMLElement>(selector);
   const text = (selector: string) => $(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
@@ -141,8 +152,14 @@ describe('OpenAccounts (LCV-HU-17)', () => {
 
   beforeEach(() => {
     sse = fakeSseClient();
+    print = vi.fn().mockResolvedValue(undefined);
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), sse.provider],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        sse.provider,
+        { provide: HtmlPrinter, useValue: { print } },
+      ],
     });
     http = TestBed.inject(HttpTestingController);
     toast = TestBed.inject(ToastService);
@@ -261,7 +278,6 @@ describe('OpenAccounts (LCV-HU-17)', () => {
 
   it('CA4 a successful payment posts the body, shows the invoice with the change, closes the modal and reloads', async () => {
     await openDialog();
-    const success = vi.spyOn(toast, 'success');
 
     await type('#pay-received', '120000');
     await type('#pay-name', '  Ana Pérez ');
@@ -277,8 +293,9 @@ describe('OpenAccounts (LCV-HU-17)', () => {
     http.expectOne(OPEN_ACCOUNTS_URL).flush([]);
     await flush();
 
-    expect(success).toHaveBeenCalledWith(expect.stringContaining('LC-2026-00001'));
-    expect(success).toHaveBeenCalledWith(expect.stringContaining('8.000'));
+    expect(text('app-payment-done h3')).toBe('Pago registrado');
+    expect(text('[data-testid="paid-number"]')).toContain('LC-2026-00001');
+    expect(text('[data-testid="paid-change"]')).toContain('8.000');
     expect($('app-pay-dialog')).toBeNull();
     expect(changed).toBe(1);
     expect(text('[data-testid="no-accounts"]')).toBe(NO_OPEN_ACCOUNTS);
@@ -300,6 +317,52 @@ describe('OpenAccounts (LCV-HU-17)', () => {
     expect(error).toHaveBeenCalledWith('La mesa no tiene pedidos abiertos para cobrar.');
     expect($('app-pay-dialog')).toBeNull();
     expect(changed).toBe(1);
+  });
+
+  async function payAndOpenReceipt(bill: Bill): Promise<void> {
+    await openDialog();
+    await click('[data-testid="confirm-pay"]');
+    http.expectOne(payUrl(7)).flush(bill);
+    await flush();
+    http.expectOne(OPEN_ACCOUNTS_URL).flush([]);
+    await flush();
+  }
+
+  it('HU-18 CA1 after paying shows "Pago registrado" and "Imprimir factura" prints through HtmlPrinter without window.open', async () => {
+    const open = vi.spyOn(window, 'open');
+    await payAndOpenReceipt(BILL);
+
+    expect(text('app-payment-done h3')).toBe('Pago registrado');
+    expect(text('[data-testid="print-bill"]')).toBe('Imprimir factura');
+    expect(text('[data-testid="paid-received"]')).toContain('120.000');
+    expect(text('[data-testid="paid-change"]')).toContain('8.000');
+
+    await click('[data-testid="print-bill"]');
+
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(print.mock.calls[0][0]).toBe(billHtml(BILL));
+    expect(open).not.toHaveBeenCalled();
+    await click('[data-testid="paid-close"]');
+    expect($('app-payment-done')).toBeNull();
+    open.mockRestore();
+  });
+
+  it('HU-18 CA1 a card payment shows the approval code and no received/change rows', async () => {
+    await payAndOpenReceipt({ ...BILL, paymentMethod: 'CARD', approvalCode: 'A-99', receivedAmount: null, changeAmount: null });
+
+    expect(text('[data-testid="paid-approval"]')).toBe('A-99');
+    expect($('[data-testid="paid-received"]')).toBeNull();
+    expect($('[data-testid="paid-change"]')).toBeNull();
+  });
+
+  it('HU-18 CA1 a printing failure shows an error toast', async () => {
+    const error = vi.spyOn(toast, 'error');
+    print.mockRejectedValueOnce(new Error(PRINT_ERROR));
+    await payAndOpenReceipt(BILL);
+
+    await click('[data-testid="print-bill"]');
+
+    expect(error).toHaveBeenCalledWith(PRINT_ERROR);
   });
 
   it('CA4 reloads the accounts when an order-changed event arrives (D43, D46)', async () => {

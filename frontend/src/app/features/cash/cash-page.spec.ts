@@ -8,7 +8,7 @@ import { Role } from '../../core/auth/role';
 import { storeTestSession } from '../../core/auth/testing';
 import { fakeSseClient } from '../../core/notifications/testing';
 import { ToastService } from '../../core/notifications/toast.service';
-import { OPEN_ACCOUNTS_URL } from '../billing/billing.service';
+import { BILLS_URL, OPEN_ACCOUNTS_URL } from '../billing/billing.service';
 import { CashCount, CashMovement, CashSession } from './cash.model';
 import {
   CASH_CLOSE_URL,
@@ -120,6 +120,7 @@ describe('CashPage (LCV-HU-16)', () => {
     await settle();
     await fixture.whenStable();
     http.expectOne(OPEN_ACCOUNTS_URL).flush(accounts);
+    http.expectOne(BILLS_URL).flush([]);
     await settle();
     await fixture.whenStable();
   }

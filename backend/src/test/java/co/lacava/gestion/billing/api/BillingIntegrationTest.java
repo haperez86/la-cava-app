@@ -349,6 +349,109 @@ class BillingIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("HU-18 CA3 la lista usa hoy por defecto en hora de Bogotá (borde de medianoche) y filtra por from/to, la más reciente primero")
+    void hu18Ca3ListDefaultsToTodayInBogota() throws Exception {
+        open(0);
+        long t1 = createTable(1);
+        long t2 = createTable(2);
+        long t3 = createTable(3);
+        // 23:59:59 del 31-dic en Bogotá (04:59:59Z) y 00:00:00 del 1-ene (05:00:00Z).
+        clock.fixAt(Instant.parse("2027-01-01T04:59:59Z"));
+        createOrder(t1, wine, 1);
+        as("camila", post(pay(t1)), cash(18000)).andExpect(status().isCreated());
+        clock.fixAt(Instant.parse("2027-01-01T05:00:00Z"));
+        createOrder(t2, board, 1);
+        as("camila", post(pay(t2)), cash(58000)).andExpect(status().isCreated());
+        clock.fixAt(Instant.parse("2027-01-01T20:00:00Z"));
+        createOrder(t3, wine, 2);
+        as("admin", post(pay(t3)), Map.of("paymentMethod", "CARD", "approvalCode", "77"))
+                .andExpect(status().isCreated());
+
+        as("camila", get(BILLING + "/bills"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].number").value("LC-2027-00003"))
+                .andExpect(jsonPath("$[0].tableNumber").value(3))
+                .andExpect(jsonPath("$[0].paymentMethod").value("CARD"))
+                .andExpect(jsonPath("$[0].total").value(36000.0))
+                .andExpect(jsonPath("$[0].cashierName").value("Administrador"))
+                .andExpect(jsonPath("$[1].number").value("LC-2027-00002"));
+        as("camila", get(BILLING + "/bills?from=2026-12-31&to=2026-12-31"), null)
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].number").value("LC-2026-00001"));
+        as("camila", get(BILLING + "/bills?from=2026-12-31"), null)
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[2].number").value("LC-2026-00001"));
+        as("camila", get(BILLING + "/bills?to=2026-12-31"), null)
+                .andExpect(jsonPath("$", hasSize(1)));
+        as("camila", get(BILLING + "/bills?from=2027-01-02&to=2027-01-01"), null)
+                .andExpect(status().isBadRequest());
+        clock.fixAt(Instant.parse("2027-01-02T05:00:00Z"));
+        as("camila", get(BILLING + "/bills"), null).andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("HU-18 CA2 el detalle trae número, fecha, mesa, meseros, cajero, cliente, líneas, total, medio de pago, recibido, vueltas y datos del negocio")
+    void hu18Ca2DetailHasEverythingToPrint() throws Exception {
+        long andresId = users.create("andres", "Andrés Rojas", "andres123", Role.WAITER).getId();
+        open(0);
+        long table = createTable(4);
+        createOrder(table, wine, 2);
+        createOrder(table, board, 1, andresId);
+        createOrder(table, wine, 1, andresId);
+        as("camila", post(pay(table)), Map.of("paymentMethod", "CASH", "receivedAmount", 120000,
+                "customerName", "Ana Pérez", "customerDoc", "123", "customerEmail", "ana@correo.co"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.waiterNames[0]").value("Laura Gómez"))
+                .andExpect(jsonPath("$.business.name").value("LA CAVA"));
+
+        as("camila", get(BILLING + "/bills/LC-2026-00001"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.number").value("LC-2026-00001"))
+                .andExpect(jsonPath("$.createdAt").value("2027-01-01T04:30:00Z"))
+                .andExpect(jsonPath("$.tableNumber").value(4))
+                .andExpect(jsonPath("$.waiterNames", hasSize(2)))
+                .andExpect(jsonPath("$.waiterNames[0]").value("Laura Gómez"))
+                .andExpect(jsonPath("$.waiterNames[1]").value("Andrés Rojas"))
+                .andExpect(jsonPath("$.cashierName").value("Camila Torres"))
+                .andExpect(jsonPath("$.customerName").value("Ana Pérez"))
+                .andExpect(jsonPath("$.customerDoc").value("123"))
+                .andExpect(jsonPath("$.customerEmail").value("ana@correo.co"))
+                .andExpect(jsonPath("$.lines", hasSize(2)))
+                .andExpect(jsonPath("$.lines[0].productName").value("Copa de vino tinto"))
+                .andExpect(jsonPath("$.lines[0].unitPrice").value(18000.0))
+                .andExpect(jsonPath("$.lines[0].quantity").value(3))
+                .andExpect(jsonPath("$.lines[0].subtotal").value(54000.0))
+                .andExpect(jsonPath("$.lines[1].productName").value("Tabla La Cava"))
+                .andExpect(jsonPath("$.total").value(112000.0))
+                .andExpect(jsonPath("$.paymentMethod").value("CASH"))
+                .andExpect(jsonPath("$.approvalCode").value(nullValue()))
+                .andExpect(jsonPath("$.receivedAmount").value(120000.0))
+                .andExpect(jsonPath("$.changeAmount").value(8000.0))
+                .andExpect(jsonPath("$.business.name").value("LA CAVA"))
+                .andExpect(jsonPath("$.business.nit").value("900.000.000-0 (demo)"))
+                .andExpect(jsonPath("$.business.address").value("Dirección del local"))
+                .andExpect(jsonPath("$.business.phone").value("Teléfono del local"));
+    }
+
+    @Test
+    @DisplayName("HU-18 CA3 una factura inexistente responde 404")
+    void hu18Ca3UnknownBillIs404() throws Exception {
+        as("camila", get(BILLING + "/bills/LC-2026-99999"), null)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value(BillingService.BILL_NOT_FOUND));
+    }
+
+    @Test
+    @DisplayName("HU-18 Mesero y Preparación reciben 403 en la lista y el detalle de facturas")
+    void hu18WaiterAndKitchenAreForbiddenOnBills() throws Exception {
+        for (String user : List.of("laura", "jorge")) {
+            as(user, get(BILLING + "/bills"), null).andExpect(status().isForbidden());
+            as(user, get(BILLING + "/bills/LC-2026-00001"), null).andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
     @DisplayName("Mesero y Preparación reciben 403 en open-accounts y en pay")
     void waiterAndKitchenAreForbidden() throws Exception {
         long table = createTable(1);
@@ -392,12 +495,16 @@ class BillingIntegrationTest extends IntegrationTest {
     }
 
     private long createOrder(long tableId, long productId, int quantity) throws Exception {
+        return createOrder(tableId, productId, quantity, lauraId);
+    }
+
+    private long createOrder(long tableId, long productId, int quantity, long waiterId) throws Exception {
         Map<String, Object> item = new HashMap<>();
         item.put("productId", productId);
         item.put("quantity", quantity);
         Map<String, Object> body = new HashMap<>();
         body.put("tableId", tableId);
-        body.put("waiterId", lauraId);
+        body.put("waiterId", waiterId);
         body.put("items", List.of(item));
         String response = as("camila", post(ORDERS), body).andExpect(status().isCreated()).andReturn().getResponse()
                 .getContentAsString();

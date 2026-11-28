@@ -28,6 +28,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import co.lacava.gestion.billing.application.BillingService;
+import co.lacava.gestion.billing.application.PayCommand;
+import co.lacava.gestion.billing.domain.PaymentMethod;
+import co.lacava.gestion.cash.application.CashService;
 import co.lacava.gestion.inventory.application.InventoryService;
 import co.lacava.gestion.menu.application.ProductData;
 import co.lacava.gestion.menu.application.ProductService;
@@ -80,6 +84,8 @@ class LocalDataSeederTest {
     private final InventoryService inventory = mock(InventoryService.class);
     private final TableService tables = mock(TableService.class);
     private final OrderService orders = mock(OrderService.class);
+    private final CashService cash = mock(CashService.class);
+    private final BillingService billing = mock(BillingService.class);
     private final PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
 
     @Test
@@ -87,7 +93,7 @@ class LocalDataSeederTest {
     void doesNotSeedRemoteDatabase() {
         seeder("jdbc:postgresql://db.example.com:5432/la_cava").run(null);
 
-        verifyNoInteractions(users, products, inventory, tables, orders);
+        verifyNoInteractions(users, products, inventory, tables, orders, cash, billing);
     }
 
     @Test
@@ -171,8 +177,51 @@ class LocalDataSeederTest {
         verify(orders, never()).create(any(), anyLong(), any());
     }
 
+    @Test
+    @DisplayName("HU-18 siembra un turno abierto y tres facturas del día con el servicio de cobro en las mesas libres 1, 3 y 4")
+    void seedsOpenShiftAndThreeBills() {
+        AppUser user = mock(AppUser.class);
+        when(user.getId()).thenReturn(1L);
+        when(users.findByUsername(anyString())).thenReturn(Optional.of(user));
+        when(products.findByName(anyString())).thenReturn(Optional.of(view("existente")));
+        when(tables.existsByNumber(anyInt())).thenReturn(true);
+        when(tables.list()).thenReturn(List.of(freeTable(11L, 1), freeTable(13L, 3), freeTable(14L, 4)));
+        when(orders.hasAny()).thenReturn(true);
+        when(billing.hasAny()).thenReturn(false);
+        when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
+
+        seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
+
+        verify(cash).open(eq(BigDecimal.valueOf(200000)), eq(1L));
+        verify(orders, times(3)).create(any(NewOrder.class), eq(1L), eq(Role.ADMIN));
+        for (long tableId : new long[] { 11L, 13L, 14L }) {
+            verify(billing).pay(eq(tableId), any(PayCommand.class), eq(1L));
+        }
+        verify(billing).pay(eq(13L), argThat(c -> c.paymentMethod() == PaymentMethod.CARD
+                && "845921".equals(c.approvalCode())), eq(1L));
+    }
+
+    @Test
+    @DisplayName("HU-18 es idempotente: si ya hay facturas no abre turno ni cobra")
+    void doesNotDuplicateBills() {
+        AppUser user = mock(AppUser.class);
+        when(user.getId()).thenReturn(1L);
+        when(users.findByUsername(anyString())).thenReturn(Optional.of(user));
+        when(products.findByName(anyString())).thenReturn(Optional.of(view("existente")));
+        when(tables.existsByNumber(anyInt())).thenReturn(true);
+        when(tables.list()).thenReturn(List.of(freeTable(11L, 1)));
+        when(orders.hasAny()).thenReturn(true);
+        when(billing.hasAny()).thenReturn(true);
+        when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
+
+        seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
+
+        verify(cash, never()).open(any(), anyLong());
+        verify(billing, never()).pay(anyLong(), any(), anyLong());
+    }
+
     private LocalDataSeeder seeder(String url) {
-        return new LocalDataSeeder(users, products, inventory, tables, orders, ZoneId.of("America/Bogota"),
+        return new LocalDataSeeder(users, products, inventory, tables, orders, cash, billing, ZoneId.of("America/Bogota"),
                 new TransactionTemplate(txManager), url);
     }
 

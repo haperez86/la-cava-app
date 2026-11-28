@@ -4,12 +4,14 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,7 +31,10 @@ import co.lacava.gestion.orders.domain.OrderStatus;
 import co.lacava.gestion.orders.infrastructure.CustomerOrderRepository;
 import co.lacava.gestion.shared.error.BusinessException;
 import co.lacava.gestion.shared.error.FieldError;
+import co.lacava.gestion.shared.error.InvalidFieldsException;
 import co.lacava.gestion.shared.error.Problems;
+import co.lacava.gestion.tables.domain.DiningTable;
+import co.lacava.gestion.tables.infrastructure.DiningTableRepository;
 import co.lacava.gestion.users.domain.AppUser;
 import co.lacava.gestion.users.infrastructure.AppUserRepository;
 
@@ -47,6 +52,8 @@ public class BillingService {
     public static final String NAME_TOO_LONG = "El nombre admite máximo 80 caracteres.";
     public static final String DOC_TOO_LONG = "El documento admite máximo 30 caracteres.";
     public static final String EMAIL_INVALID = "El correo no es válido.";
+    public static final String BILL_NOT_FOUND = "La factura no existe.";
+    public static final String RANGE_INVALID = "La fecha inicial no puede ser posterior a la final.";
 
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999999.99");
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
@@ -58,12 +65,16 @@ public class BillingService {
     private final BillRepository bills;
     private final BillLineRepository billLines;
     private final AppUserRepository users;
+    private final DiningTableRepository tables;
+    private final BusinessProperties business;
     private final Clock clock;
     private final ZoneId businessZone;
 
     public BillingService(CustomerOrderRepository orders, OrderViews views, OrderService orderService,
             CashService cash, BillRepository bills, BillLineRepository billLines, AppUserRepository users,
-            Clock clock, ZoneId businessZone) {
+            DiningTableRepository tables, BusinessProperties business, Clock clock, ZoneId businessZone) {
+        this.tables = tables;
+        this.business = business;
         this.orders = orders;
         this.views = views;
         this.orderService = orderService;
@@ -121,7 +132,59 @@ public class BillingService {
         return new BillView(bill.getId(), bill.getNumber(), tableId, open.getFirst().tableNumber(),
                 bill.getPaymentMethod(), bill.getApprovalCode(), bill.getReceivedAmount(), bill.getChangeAmount(),
                 total, bill.getCustomerName(), bill.getCustomerDoc(), bill.getCustomerEmail(),
-                cashier.getFullName(), now, lines);
+                cashier.getFullName(), now, lines,
+                open.stream().map(OrderView::waiterName).distinct().toList(), business);
+    }
+
+    /**
+     * Facturas emitidas entre {@code from} y {@code to} (inclusivas, hora de Bogotá), de la más reciente a la más
+     * antigua (D47). Sin fechas: hoy según el {@code Clock}. Solo con {@code from} llega hasta hoy; solo con
+     * {@code to}, ese día.
+     */
+    @Transactional(readOnly = true)
+    public List<BillSummary> list(LocalDate from, LocalDate to) {
+        LocalDate today = LocalDate.now(clock.withZone(businessZone));
+        LocalDate start = from != null ? from : (to != null ? to : today);
+        LocalDate end = to != null ? to : (start.isAfter(today) ? start : today);
+        if (start.isAfter(end)) {
+            throw new InvalidFieldsException(List.of(new FieldError("from", RANGE_INVALID)));
+        }
+        List<Bill> found = bills.findByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDescIdDesc(
+                start.atStartOfDay(businessZone).toInstant(), end.plusDays(1).atStartOfDay(businessZone).toInstant());
+        Map<Long, String> cashiers = users.findAllById(found.stream().map(Bill::getCashierId).distinct().toList())
+                .stream().collect(Collectors.toMap(AppUser::getId, AppUser::getFullName));
+        Map<Long, Integer> tableNumbers = tables.findAllById(found.stream().map(Bill::getTableId).distinct().toList())
+                .stream().collect(Collectors.toMap(DiningTable::getId, DiningTable::getNumber));
+        return found.stream()
+                .map(b -> new BillSummary(b.getNumber(), tableNumbers.getOrDefault(b.getTableId(), 0),
+                        b.getPaymentMethod(), b.getTotal(), cashiers.get(b.getCashierId()), b.getCustomerName(),
+                        b.getCreatedAt()))
+                .toList();
+    }
+
+    /** Factura completa por número, lista para imprimir o reimprimir (D47); inexistente → 404. */
+    @Transactional(readOnly = true)
+    public BillView detail(String number) {
+        Bill bill = bills.findByNumber(number).orElseThrow(() -> BusinessException.notFound(BILL_NOT_FOUND));
+        List<OrderView> billed = views.of(orders.findByBillIdOrderByCreatedAtAscIdAsc(bill.getId()));
+        List<AccountLine> lines = billLines.findByBillIdOrderByIdAsc(bill.getId()).stream()
+                .map(l -> new AccountLine(l.getProductId(), l.getProductName(), l.getUnitPrice(), l.getQuantity(),
+                        l.getSubtotal()))
+                .toList();
+        String cashier = users.findById(bill.getCashierId()).map(AppUser::getFullName).orElse("");
+        int tableNumber = billed.isEmpty()
+                ? tables.findById(bill.getTableId()).map(DiningTable::getNumber).orElse(0)
+                : billed.getFirst().tableNumber();
+        return new BillView(bill.getId(), bill.getNumber(), bill.getTableId(), tableNumber, bill.getPaymentMethod(),
+                bill.getApprovalCode(), bill.getReceivedAmount(), bill.getChangeAmount(), bill.getTotal(),
+                bill.getCustomerName(), bill.getCustomerDoc(), bill.getCustomerEmail(), cashier, bill.getCreatedAt(),
+                lines, billed.stream().map(OrderView::waiterName).distinct().toList(), business);
+    }
+
+    /** {@code true} si ya hay alguna factura (idempotencia de los datos de ejemplo). */
+    @Transactional(readOnly = true)
+    public boolean hasAny() {
+        return bills.count() > 0;
     }
 
     private OpenAccountView account(Long tableId, List<OrderView> tableOrders) {

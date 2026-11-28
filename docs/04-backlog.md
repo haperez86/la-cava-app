@@ -146,10 +146,11 @@ Cada criterio de aceptación (CA) debe quedar cubierto por al menos una prueba a
 - **CA4** Al cobrar se crea la factura `LC-AAAA-00001` con sus líneas, todos los pedidos abiertos de la mesa pasan a `CLOSED` y la mesa queda Disponible, todo en una transacción.
 - **Desviaciones:** alcance según D46. Validaciones de pago → 422 con `errors[]` (`paymentMethod` ausente → 400). El cobro bloquea primero el turno y luego los pedidos (serializa cobros entre sí y con el cierre de turno) y cierra solo los pedidos facturados: uno creado durante el cobro queda abierto para el siguiente (corrección de la revisión, con prueba de la carrera). `cash` suma las facturas en efectivo con una consulta nativa, sin depender del paquete `billing`; CA2 de HU-16 queda probado. Pendiente: facturas de ejemplo del perfil `local` (se hacen en HU-18).
 
-### LCV-HU-18 · Factura 80 mm y reimpresión ⬜
+### LCV-HU-18 · Factura 80 mm y reimpresión ✅
 - **CA1** Tras cobrar veo "Pago registrado" con "Imprimir factura" (iframe oculto, sin ventana emergente).
 - **CA2** La factura contiene los campos de la especificación §7.
 - **CA3** "Facturas emitidas hoy" en Caja y el detalle en Informes permiten reimprimir.
+- **Desviaciones:** alcance según D47. El detalle en Informes (CA3) queda para la Épica 7 con la misma tirilla (`bill-ticket.ts`). `GET /billing/bills` devuelve un resumen; la factura completa viaja en el detalle y en la respuesta del cobro, que suma `waiterNames` y `business`. Datos del negocio por `app.business.*`/`BUSINESS_*` (valores de la demo). "Pago registrado" reemplaza el toast del cobro. Semilla `local`: turno abierto (base 200000) y tres facturas (efectivo, datáfono, transferencia) en las mesas 1, 3 y 4, idempotente; pedido y cobro de la semilla no son atómicos (si falla el cobro, la mesa queda ocupada y se omite con aviso).
 
 ---
 

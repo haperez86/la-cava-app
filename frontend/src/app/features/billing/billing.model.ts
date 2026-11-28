@@ -36,7 +36,27 @@ export interface PayRequest {
   readonly customerEmail?: string;
 }
 
-/** Factura emitida. */
+/** Datos del negocio del encabezado de la factura (`app.business.*`, D47). */
+export interface BusinessInfo {
+  readonly name: string;
+  readonly tagline: string;
+  readonly nit: string;
+  readonly address: string;
+  readonly phone: string;
+}
+
+/** Fila de GET /billing/bills (D47). */
+export interface BillSummary {
+  readonly number: string;
+  readonly tableNumber: number;
+  readonly paymentMethod: PaymentMethod;
+  readonly total: number;
+  readonly cashierName: string | null;
+  readonly customerName: string | null;
+  readonly createdAt: string;
+}
+
+/** Factura completa para imprimir (respuesta del cobro y de GET /billing/bills/{number}, spec §7). */
 export interface Bill {
   readonly id: number;
   readonly number: string;
@@ -53,4 +73,7 @@ export interface Bill {
   readonly cashierName: string;
   readonly createdAt: string;
   readonly lines: readonly AccountLine[];
+  /** Meseros de los pedidos facturados. */
+  readonly waiterNames: readonly string[];
+  readonly business: BusinessInfo;
 }
