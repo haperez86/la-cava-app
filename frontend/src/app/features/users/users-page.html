@@ -1,0 +1,59 @@
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Usuarios</div>
+    <h2>Usuarios y perfiles</h2>
+    <p class="muted">Equipo de La Cava: crea usuarios, actívalos o desactívalos y restablece contraseñas.</p>
+  </div>
+  <button type="button" class="btn primary" data-testid="new-user" (click)="creating.set(true)">Nuevo usuario</button>
+</div>
+
+<section class="card" aria-labelledby="users-title">
+  <h3 id="users-title" class="section-title">Usuarios</h3>
+  @if (users.error()) {
+    <p class="form-error" role="alert" data-testid="users-error">No se pudo cargar el listado de usuarios.</p>
+  }
+  <ul class="user-list">
+    @for (u of rows(); track u.id) {
+      <li class="user-row" data-testid="user-row">
+        <div class="who">
+          <b>{{ u.fullName }}</b>
+          @if (u.id === myId()) {
+            <span class="muted">(tú)</span>
+          }
+          <small class="muted">{{ u.username }} · {{ roleLabels[u.role] }}</small>
+        </div>
+        <span [class]="u.active ? 'pill' : 'pill danger'">{{ u.active ? 'Activo' : 'Inactivo' }}</span>
+        <div class="row-actions">
+          <button
+            type="button"
+            class="btn small"
+            data-testid="reset-password"
+            (click)="resetting.set(u)"
+            [attr.aria-label]="'Restablecer contraseña de ' + u.username"
+          >
+            Restablecer contraseña
+          </button>
+          <button
+            type="button"
+            class="btn small"
+            data-testid="toggle-active"
+            [disabled]="busyId() === u.id"
+            (click)="toggleActive(u)"
+            [attr.aria-label]="(u.active ? 'Desactivar a ' : 'Activar a ') + u.username"
+          >
+            {{ u.active ? 'Desactivar' : 'Activar' }}
+          </button>
+        </div>
+      </li>
+    } @empty {
+      <li class="muted">{{ users.isLoading() ? 'Cargando usuarios…' : 'No hay usuarios.' }}</li>
+    }
+  </ul>
+</section>
+
+@if (creating()) {
+  <app-user-form (saved)="onCreated($event)" (closed)="creating.set(false)" />
+}
+@if (resetting(); as u) {
+  <app-password-dialog [user]="u" (saved)="onPasswordReset()" (closed)="resetting.set(null)" />
+}

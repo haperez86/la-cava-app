@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,7 +20,10 @@ import co.lacava.gestion.users.infrastructure.AppUserRepository;
 @Service
 public class UserService {
 
-    public static final int MAX_USERNAME = 40;
+    public static final int MIN_USERNAME = 3;
+    public static final int MAX_USERNAME = 30;
+    public static final String DUPLICATE = "Ya existe un usuario con ese nombre de usuario.";
+    public static final String LAST_ADMIN = "No se puede desactivar el último administrador activo.";
     public static final int MAX_FULL_NAME = 80;
     public static final int MIN_PASSWORD = 8;
     /** BCrypt solo usa los primeros 72 bytes: una contraseña más larga se rechaza en vez de truncarse en silencio. */
@@ -61,9 +65,10 @@ public class UserService {
     @Transactional
     public AppUser create(String username, String fullName, String rawPassword, Role role) {
         String normalized = normalizeUsername(username);
-        if (normalized.isEmpty() || normalized.length() > MAX_USERNAME || !normalized.matches("[a-z0-9._-]+")) {
-            throw BusinessException.rule("El usuario solo admite letras sin tilde, números, punto, guion y guion bajo, "
-                    + "sin espacios (máximo " + MAX_USERNAME + ").");
+        if (normalized.length() < MIN_USERNAME || normalized.length() > MAX_USERNAME
+                || !normalized.matches("[a-z0-9._-]+")) {
+            throw BusinessException.rule("El usuario debe tener de " + MIN_USERNAME + " a " + MAX_USERNAME
+                    + " caracteres: letras sin tilde, números, punto, guion o guion bajo.");
         }
         String name = fullName == null ? "" : fullName.trim();
         if (name.isEmpty() || name.length() > MAX_FULL_NAME) {
@@ -74,9 +79,41 @@ public class UserService {
         }
         checkPassword(rawPassword);
         if (users.existsByUsername(normalized)) {
-            throw BusinessException.conflict("Ya existe un usuario con el nombre \"" + normalized + "\".");
+            throw BusinessException.conflict(DUPLICATE);
         }
         return users.save(new AppUser(normalized, name, passwordEncoder.encode(rawPassword), role, clock.instant()));
+    }
+
+    /** Todos los usuarios (activos e inactivos), por nombre. */
+    @Transactional(readOnly = true)
+    public List<AppUser> findAll() {
+        return users.findAll(Sort.by("fullName", "id"));
+    }
+
+    /**
+     * Activa o desactiva (CA1). Desactivar al último administrador activo → 409 (CA2): los administradores activos
+     * se bloquean (FOR UPDATE) para que dos desactivaciones simultáneas se serialicen (D50).
+     */
+    @Transactional
+    public AppUser setActive(long id, boolean active) {
+        List<AppUser> activeAdmins = users.lockActiveAdmins();
+        AppUser user = find(id);
+        if (!active && user.isActive() && user.getRole() == Role.ADMIN && activeAdmins.size() <= 1) {
+            throw BusinessException.conflict(LAST_ADMIN);
+        }
+        user.setActive(active);
+        return user;
+    }
+
+    /** Restablece la contraseña (CA1); la anterior deja de servir para iniciar sesión. */
+    @Transactional
+    public void resetPassword(long id, String newPassword) {
+        checkPassword(newPassword);
+        find(id).changePasswordHash(passwordEncoder.encode(newPassword));
+    }
+
+    private AppUser find(long id) {
+        return users.findById(id).orElseThrow(() -> BusinessException.notFound("El usuario no existe."));
     }
 
     private static void checkPassword(String raw) {

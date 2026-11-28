@@ -171,7 +171,8 @@ Cada criterio de aceptación (CA) debe quedar cubierto por al menos una prueba a
 
 ## Épica 8 · Usuarios
 
-### LCV-HU-21 · Gestión de usuarios ⬜
+### LCV-HU-21 · Gestión de usuarios ✅
 - **CA1** Crear (usuario único, rol, contraseña de mínimo 8 caracteres), activar o desactivar y restablecer contraseña.
 - **CA2** No se puede desactivar el último administrador activo.
 - **CA3** Los meseros inactivos no aparecen para asignar pedidos ni pueden iniciar sesión.
+- **Desviaciones:** alcance según D50. Usuario de 3 a 30 caracteres guardado en minúsculas (`V2` conserva `varchar(40)`, así que los usuarios ya creados no se ven afectados); el cambio de rol queda fuera de la HU. El último administrador activo se protege con `FOR UPDATE` sobre los administradores activos, para serializar desactivaciones simultáneas. Un usuario desactivado no inicia sesión y su token se rechaza en cada petición (D24); sigue pendiente el refresco del rol con `/auth/me` al arrancar que se anotó en HU-01. Pantalla `/usuarios` solo para A; las pruebas del formulario y del diálogo viven en `users-page.spec.ts`.

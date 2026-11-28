@@ -28,6 +28,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: 'menu', label: 'Menú', icon: 'menu', title: 'Menú y productos', roles: ['ADMIN'] },
   { path: 'inventario', label: 'Inventario', icon: 'inventory', title: 'Inventario', roles: ['ADMIN'] },
   { path: 'informes', label: 'Informes', icon: 'reports', title: 'Informes', roles: ['ADMIN'] },
+  { path: 'usuarios', label: 'Usuarios', icon: 'users', title: 'Usuarios', roles: ['ADMIN'] },
 ];
 
 export function navItemsFor(role: Role | null): readonly NavItem[] {
