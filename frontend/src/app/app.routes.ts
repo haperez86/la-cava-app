@@ -59,6 +59,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/inventory/inventory-page').then((m) => m.InventoryPage),
       },
       {
+        path: 'usuarios',
+        title: 'Usuarios · La Cava',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/users/users-page').then((m) => m.UsersPage),
+      },
+      {
         path: 'informes',
         title: 'Informes · La Cava',
         data: { roles: ['ADMIN'] },

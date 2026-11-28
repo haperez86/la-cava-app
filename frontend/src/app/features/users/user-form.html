@@ -1,0 +1,72 @@
+<div class="modal-back" (click)="onClose()">
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="user-form-title"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="modal-head">
+      <h3 id="user-form-title">Nuevo usuario</h3>
+      <button type="button" class="close" aria-label="Cerrar" [disabled]="submitting()" (click)="onClose()">×</button>
+    </div>
+    <form (submit)="onSubmit(); $event.preventDefault()" novalidate>
+      <div class="field">
+        <label for="uf-username">Usuario *</label>
+        <input
+          id="uf-username"
+          autocomplete="off"
+          autocapitalize="none"
+          [formField]="userForm.username"
+          [attr.aria-invalid]="!!errorOf(userForm.username)"
+        />
+        @if (errorOf(userForm.username); as error) {
+          <p class="field-error" data-testid="error-username">{{ error }}</p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="uf-name">Nombre *</label>
+        <input id="uf-name" [formField]="userForm.name" [attr.aria-invalid]="!!errorOf(userForm.name)" />
+        @if (errorOf(userForm.name); as error) {
+          <p class="field-error" data-testid="error-name">{{ error }}</p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="uf-role">Perfil *</label>
+        <select id="uf-role" [formField]="userForm.role">
+          @for (r of roles; track r[0]) {
+            <option [value]="r[0]">{{ r[1] }}</option>
+          }
+        </select>
+        @if (errorOf(userForm.role); as error) {
+          <p class="field-error" data-testid="error-role">{{ error }}</p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="uf-password">Contraseña *</label>
+        <input
+          id="uf-password"
+          type="password"
+          autocomplete="new-password"
+          [formField]="userForm.password"
+          [attr.aria-invalid]="!!errorOf(userForm.password)"
+        />
+        @if (errorOf(userForm.password); as error) {
+          <p class="field-error" data-testid="error-password">{{ error }}</p>
+        }
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn" [disabled]="submitting()" (click)="onClose()">Cancelar</button>
+        <button type="submit" class="btn primary" data-testid="save-user" [disabled]="submitting()">
+          {{ submitting() ? 'Guardando…' : 'Crear usuario' }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

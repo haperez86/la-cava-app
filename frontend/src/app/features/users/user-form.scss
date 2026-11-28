@@ -1,0 +1,4 @@
+@use '../inventory/modal';
+
+@include modal.modal-shell(480px);
+@include modal.modal-actions;
