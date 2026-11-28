@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-export type IconName = 'home' | 'tables' | 'kitchen' | 'menu' | 'calendar' | 'inventory' | 'orders' | 'bell';
+export type IconName = 'home' | 'tables' | 'kitchen' | 'menu' | 'calendar' | 'inventory' | 'orders' | 'bell' | 'cash';
 
 /** Trazos (viewBox 24x24) de cada ícono; SVG inline para no depender de glifos Unicode ni de librerías. */
 export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
@@ -15,6 +15,8 @@ export const ICON_PATHS: Readonly<Record<IconName, readonly string[]>> = {
   orders: ['M6 3h12v18l-3-2-3 2-3-2-3 2z', 'M9 8h6', 'M9 12h6', 'M9 16h4'],
   // Campana de avisos.
   bell: ['M6 16V11a6 6 0 0 1 12 0v5l2 2H4z', 'M10 21h4'],
+  // Billete (Caja).
+  cash: ['M3 6h18v12H3z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', 'M6 9v.01', 'M18 15v.01'],
 };
 
 /** Ícono SVG decorativo; hereda el color con `currentColor` y el tamaño con `size`. */

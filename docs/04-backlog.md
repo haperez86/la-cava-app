@@ -134,9 +134,10 @@ Cada criterio de aceptación (CA) debe quedar cubierto por al menos una prueba a
 
 ## Épica 6 · Caja y facturación
 
-### LCV-HU-16 · Turno de caja, movimientos, arqueo y cierre ⬜
+### LCV-HU-16 · Turno de caja, movimientos, arqueo y cierre ✅
 - **CA1** Abrir turno (uno a la vez), registrar movimientos con concepto, conteo por denominación, diferencia y resultado, y cierre.
 - **CA2** El efectivo esperado cuenta solo las facturas en efectivo **del turno**.
+- **Desviaciones:** alcance según D44 y D45. Copiado y adaptado de Proto `28ca582` sin conciliación de datáfono/transferencias. Las facturas en efectivo del turno valen 0 detrás de `CashService.cashBillsTotal`, que completa HU-17 (CA2 se prueba del todo allí). Validaciones con 400; una salida mayor que el esperado → 422 (D45). Sin `@Version` en `cash_session`: bloqueo pesimista e índice único parcial. La caja arranca cerrada en el perfil `local`.
 
 ### LCV-HU-17 · Cobrar cuenta de mesa ⬜
 - **CA1** Sin caja abierta → no puedo cobrar y se me ofrece ir a abrirla.

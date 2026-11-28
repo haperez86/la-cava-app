@@ -35,6 +35,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/orders/orders-page').then((m) => m.OrdersPage),
       },
       {
+        path: 'caja',
+        title: 'Caja · La Cava',
+        data: { roles: ['ADMIN', 'CASHIER'] },
+        loadComponent: () => import('./features/cash/cash-page').then((m) => m.CashPage),
+      },
+      {
         path: 'preparacion',
         title: 'Comandas · La Cava',
         data: { roles: ['ADMIN', 'KITCHEN'] },

@@ -1,0 +1,145 @@
+@use 'styles/breakpoints' as bp;
+
+.count {
+  margin-top: 16px;
+}
+
+.section-title {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-bottom: 12px;
+
+  h3 {
+    font-family: var(--font-title);
+    font-weight: 600;
+    font-size: 17px;
+    margin: 0;
+  }
+
+  p {
+    margin: 4px 0 0;
+  }
+}
+
+// En móvil la tabla desplaza dentro de su contenedor, nunca la página.
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+
+  th {
+    text-align: left;
+    font-size: 12px;
+    color: var(--muted);
+    padding: 8px 6px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  td {
+    padding: 6px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: middle;
+  }
+
+  input {
+    width: 100px;
+    min-height: 44px;
+    border: 1px solid var(--line);
+    background: var(--white);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 16px;
+    color: var(--ink);
+
+    &:focus-visible {
+      border-color: var(--gold);
+      outline: 2px solid var(--gold);
+    }
+
+    &[aria-invalid='true'] {
+      border-color: var(--danger);
+    }
+  }
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 15px;
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.stat-value {
+  font-size: 22px;
+  font-weight: 700;
+
+  &.result {
+    font-size: 18px;
+  }
+
+  &.is-exact {
+    color: var(--ok);
+  }
+
+  &.is-short {
+    color: var(--red);
+  }
+
+  &.is-over {
+    color: var(--busy);
+  }
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+
+  .btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: bp.$bp-xs-max) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: #{bp.$bp-mobile-max + 1}) {
+  .section-title {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .actions {
+    flex-direction: row;
+    justify-content: flex-end;
+
+    .btn {
+      width: auto;
+    }
+  }
+}
+
+@media (min-width: bp.$bp-desktop-min) {
+  .stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

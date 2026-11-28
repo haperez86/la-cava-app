@@ -1,0 +1,91 @@
+<section class="card count" aria-labelledby="count-title">
+  <div class="section-title">
+    <div>
+      <h3 id="count-title">Conteo de efectivo por denominación</h3>
+      <p class="muted">Ingresa cuántos billetes y monedas tienes físicamente.</p>
+    </div>
+    <button type="button" class="btn small" data-testid="clear-count" (click)="clear()">Limpiar conteo</button>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Denominación</th>
+          <th scope="col">Cantidad</th>
+          <th scope="col">Subtotal</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (line of countForm.lines; track $index) {
+          <tr data-testid="count-row">
+            <td>
+              <strong>{{ line().value().denomination | cop }}</strong>
+            </td>
+            <td>
+              <input
+                type="number"
+                step="1"
+                inputmode="numeric"
+                placeholder="0"
+                [attr.aria-label]="'Cantidad de ' + line().value().denomination"
+                [attr.aria-invalid]="line.quantity().touched() && line.quantity().invalid()"
+                [formField]="line.quantity"
+              />
+              @if (line.quantity().touched() && line.quantity().errors().length) {
+                <p class="field-error" data-testid="error-quantity">{{ line.quantity().errors()[0].message }}</p>
+              }
+            </td>
+            <td>
+              <strong data-testid="count-subtotal">{{ subtotal(line().value()) | cop }}</strong>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="stats" aria-label="Resultado del conteo">
+    <div class="card">
+      <div class="stat-label">Total contado</div>
+      <div class="stat-value" data-testid="count-total">{{ counted() | cop }}</div>
+    </div>
+    <div class="card">
+      <div class="stat-label">Efectivo esperado</div>
+      <div class="stat-value" data-testid="count-expected">{{ session().expectedCash | cop }}</div>
+    </div>
+    <div class="card">
+      <div class="stat-label">Diferencia</div>
+      <div
+        class="stat-value"
+        data-testid="count-difference"
+        [class.is-exact]="result() === 'EXACT'"
+        [class.is-short]="result() === 'SHORT'"
+        [class.is-over]="result() === 'OVER'"
+      >
+        {{ difference() | cop }}
+      </div>
+    </div>
+    <div class="card">
+      <div class="stat-label">Resultado</div>
+      <div
+        class="stat-value result"
+        data-testid="count-result"
+        [class.is-exact]="result() === 'EXACT'"
+        [class.is-short]="result() === 'SHORT'"
+        [class.is-over]="result() === 'OVER'"
+      >
+        {{ resultLabels[result()] }}
+      </div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button type="button" class="btn" data-testid="save-count" [disabled]="busy()" (click)="onSave()">
+      Guardar conteo
+    </button>
+    <button type="button" class="btn gold" data-testid="close-shift" [disabled]="busy()" (click)="onClose()">
+      Realizar cierre de caja
+    </button>
+  </div>
+</section>

@@ -97,6 +97,13 @@ Al reconectar, el cliente pide un ticket nuevo y vuelve a consultar `unread` y l
 | GET | `/billing/bills` | A, C | Filtros `from`, `to`; por defecto hoy |
 | GET | `/billing/bills/{number}` | A, C | Detalle para imprimir |
 
+HU-16 (D44), turno de caja. `CashSessionResponse`: `{id, status: "OPEN"|"CLOSED", openingAmount, openedAt, openedByName, closedAt, closedByName, cashSales, cashIn, cashOut, expectedCash, countedCash, difference, result: "EXACT"|"SHORT"|"OVER"|null, counts:[{denomination, quantity, subtotal}], movements:[{id, type, typeLabel, amount, reason, userName, createdAt}]}`. `expectedCash` = `openingAmount` + `cashSales` + `cashIn` − `cashOut`; `cashSales` (facturas en efectivo del turno) vale 0 hasta HU-17. `countedCash`, `difference` y `result` son `null` mientras no haya conteo; `result` sale de `difference` = contado − esperado (0 → `EXACT` "Cuadre exacto", < 0 → `SHORT` "Faltante", > 0 → `OVER` "Sobrante"). Al cerrar se guardan `expectedCash`, `countedCash` y `difference`. Solo A y C (M y P → 403).
+- `GET /cash/current`: 200 con el turno abierto o 204 sin cuerpo si no hay.
+- `POST /cash/sessions` `{openingAmount}` → 201 con el turno. `openingAmount` obligatorio, ≥ 0, máximo 12 enteros y 2 decimales (400 en `openingAmount`; D45); ya hay un turno abierto → 409 "Ya hay un turno de caja abierto. Ciérralo antes de abrir otro.".
+- `POST /cash/current/movements` `{type: "IN"|"OUT", amount, reason}` → 201 con el movimiento. `amount` > 0, máximo 12 enteros y 2 decimales (400 en `amount`; D45), y `reason` obligatorio de 1 a 120 caracteres (400 por campo); una salida mayor que el efectivo esperado → 422 "La salida supera el efectivo esperado en caja."; sin turno abierto → 409 "No hay un turno de caja abierto.".
+- `PUT /cash/current/count` `{counts:[{denomination, quantity}]}` → 200 con el turno y `counts` completo (todas las denominaciones, las no enviadas en 0). Denominaciones válidas: 100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100 y 50; una desconocida, repetida o con `quantity` negativa → 400; reemplaza el conteo anterior; sin turno abierto → 409.
+- `POST /cash/current/close` → 200 con el turno `CLOSED`. Sin conteo guardado → 409 "Realiza el arqueo antes de cerrar el turno."; sin turno abierto → 409. La diferencia no bloquea el cierre.
+
 ## Informes
 | Método | Ruta | Rol | Descripción |
 |---|---|---|---|
