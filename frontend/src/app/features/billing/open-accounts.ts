@@ -9,6 +9,8 @@ import { PaymentDone } from './payment-done';
 
 export const NO_OPEN_ACCOUNTS = 'No hay cuentas pendientes.';
 export const SHIFT_REQUIRED = 'La caja no está abierta. Ábrela para poder cobrar.';
+/** HU-30 (D52): el Cajero no abre la caja; la abre el Administrador. */
+export const SHIFT_CLOSED_FOR_CASHIER = 'La caja está cerrada. El Administrador debe abrirla para cobrar.';
 
 /** "N sin entregar" (CA2): pedidos de la cuenta que aún no se entregaron. */
 export function undeliveredText(count: number): string {
@@ -31,6 +33,8 @@ export class OpenAccounts {
 
   /** Hay un turno de caja abierto. */
   readonly shiftOpen = input.required<boolean>();
+  /** Quien puede abrir el turno (solo el Administrador, D52); si no, el aviso no ofrece "Abrir caja". */
+  readonly canOpenShift = input(true);
   /** Se cobró (o la cuenta ya no era cobrable): el padre refresca el resumen del turno. */
   readonly changed = output<void>();
   /** El cajero pidió ir a abrir la caja (CA1). */
@@ -38,6 +42,7 @@ export class OpenAccounts {
 
   protected readonly emptyText = NO_OPEN_ACCOUNTS;
   protected readonly shiftRequired = SHIFT_REQUIRED;
+  protected readonly shiftClosedForCashier = SHIFT_CLOSED_FOR_CASHIER;
   protected readonly undeliveredText = undeliveredText;
   protected readonly accounts = signal<readonly OpenAccount[]>([]);
   protected readonly loading = signal(true);

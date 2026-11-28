@@ -122,7 +122,7 @@ class LocalDataSeeder implements ApplicationRunner {
                 .collect(Collectors.toMap(TableView::number, t -> t, (a, b) -> a));
         try {
             if (cash.current().isEmpty()) {
-                cash.open(BigDecimal.valueOf(200000), cashierId);
+                cash.open(BigDecimal.valueOf(200000), adminId);
             }
             seedBill(tableByNumber.get(1), "laura", cashierId, adminId,
                     new PayCommand(PaymentMethod.CASH, BigDecimal.valueOf(100000), null, "Ana Pérez", "1032456789",

@@ -224,10 +224,11 @@ Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Dec
 - **CA2** Sin turno abierto se informa que el Administrador debe abrir la caja.
 - **Desviaciones:** solo frontend; reutiliza `PayDialog` y `PaymentDone` de HU-17 sin cambios. La cuenta se consolida en `openAccountOf` (mismo criterio que `BillingService.consolidate`); el turno se consulta al pulsar "Cobrar cuenta". Aviso exacto "La caja está cerrada. El Administrador debe abrirla para cobrar."; solo el Administrador ve el enlace a `/caja`. **Depende de HU-30:** el Cajero debe conservar `GET /cash/current`. Pendientes no bloqueantes: recargar la cuenta antes de abrir el cobro (hoy usa la del momento de abrir el detalle; el servidor cobra con la real); prueba de `openAccountOf` con el mismo producto a distinto precio.
 
-### LCV-HU-30 · Caja solo para el Administrador ⬜
+### LCV-HU-30 · Caja solo para el Administrador ✅
 - **CA1** Apertura, movimientos, arqueo y cierre solo para el Administrador (D52); el Cajero recibe 403 en esos endpoints y no ve la página de Arqueo.
 - **CA2** El Cajero sigue cobrando cuentas y reimprimiendo facturas con el turno abierto por el Administrador.
 - **CA3** Se actualizan `docs/01-especificacion-funcional.md` §1 y §7 y `docs/03-api.md`.
+- **Desviaciones:** alcance según D52, con verificador independiente de seguridad (aprobado). Apertura, movimientos, conteo y cierre pasan a `hasRole('ADMIN')`; `GET /cash/current` sigue para A y C (lo usa el cobro y HU-29). Hasta HU-33 el Cajero entra a `/caja` con una vista "Cobro" (cuentas abiertas y facturas de hoy) y, sin turno, ve "La caja está cerrada. El Administrador debe abrirla para cobrar.". El turno de ejemplo del perfil `local` lo abre el Administrador. Pendiente: `GET /cash/current` le devuelve al Cajero el resumen completo del turno (sin vista reducida).
 
 ### LCV-HU-31 · Validaciones y disposición del arqueo ⬜
 - **CA1** La base inicial debe ser mayor que cero (backend y frontend) (D54).

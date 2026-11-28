@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormField, form, submit, validate } from '@angular/forms/signals';
+import { AuthService } from '../../core/auth/auth.service';
 import { problemMessage } from '../../core/http/problem';
 import { refreshOnOrderChange, refreshOnReconnect } from '../../core/notifications/sse-client';
 import { ToastService } from '../../core/notifications/toast.service';
@@ -27,8 +28,9 @@ export function closeMessage(session: CashSession): string {
 }
 
 /**
- * Caja `/caja` (ADMIN y CASHIER, D44): apertura del turno con su base, movimientos con concepto, resumen con el
- * efectivo esperado, conteo por denominación y cierre. Con HU-17 suma las cuentas por cobrar (D46).
+ * Caja `/caja` (D44, D52): para el Administrador, apertura del turno con su base, movimientos con concepto, resumen con el
+ * efectivo esperado, conteo por denominación y cierre. Con HU-17 suma las cuentas por cobrar (D46). El Cajero
+ * (HU-30) solo ve cuentas por cobrar y facturas de hoy.
  */
 @Component({
   selector: 'app-cash-page',
@@ -39,7 +41,10 @@ export function closeMessage(session: CashSession): string {
 export class CashPage {
   readonly #service = inject(CashService);
   readonly #toast = inject(ToastService);
+  readonly #auth = inject(AuthService);
 
+  /** D52: solo el Administrador abre, mueve, cuenta y cierra; el Cajero solo cobra y reimprime. */
+  protected readonly isAdmin = computed(() => this.#auth.role() === 'ADMIN');
   protected readonly resultLabels = CASH_RESULT_LABELS;
   protected readonly formatTime = formatBusinessDateTime;
   protected readonly session = signal<CashSession | null>(null);

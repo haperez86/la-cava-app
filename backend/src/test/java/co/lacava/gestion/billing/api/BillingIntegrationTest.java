@@ -475,7 +475,7 @@ class BillingIntegrationTest extends IntegrationTest {
     }
 
     private void open(long amount) throws Exception {
-        as("camila", post(CASH + "/sessions"), Map.of("openingAmount", amount)).andExpect(status().isCreated());
+        as("admin", post(CASH + "/sessions"), Map.of("openingAmount", amount)).andExpect(status().isCreated());
     }
 
     private long createTable(int number) throws Exception {

@@ -7,7 +7,7 @@ Restaurante/bar de copas y tablas con 12 mesas (configurable). Los meseros toman
 | Rol | Puede |
 |---|---|
 | **Administrador** | Todo. |
-| **Cajero** | Dashboard, ver mesas y cuentas, crear pedidos para cualquier mesa (asignando mesero), cobrar, facturas y reimpresión, caja (apertura, movimientos, arqueo, cierre). |
+| **Cajero** | Dashboard, ver mesas y cuentas, crear pedidos para cualquier mesa (asignando mesero), cobrar cuentas, facturas y reimpresión con el turno de caja abierto por el Administrador. No abre ni cierra la caja, ni registra movimientos ni arqueo (D52). |
 | **Mesero** | Solo "Mis mesas": escanear el QR de una mesa, ver su cuenta, asignarle pedidos, recibir avisos de pedidos listos y confirmar la entrega. **No puede abrir una mesa sin escanear su QR.** Ve sus pedidos en curso. |
 | **Preparación** | Tablero de comandas: iniciar preparación, marcar listo (avisa al mesero), reenviar aviso, imprimir comanda. |
 
@@ -74,7 +74,7 @@ PENDIENTE ──(Preparación: iniciar)──▶ EN_PREPARACION ──(Preparaci
 
 ## 7. Caja y facturación
 
-- Un solo turno abierto a la vez; base inicial ≥ 0; movimientos de entrada y salida con concepto.
+- Un solo turno abierto a la vez; base inicial ≥ 0; movimientos de entrada y salida con concepto. **Apertura, movimientos, arqueo y cierre son solo del Administrador (D52)**; el Cajero cobra y reimprime con el turno que abrió el Administrador y, si la caja está cerrada, ve "La caja está cerrada. El Administrador debe abrirla para cobrar."
 - **Cobrar** requiere caja abierta. Cobra la cuenta completa de la mesa (suma de sus pedidos abiertos).
 - Medios: **Efectivo** (recibido ≥ total; calcula vueltas), **Transferencia**, **Datáfono** (aprobación obligatoria).
 - Cliente opcional: nombre, CC/NIT y correo.

@@ -33,7 +33,10 @@ import co.lacava.gestion.shared.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-/** LCV-HU-16: turno de caja, movimientos, arqueo y cierre (D44). */
+/**
+ * LCV-HU-16: turno de caja, movimientos, arqueo y cierre (D44). HU-30 (D52): solo el Administrador opera el turno;
+ * el Cajero solo consulta el turno vigente (GET /current) para poder cobrar.
+ */
 @RestController
 @RequestMapping("/api/v1/cash")
 @Tag(name = "Caja")
@@ -56,7 +59,7 @@ class CashController {
 
     @PostMapping("/sessions")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER')")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Abre un turno de caja con su base inicial; 409 si ya hay uno abierto")
     CashSessionView open(@Valid @RequestBody OpenSessionRequest request, @AuthenticationPrincipal Jwt jwt) {
         return cashService.open(request.openingAmount(), CurrentUser.id(jwt));
@@ -64,14 +67,14 @@ class CashController {
 
     @PostMapping("/current/movements")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER')")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Registra una entrada o salida de efectivo del turno abierto; 409 sin turno")
     CashMovementView addMovement(@Valid @RequestBody MovementRequest request, @AuthenticationPrincipal Jwt jwt) {
         return cashService.addMovement(request.type(), request.amount(), request.reason(), CurrentUser.id(jwt));
     }
 
     @PutMapping("/current/count")
-    @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER')")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Guarda el conteo por denominación y devuelve contado, esperado, diferencia y resultado")
     CashSessionView saveCount(@Valid @RequestBody CountRequest request) {
         return cashService.saveCount(request.counts().stream()
@@ -80,7 +83,7 @@ class CashController {
     }
 
     @PostMapping("/current/close")
-    @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER')")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Cierra el turno con el último conteo guardado; 409 si no hay conteo")
     CashSessionView close(@AuthenticationPrincipal Jwt jwt) {
         return cashService.close(CurrentUser.id(jwt));

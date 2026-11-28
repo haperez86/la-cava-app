@@ -62,17 +62,17 @@ class CashIntegrationTest extends IntegrationTest {
     @Test
     @DisplayName("CA1 abre el turno con base >= 0 y cajero; la base negativa o ausente es 400")
     void ca1OpensTheShift() throws Exception {
-        as("camila", post(SESSIONS), Map.of("openingAmount", -1))
+        as("admin", post(SESSIONS), Map.of("openingAmount", -1))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("openingAmount"));
-        as("camila", post(SESSIONS), new HashMap<String, Object>())
+        as("admin", post(SESSIONS), new HashMap<String, Object>())
                 .andExpect(status().isBadRequest());
 
-        as("camila", post(SESSIONS), Map.of("openingAmount", 100000))
+        as("admin", post(SESSIONS), Map.of("openingAmount", 100000))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("OPEN"))
                 .andExpect(jsonPath("$.openingAmount").value(100000.0))
-                .andExpect(jsonPath("$.openedByName").value("Camila Torres"))
+                .andExpect(jsonPath("$.openedByName").value("Administrador"))
                 .andExpect(jsonPath("$.expectedCash").value(100000.0))
                 .andExpect(jsonPath("$.countedCash").value(nullValue()))
                 .andExpect(jsonPath("$.movements", hasSize(0)));
@@ -80,7 +80,7 @@ class CashIntegrationTest extends IntegrationTest {
 
         // Base 0 también es válida (después de cerrar el anterior).
         saveCount(Map.of(100000, 1));
-        as("camila", post(CLOSE), null).andExpect(status().isOk());
+        as("admin", post(CLOSE), null).andExpect(status().isOk());
         as("admin", post(SESSIONS), Map.of("openingAmount", 0)).andExpect(status().isCreated());
     }
 
@@ -118,12 +118,12 @@ class CashIntegrationTest extends IntegrationTest {
     void ca1RegistersMovements() throws Exception {
         open(100000);
 
-        as("camila", post(MOVEMENTS), Map.of("type", "IN", "amount", 20000, "reason", "  Aporte del dueño "))
+        as("admin", post(MOVEMENTS), Map.of("type", "IN", "amount", 20000, "reason", "  Aporte del dueño "))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.type").value("IN"))
                 .andExpect(jsonPath("$.amount").value(20000.0))
                 .andExpect(jsonPath("$.reason").value("Aporte del dueño"))
-                .andExpect(jsonPath("$.userName").value("Camila Torres"));
+                .andExpect(jsonPath("$.userName").value("Administrador"));
         as("admin", post(MOVEMENTS), Map.of("type", "OUT", "amount", 7000, "reason", "Hielo"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.type").value("OUT"));
@@ -136,15 +136,15 @@ class CashIntegrationTest extends IntegrationTest {
     void ca1MovementValidation() throws Exception {
         open(100000);
 
-        as("camila", post(MOVEMENTS), Map.of("type", "IN", "amount", 1000, "reason", "  "))
+        as("admin", post(MOVEMENTS), Map.of("type", "IN", "amount", 1000, "reason", "  "))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("reason"));
-        as("camila", post(MOVEMENTS), Map.of("type", "OUT", "amount", 0, "reason", "Hielo"))
+        as("admin", post(MOVEMENTS), Map.of("type", "OUT", "amount", 0, "reason", "Hielo"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("amount"));
-        as("camila", post(MOVEMENTS), Map.of("type", "OUT", "amount", -5, "reason", "Hielo"))
+        as("admin", post(MOVEMENTS), Map.of("type", "OUT", "amount", -5, "reason", "Hielo"))
                 .andExpect(status().isBadRequest());
-        as("camila", post(MOVEMENTS), Map.of("type", "OUT", "amount", 200000, "reason", "Demasiado"))
+        as("admin", post(MOVEMENTS), Map.of("type", "OUT", "amount", 200000, "reason", "Demasiado"))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(CashService.OUT_ABOVE_EXPECTED));
 
@@ -154,12 +154,12 @@ class CashIntegrationTest extends IntegrationTest {
     @Test
     @DisplayName("CA1 operar sin turno abierto (movimiento, conteo o cierre) responde 409")
     void ca1OperatingWithoutShiftIs409() throws Exception {
-        as("camila", post(MOVEMENTS), Map.of("type", "IN", "amount", 1000, "reason", "Sencillo"))
+        as("admin", post(MOVEMENTS), Map.of("type", "IN", "amount", 1000, "reason", "Sencillo"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value(CashService.NO_OPEN));
-        as("camila", put(COUNT), Map.of("counts", List.of(Map.of("denomination", 1000, "quantity", 1))))
+        as("admin", put(COUNT), Map.of("counts", List.of(Map.of("denomination", 1000, "quantity", 1))))
                 .andExpect(status().isConflict());
-        as("camila", post(CLOSE), null).andExpect(status().isConflict());
+        as("admin", post(CLOSE), null).andExpect(status().isConflict());
     }
 
     @Test
@@ -167,7 +167,7 @@ class CashIntegrationTest extends IntegrationTest {
     void ca1CountByDenomination() throws Exception {
         open(100000);
 
-        as("camila", put(COUNT), Map.of("counts", List.of(
+        as("admin", put(COUNT), Map.of("counts", List.of(
                 Map.of("denomination", 50000, "quantity", 1),
                 Map.of("denomination", 20000, "quantity", 2),
                 Map.of("denomination", 1000, "quantity", 3))))
@@ -184,11 +184,11 @@ class CashIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.result").value("EXACT"));
         assertThat(count("cash_count")).isEqualTo(CashService.DENOMINATIONS.size());
 
-        as("camila", put(COUNT), Map.of("counts", List.of(Map.of("denomination", 777, "quantity", 1))))
+        as("admin", put(COUNT), Map.of("counts", List.of(Map.of("denomination", 777, "quantity", 1))))
                 .andExpect(status().isBadRequest());
-        as("camila", put(COUNT), Map.of("counts", List.of(Map.of("denomination", 1000, "quantity", -1))))
+        as("admin", put(COUNT), Map.of("counts", List.of(Map.of("denomination", 1000, "quantity", -1))))
                 .andExpect(status().isBadRequest());
-        as("camila", put(COUNT), Map.of("counts", List.of(
+        as("admin", put(COUNT), Map.of("counts", List.of(
                 Map.of("denomination", 1000, "quantity", 1), Map.of("denomination", 1000, "quantity", 2))))
                 .andExpect(status().isBadRequest());
     }
@@ -198,7 +198,7 @@ class CashIntegrationTest extends IntegrationTest {
     void ca1CloseWithoutCountIs409() throws Exception {
         open(100000);
 
-        as("camila", post(CLOSE), null)
+        as("admin", post(CLOSE), null)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value(CashService.COUNT_REQUIRED));
         as("camila", get(CURRENT), null).andExpect(status().isOk());
@@ -212,14 +212,14 @@ class CashIntegrationTest extends IntegrationTest {
         move("OUT", 10000, "Hielo");
         saveCount(Map.of(100000, 1, 20000, 1)); // 120000 vs esperado 120000
 
-        as("camila", post(CLOSE), null)
+        as("admin", post(CLOSE), null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"))
                 .andExpect(jsonPath("$.expectedCash").value(120000.0))
                 .andExpect(jsonPath("$.countedCash").value(120000.0))
                 .andExpect(jsonPath("$.difference").value(0.0))
                 .andExpect(jsonPath("$.result").value("EXACT"))
-                .andExpect(jsonPath("$.closedByName").value("Camila Torres"));
+                .andExpect(jsonPath("$.closedByName").value("Administrador"));
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT status || ':' || expected_cash || ':' || counted_cash || ':' || difference "
                         + "FROM cash_session", String.class)).isEqualTo("CLOSED:120000.00:120000.00:0.00");
@@ -227,13 +227,13 @@ class CashIntegrationTest extends IntegrationTest {
 
         open(10000);
         saveCount(Map.of(5000, 1));
-        as("camila", post(CLOSE), null)
+        as("admin", post(CLOSE), null)
                 .andExpect(jsonPath("$.difference").value(-5000.0))
                 .andExpect(jsonPath("$.result").value("SHORT"));
 
         open(10000);
         saveCount(Map.of(20000, 1));
-        as("camila", post(CLOSE), null)
+        as("admin", post(CLOSE), null)
                 .andExpect(jsonPath("$.difference").value(10000.0))
                 .andExpect(jsonPath("$.result").value("OVER"));
     }
@@ -250,6 +250,37 @@ class CashIntegrationTest extends IntegrationTest {
             as(username, post(CLOSE), null).andExpect(status().isForbidden());
         }
         assertThat(count("cash_session")).isZero();
+    }
+
+    @Test
+    @DisplayName("CA1 HU-30 el Cajero recibe 403 al abrir, registrar movimientos, contar y cerrar; el Administrador sí puede")
+    void hu30CashierIsForbiddenOnShiftOperations() throws Exception {
+        as("camila", post(SESSIONS), Map.of("openingAmount", 1000)).andExpect(status().isForbidden());
+        assertThat(count("cash_session")).isZero();
+
+        open(100000);
+        as("camila", post(MOVEMENTS), Map.of("type", "IN", "amount", 1000, "reason", "x"))
+                .andExpect(status().isForbidden());
+        as("camila", put(COUNT), Map.of("counts", List.of())).andExpect(status().isForbidden());
+        as("camila", post(CLOSE), null).andExpect(status().isForbidden());
+        assertThat(count("cash_movement")).isZero();
+        assertThat(count("cash_count")).isZero();
+        as("admin", get(CURRENT), null).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("OPEN"));
+
+        as("admin", post(MOVEMENTS), Map.of("type", "IN", "amount", 1000, "reason", "x")).andExpect(status().isCreated());
+        saveCount(Map.of(100000, 1, 1000, 1));
+        as("admin", post(CLOSE), null).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("CA2 HU-30 el Cajero sigue leyendo GET /cash/current con el turno abierto por el Administrador")
+    void hu30CashierStillReadsCurrent() throws Exception {
+        as("camila", get(CURRENT), null).andExpect(status().isNoContent());
+        open(80000);
+        as("camila", get(CURRENT), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.openedByName").value("Administrador"));
     }
 
     @Test
@@ -270,17 +301,17 @@ class CashIntegrationTest extends IntegrationTest {
     @Test
     @DisplayName("CA1 montos con más de 2 decimales o más de 12 enteros son 400 en el campo")
     void ca1AmountsMustFitNumeric() throws Exception {
-        as("camila", post(SESSIONS), Map.of("openingAmount", new java.math.BigDecimal("10.005")))
+        as("admin", post(SESSIONS), Map.of("openingAmount", new java.math.BigDecimal("10.005")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("openingAmount"));
-        as("camila", post(SESSIONS), Map.of("openingAmount", new java.math.BigDecimal("1000000000000")))
+        as("admin", post(SESSIONS), Map.of("openingAmount", new java.math.BigDecimal("1000000000000")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("openingAmount"));
         open(100000);
-        as("camila", post(MOVEMENTS), Map.of("type", "IN", "amount", new java.math.BigDecimal("10.005"), "reason", "x"))
+        as("admin", post(MOVEMENTS), Map.of("type", "IN", "amount", new java.math.BigDecimal("10.005"), "reason", "x"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("amount"));
-        as("camila", post(MOVEMENTS),
+        as("admin", post(MOVEMENTS),
                 Map.of("type", "IN", "amount", new java.math.BigDecimal("1000000000000"), "reason", "x"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("amount"));
@@ -289,12 +320,12 @@ class CashIntegrationTest extends IntegrationTest {
     @Test
     @DisplayName("CA1 un turno con montos con decimales cierra sin error (CHECK de cierre)")
     void ca1ShiftWithDecimalsCloses() throws Exception {
-        as("camila", post(SESSIONS), Map.of("openingAmount", new java.math.BigDecimal("100000.50")))
+        as("admin", post(SESSIONS), Map.of("openingAmount", new java.math.BigDecimal("100000.50")))
                 .andExpect(status().isCreated());
-        as("camila", post(MOVEMENTS), Map.of("type", "IN", "amount", new java.math.BigDecimal("10.25"), "reason", "x"))
+        as("admin", post(MOVEMENTS), Map.of("type", "IN", "amount", new java.math.BigDecimal("10.25"), "reason", "x"))
                 .andExpect(status().isCreated());
         saveCount(Map.of(100000, 1));
-        as("camila", post(CLOSE), null)
+        as("admin", post(CLOSE), null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"))
                 .andExpect(jsonPath("$.expectedCash").value(100010.75))
@@ -309,7 +340,7 @@ class CashIntegrationTest extends IntegrationTest {
         try {
             Callable<Integer> task = () -> {
                 start.await();
-                return as("camila", post(SESSIONS), Map.of("openingAmount", 1000))
+                return as("admin", post(SESSIONS), Map.of("openingAmount", 1000))
                         .andReturn().getResponse().getStatus();
             };
             Future<Integer> a = pool.submit(task);
@@ -323,11 +354,11 @@ class CashIntegrationTest extends IntegrationTest {
     }
 
     private void open(long amount) throws Exception {
-        as("camila", post(SESSIONS), Map.of("openingAmount", amount)).andExpect(status().isCreated());
+        as("admin", post(SESSIONS), Map.of("openingAmount", amount)).andExpect(status().isCreated());
     }
 
     private void move(String type, long amount, String reason) throws Exception {
-        as("camila", post(MOVEMENTS), Map.of("type", type, "amount", amount, "reason", reason))
+        as("admin", post(MOVEMENTS), Map.of("type", type, "amount", amount, "reason", reason))
                 .andExpect(status().isCreated());
     }
 
@@ -335,7 +366,7 @@ class CashIntegrationTest extends IntegrationTest {
         List<Map<String, Object>> lines = quantities.entrySet().stream()
                 .map(e -> Map.<String, Object>of("denomination", e.getKey(), "quantity", e.getValue()))
                 .toList();
-        as("camila", put(COUNT), Map.of("counts", lines)).andExpect(status().isOk());
+        as("admin", put(COUNT), Map.of("counts", lines)).andExpect(status().isOk());
     }
 
     private int count(String table) {

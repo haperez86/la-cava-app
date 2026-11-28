@@ -142,12 +142,60 @@ describe('CashPage (LCV-HU-16)', () => {
   }
 
   beforeEach(() => {
+    localStorage.clear();
+    storeTestSession('ADMIN');
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), fakeSseClient().provider] });
     http = TestBed.inject(HttpTestingController);
     toast = TestBed.inject(ToastService);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    localStorage.clear();
+  });
+
+  describe('Cajero (LCV-HU-30)', () => {
+    beforeEach(() => {
+      localStorage.clear();
+      storeTestSession('CASHIER');
+    });
+
+    it('CA1 the cashier does not see opening, movements, summary, count or close', async () => {
+      await create(session({ movements: [MOVEMENT] }));
+
+      expect($('#cash-opening')).toBeNull();
+      expect($('[data-testid="new-movement"]')).toBeNull();
+      expect($('[data-testid="cash-movement-row"]')).toBeNull();
+      expect($('[data-testid="cash-status"]')).toBeNull();
+      expect($('[data-testid="summary-expected"]')).toBeNull();
+      expect($('app-cash-count')).toBeNull();
+      expect($('[data-testid="close-shift"]')).toBeNull();
+      expect($('app-open-accounts')).not.toBeNull();
+      expect($('app-issued-bills')).not.toBeNull();
+    });
+
+    it('CA2 the cashier with the shift open can charge accounts', async () => {
+      await create(session(), [
+        { tableId: 1, tableNumber: 1, items: [], total: 1000, orderCount: 1, undeliveredOrders: 0 },
+      ]);
+
+      expect($('[data-testid="shift-required"]')).toBeNull();
+      expect(($('[data-testid="pay-account"]') as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('CA1 without a shift the cashier sees the closed notice and no "Abrir caja"', async () => {
+      await create(null, [
+        { tableId: 1, tableNumber: 1, items: [], total: 1000, orderCount: 1, undeliveredOrders: 0 },
+      ]);
+
+      expect(text('[data-testid="shift-required"]')).toContain(
+        'La caja está cerrada. El Administrador debe abrirla para cobrar.',
+      );
+      expect($('[data-testid="go-open-shift"]')).toBeNull();
+      expect($('#cash-opening')).toBeNull();
+      expect(($('[data-testid="pay-account"]') as HTMLButtonElement).disabled).toBe(true);
+    });
+  });
 
   it('CA1 without a shift shows "Sin apertura", the opening form and no count or summary', async () => {
     await create(null);

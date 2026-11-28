@@ -6,10 +6,19 @@
 
   @if (!shiftOpen()) {
     <p class="notice" role="status" data-testid="shift-required">
-      ⚠ {{ shiftRequired }}
-      <button type="button" class="link" data-testid="go-open-shift" (click)="openShiftRequested.emit()">
-        Abrir caja
-      </button>
+      @if (canOpenShift()) {
+        ⚠ {{ shiftRequired }}
+        <button
+          type="button"
+          class="link"
+          data-testid="go-open-shift"
+          (click)="openShiftRequested.emit()"
+        >
+          Abrir caja
+        </button>
+      } @else {
+        ⚠ {{ shiftClosedForCashier }}
+      }
     </p>
   }
 
@@ -27,7 +36,9 @@
             <h4>Mesa {{ a.tableNumber }}</h4>
             <span class="pill busy">Cuenta abierta</span>
             @if (a.undeliveredOrders > 0) {
-              <span class="pill busy" data-testid="undelivered">{{ undeliveredText(a.undeliveredOrders) }}</span>
+              <span class="pill busy" data-testid="undelivered">{{
+                undeliveredText(a.undeliveredOrders)
+              }}</span>
             }
           </div>
           <p class="muted sub">{{ a.orderCount }} pedido(s)</p>
