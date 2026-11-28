@@ -247,9 +247,10 @@ Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Dec
 - **CA5** Formulario de movimiento en orden Tipo, Concepto, Valor; en el cobro, aprobación de datáfono hasta 40 caracteres y documento/NIT hasta 20.
 - **CA6** El conteo se guarda con "Guardar conteo"; "Limpiar conteo" pide confirmación (D56).
 
-### LCV-HU-34 · Menú móvil con "Más" como en Proto ⬜
+### LCV-HU-34 · Menú móvil con "Más" como en Proto ✅
 - **CA1** En celular (≤ 700 px) la barra inferior muestra como máximo 4 accesos del rol y un botón "Más"; el resto se abre en una hoja inferior con fondo oscurecido (D59).
 - **CA2** Si el rol tiene 5 accesos o menos, se muestran todos y no aparece "Más".
 - **CA3** La hoja se cierra al elegir una opción, al tocar el fondo o con Escape; el botón "Más" usa `aria-expanded` y `aria-controls`.
 - **CA4** En tablet y escritorio la navegación no cambia (barra lateral).
+- **Desviaciones:** alcance según D59; copiado y adaptado de Proto `core/layout/shell` con el estilo activo de La Cava y cierre con Escape. Solo el Administrador (9 accesos) usa "Más"; "Más" se marca activo si la página actual está en la hoja. Pendientes no bloqueantes: cerrar la hoja en `NavigationEnd` (botón atrás); foco al abrir la hoja y al cerrarla por fondo u opción; pruebas de Escape con la hoja cerrada y del caso negativo de "Más" activo.
 
