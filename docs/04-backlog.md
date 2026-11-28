@@ -161,10 +161,11 @@ Cada criterio de aceptación (CA) debe quedar cubierto por al menos una prueba a
 - **CA2** Para el Administrador, además: producto más vendido del mes, agotados, por vencer y con lotes vencidos (con acceso al inventario filtrado).
 - **Desviaciones:** definiciones según D48. Consultas propias con `JdbcTemplate` (de Proto solo la estructura por capas). Las tres alertas cuentan productos ("con lotes vencidos" = `HAS_EXPIRED`, corrección de la revisión). "Por cobrar" incluye mesas desactivadas con pedidos abiertos. `/inventario` acepta `?state=` para los enlaces. Se borró `features/home`. Pendiente menor: la prueba de alertas fija `expired = 1` en vez de compararlo con `GET /inventory?state=HAS_EXPIRED`.
 
-### LCV-HU-20 · Informe mensual y Excel ⬜
+### LCV-HU-20 · Informe mensual y Excel ✅
 - **CA1** Por mes: pedidos, consumo, recaudado, saldo por cobrar, ranking de más vendidos y medios de pago.
 - **CA2** Detalle de cuentas con reimpresión de factura.
 - **CA3** Exportación `.xlsx` con hojas Resumen, Top productos y Detalle.
+- **Desviaciones:** definiciones según D49. Apache POI `poi-ooxml` 5.4.1. De Proto solo `ReportPeriod` (días inclusivos, tope de 366) y la estructura de `ExportService`/`SalesReportService`; Excel y consultas nuevos. Con el detalle de cuentas y su reimpresión queda completo CA3 de HU-18. Sin datos de ejemplo nuevos (usa las facturas de HU-18).
 
 ---
 

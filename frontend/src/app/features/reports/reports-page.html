@@ -1,0 +1,171 @@
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Análisis</div>
+    <h2>Informes y cuentas del mes</h2>
+    <p class="muted">Ventas, productos más vendidos, cobros y saldos pendientes por periodo.</p>
+  </div>
+  <button
+    type="button"
+    class="btn primary"
+    data-testid="export-excel"
+    [disabled]="exporting() || !query()"
+    (click)="exportExcel()"
+  >
+    {{ exporting() ? 'Exportando…' : '⇩ Exportar Excel' }}
+  </button>
+</div>
+
+<section class="card filters" aria-label="Periodo del informe">
+  <div class="field">
+    <label for="report-month">Mes del informe</label>
+    <input id="report-month" type="month" data-testid="report-month" [formField]="filterForm.month" />
+    @for (error of filterForm.month().errors(); track error.kind) {
+      <span class="field-error" data-testid="month-error">{{ error.message }}</span>
+    }
+  </div>
+  <div class="field">
+    <label for="report-from">Desde (opcional)</label>
+    <input id="report-from" type="date" data-testid="report-from" [formField]="filterForm.from" />
+  </div>
+  <div class="field">
+    <label for="report-to">Hasta (opcional)</label>
+    <input id="report-to" type="date" data-testid="report-to" [formField]="filterForm.to" />
+    @for (error of filterForm.to().errors(); track error.kind) {
+      <span class="field-error" data-testid="range-error">{{ error.message }}</span>
+    }
+  </div>
+  @if (hasRange()) {
+    <button type="button" class="btn" data-testid="clear-range" (click)="clearRange()">Quitar rango</button>
+  }
+</section>
+
+@if (loadError()) {
+  <p class="form-error" role="alert" data-testid="report-error">{{ loadError() }}</p>
+}
+
+@if (report(); as r) {
+  <section class="stats" aria-label="Indicadores del periodo" data-testid="report-stats">
+    <div class="card" data-testid="stat-orders">
+      <div class="stat-label">Pedidos</div>
+      <div class="stat-value" data-testid="stat-orders-value">{{ r.orders }}</div>
+      <div class="stat-note">Sin contar cancelados</div>
+    </div>
+    <div class="card" data-testid="stat-consumption">
+      <div class="stat-label">Consumo</div>
+      <div class="stat-value" data-testid="stat-consumption-value">{{ r.consumption | cop }}</div>
+      <div class="stat-note">Valor de esos pedidos</div>
+    </div>
+    <div class="card" data-testid="stat-collected">
+      <div class="stat-label">Recaudado</div>
+      <div class="stat-value" data-testid="stat-collected-value">{{ r.collected | cop }}</div>
+      <div class="stat-note">Facturas emitidas</div>
+    </div>
+    <div class="card" data-testid="stat-receivable">
+      <div class="stat-label">Saldo por cobrar</div>
+      <div class="stat-value" data-testid="stat-receivable-value">{{ r.receivable | cop }}</div>
+      <div class="stat-note">Pedidos aún abiertos</div>
+    </div>
+  </section>
+
+  <div class="layout2">
+    <section class="card" aria-labelledby="top-title" data-testid="top-products">
+      <div class="section-title">
+        <div>
+          <h3 id="top-title">Productos más vendidos</h3>
+          <p class="muted">Unidades pedidas en {{ periodLabel() }}</p>
+        </div>
+      </div>
+      @for (p of ranking(); track p.productId) {
+        <div class="rank-row" data-testid="top-row">
+          <span class="rank-n">{{ p.position }}</span>
+          <div class="rank-main">
+            <div class="rank-top">
+              <strong data-testid="top-name">{{ p.name }}</strong>
+              <span
+                ><b data-testid="top-units">{{ p.units }}</b> und · {{ p.value | cop }}</span
+              >
+            </div>
+            <div class="bar"><span [style.width.%]="p.width"></span></div>
+            <small class="muted">{{ p.share }}% de las unidades del ranking</small>
+          </div>
+        </div>
+      } @empty {
+        <p class="muted" data-testid="no-top">{{ noTop }}</p>
+      }
+    </section>
+
+    <section class="card" aria-labelledby="pay-title" data-testid="payment-methods">
+      <div class="section-title">
+        <h3 id="pay-title">Medios de pago</h3>
+        <span class="pill" data-testid="period-label">{{ periodLabel() }}</span>
+      </div>
+      @for (m of r.paymentMethods; track m.paymentMethod) {
+        <div class="order-row" data-testid="payment-row">
+          <span>
+            {{ methodLabels[m.paymentMethod] }}
+            <small class="muted block">{{ m.bills }} factura(s)</small>
+          </span>
+          <strong data-testid="payment-total">{{ m.total | cop }}</strong>
+        </div>
+      }
+    </section>
+  </div>
+
+  <section class="card detail" aria-labelledby="detail-title" data-testid="bill-detail">
+    <div class="section-title">
+      <div>
+        <h3 id="detail-title">Detalle de cuentas</h3>
+        <p class="muted">Facturas emitidas en el periodo, de la más reciente a la más antigua.</p>
+      </div>
+      <span class="pill" data-testid="bills-count">{{ r.bills.length }} factura(s)</span>
+    </div>
+    @if (r.bills.length) {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Factura</th>
+              <th>Fecha</th>
+              <th>Mesa</th>
+              <th>Cajero</th>
+              <th>Medio de pago</th>
+              <th class="num">Total</th>
+              <th><span class="sr-only">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (b of r.bills; track b.number) {
+              <tr data-testid="bill-row">
+                <td data-testid="bill-number">
+                  <strong>{{ b.number }}</strong>
+                </td>
+                <td>{{ formatTime(b.createdAt) }}</td>
+                <td>Mesa {{ b.tableNumber }}</td>
+                <td>{{ b.cashierName }}</td>
+                <td>{{ methodLabels[b.paymentMethod] }}</td>
+                <td class="num">
+                  <strong>{{ b.total | cop }}</strong>
+                </td>
+                <td class="num">
+                  <button
+                    type="button"
+                    class="btn small"
+                    data-testid="reprint-bill"
+                    [disabled]="printing() === b.number"
+                    (click)="reprint(b.number)"
+                  >
+                    Reimprimir
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="muted" data-testid="no-bills">{{ noBills }}</p>
+    }
+  </section>
+} @else if (loading()) {
+  <p class="muted" data-testid="report-loading">Cargando…</p>
+}

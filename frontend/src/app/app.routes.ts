@@ -58,6 +58,12 @@ export const routes: Routes = [
         data: { roles: ['ADMIN'] },
         loadComponent: () => import('./features/inventory/inventory-page').then((m) => m.InventoryPage),
       },
+      {
+        path: 'informes',
+        title: 'Informes · La Cava',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/reports/reports-page').then((m) => m.ReportsPage),
+      },
     ],
   },
   { path: '**', redirectTo: homeRedirect },

@@ -92,7 +92,7 @@ describe('Shell', () => {
   });
 
   it.each<[Role, string, string[]]>([
-    ['ADMIN', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Caja', 'Comandas', 'Menú', 'Inventario']],
+    ['ADMIN', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Caja', 'Comandas', 'Menú', 'Inventario', 'Informes']],
     ['CASHIER', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Caja']],
     ['WAITER', '/mesas', ['Mis mesas']],
     ['KITCHEN', '/preparacion', ['Comandas']],
@@ -108,7 +108,7 @@ describe('Shell', () => {
     const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
     for (const selector of ['.nav a', '.mobile-nav a']) {
       const links = Array.from(root.querySelectorAll(selector));
-      expect(links.length).toBe(7);
+      expect(links.length).toBe(8);
       for (const a of links) {
         expect(a.querySelector('.ico svg path')).not.toBeNull();
         expect(a.querySelector('.ico')?.textContent?.trim()).toBe('');

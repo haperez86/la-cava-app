@@ -3,10 +3,13 @@ package co.lacava.gestion.reports.infrastructure;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+
+import co.lacava.gestion.billing.domain.PaymentMethod;
 
 /**
  * Consultas agregadas de los informes (D48). Solo lectura y en SQL nativo: las sumas se hacen en la base y no se
@@ -74,6 +77,76 @@ public class ReportQueries {
                  LIMIT 1
                 """, (rs, i) -> new TopProduct(rs.getLong("product_id"), rs.getString("name"), rs.getLong("units"),
                 rs.getBigDecimal("value")), Timestamp.from(from), Timestamp.from(to)).stream().findFirst();
+    }
+
+    /**
+     * Pedidos creados en {@code [from, to)} que no están {@code CANCELLED} (D49): cantidad y consumo (suma de
+     * {@code unit_price × quantity}).
+     */
+    public AmountCount ordersBetween(Instant from, Instant to) {
+        return ordersAmount("", from, to);
+    }
+
+    /** Como {@link #ordersBetween} pero solo los que siguen abiertos ({@code PENDING} a {@code DELIVERED}). */
+    public AmountCount openOrdersBetween(Instant from, Instant to) {
+        return ordersAmount("AND o.status IN " + OPEN, from, to);
+    }
+
+    private AmountCount ordersAmount(String extra, Instant from, Instant to) {
+        return jdbc.queryForObject("""
+                SELECT COALESCE((SELECT SUM(i.unit_price * i.quantity)
+                                   FROM order_item i JOIN customer_order o ON o.id = i.order_id
+                                  WHERE o.status <> 'CANCELLED' %1$s AND o.created_at >= ? AND o.created_at < ?), 0),
+                       (SELECT COUNT(*) FROM customer_order o
+                         WHERE o.status <> 'CANCELLED' %1$s AND o.created_at >= ? AND o.created_at < ?)
+                """.formatted(extra), (rs, i) -> new AmountCount(rs.getBigDecimal(1), rs.getLong(2)),
+                Timestamp.from(from), Timestamp.from(to), Timestamp.from(from), Timestamp.from(to));
+    }
+
+    /**
+     * Ítems de los pedidos no cancelados creados en {@code [from, to)} agrupados por producto; orden: unidades,
+     * valor y nombre (luego id para que sea determinista).
+     */
+    public List<TopProduct> topProducts(Instant from, Instant to, int limit) {
+        return jdbc.query("""
+                SELECT i.product_id, MAX(i.product_name) AS name, SUM(i.quantity) AS units,
+                       SUM(i.unit_price * i.quantity) AS value
+                  FROM order_item i JOIN customer_order o ON o.id = i.order_id
+                 WHERE o.status <> 'CANCELLED' AND o.created_at >= ? AND o.created_at < ?
+                 GROUP BY i.product_id
+                 ORDER BY units DESC, value DESC, name ASC, i.product_id ASC
+                 LIMIT ?
+                """, (rs, i) -> new TopProduct(rs.getLong("product_id"), rs.getString("name"), rs.getLong("units"),
+                rs.getBigDecimal("value")), Timestamp.from(from), Timestamp.from(to), limit);
+    }
+
+    /** Facturas de {@code [from, to)} agrupadas por medio de pago (solo los medios con facturas). */
+    public List<PaymentTotal> paymentTotals(Instant from, Instant to) {
+        return jdbc.query("""
+                SELECT payment_method, COUNT(*), SUM(total) FROM bill
+                 WHERE created_at >= ? AND created_at < ? GROUP BY payment_method
+                """, (rs, i) -> new PaymentTotal(PaymentMethod.valueOf(rs.getString(1)), rs.getLong(2),
+                rs.getBigDecimal(3)), Timestamp.from(from), Timestamp.from(to));
+    }
+
+    /** Facturas de {@code [from, to)}, de la más reciente a la más antigua. */
+    public List<BillLine> billsDetail(Instant from, Instant to) {
+        return jdbc.query("""
+                SELECT b.number, b.created_at, t.number AS table_number, u.full_name, b.payment_method, b.total
+                  FROM bill b JOIN dining_table t ON t.id = b.table_id JOIN app_user u ON u.id = b.cashier_id
+                 WHERE b.created_at >= ? AND b.created_at < ?
+                 ORDER BY b.created_at DESC, b.id DESC
+                """, (rs, i) -> new BillLine(rs.getString("number"), rs.getTimestamp("created_at").toInstant(),
+                rs.getInt("table_number"), rs.getString("full_name"),
+                PaymentMethod.valueOf(rs.getString("payment_method")), rs.getBigDecimal("total")),
+                Timestamp.from(from), Timestamp.from(to));
+    }
+
+    public record PaymentTotal(PaymentMethod paymentMethod, long bills, BigDecimal total) {
+    }
+
+    public record BillLine(String number, Instant createdAt, int tableNumber, String cashierName,
+            PaymentMethod paymentMethod, BigDecimal total) {
     }
 
     public record AmountCount(BigDecimal amount, long count) {
