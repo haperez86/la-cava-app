@@ -41,6 +41,22 @@
   &.status {
     font-size: 20px;
   }
+
+  &.result {
+    font-size: 18px;
+  }
+
+  &.is-exact {
+    color: var(--ok);
+  }
+
+  &.is-short {
+    color: var(--red);
+  }
+
+  &.is-over {
+    color: var(--busy);
+  }
 }
 
 .stat-note {

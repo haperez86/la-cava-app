@@ -60,12 +60,12 @@ public class CashService {
         this.clock = clock;
     }
 
-    /** Abre el turno con una base >= 0. 409 si ya hay uno abierto. */
+    /** Abre el turno con una base &gt; 0 (D54). 409 si ya hay uno abierto. */
     @Transactional
     public CashSessionView open(BigDecimal rawOpeningAmount, long userId) {
         BigDecimal openingAmount = rawOpeningAmount.setScale(2, RoundingMode.HALF_UP);
-        if (openingAmount.signum() < 0) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "La base inicial no puede ser negativa.");
+        if (openingAmount.signum() <= 0) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "La base inicial debe ser mayor que cero.");
         }
         if (sessions.findFirstByStatusOrderByIdDesc(CashSessionStatus.OPEN).isPresent()) {
             throw BusinessException.conflict(ALREADY_OPEN);

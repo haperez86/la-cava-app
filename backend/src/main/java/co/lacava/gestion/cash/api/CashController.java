@@ -4,8 +4,8 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -91,7 +91,7 @@ class CashController {
 
     record OpenSessionRequest(
             @NotNull(message = "La base inicial es obligatoria.")
-            @DecimalMin(value = "0", message = "La base inicial no puede ser negativa.")
+            @Positive(message = "La base inicial debe ser mayor que cero.")
             @Digits(integer = 12, fraction = 2, message = "La base inicial admite máximo 12 enteros y 2 decimales.")
             BigDecimal openingAmount) {
     }
@@ -112,6 +112,7 @@ class CashController {
             List<@NotNull(message = "La línea del conteo es obligatoria.") @Valid CountInput> counts) {
     }
 
-    record CountInput(int denomination, int quantity) {
+    record CountInput(int denomination,
+            @Min(value = 0, message = "La cantidad contada no puede ser negativa.") int quantity) {
     }
 }

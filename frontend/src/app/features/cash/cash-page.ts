@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { FormField, form, submit, validate } from '@angular/forms/signals';
+import { FormField, form, min, submit, validate } from '@angular/forms/signals';
 import { AuthService } from '../../core/auth/auth.service';
 import { problemMessage } from '../../core/http/problem';
 import { refreshOnOrderChange, refreshOnReconnect } from '../../core/notifications/sse-client';
@@ -9,12 +9,12 @@ import { CopCurrencyPipe, formatCop } from '../../shared/pipes/cop-currency.pipe
 import { IssuedBills } from '../billing/issued-bills';
 import { OpenAccounts } from '../billing/open-accounts';
 import { ConfirmDialog } from '../inventory/confirm-dialog';
-import { CashCount } from './cash-count';
+import { CashCount, blockNegativeKeys } from './cash-count';
 import { CashMovementForm } from './cash-movement-form';
-import { CASH_RESULT_LABELS, CashMovement, CashSession } from './cash.model';
+import { CASH_RESULT_LABELS, CashMovement, CashSession, resultOf } from './cash.model';
 import { CashService } from './cash.service';
 
-export const OPENING_INVALID = 'Ingresa una base inicial entera mayor o igual que cero.';
+export const OPENING_INVALID = 'La base inicial debe ser mayor que cero.';
 export const NO_OPEN_SHIFT = 'No hay un turno de caja abierto.';
 
 /** Mensaje de la confirmación de cierre: esperado, contado, diferencia y resultado del conteo guardado. */
@@ -46,6 +46,7 @@ export class CashPage {
   /** D52: solo el Administrador abre, mueve, cuenta y cierra; el Cajero solo cobra y reimprime. */
   protected readonly isAdmin = computed(() => this.#auth.role() === 'ADMIN');
   protected readonly resultLabels = CASH_RESULT_LABELS;
+  protected readonly blockKeys = blockNegativeKeys;
   protected readonly formatTime = formatBusinessDateTime;
   protected readonly session = signal<CashSession | null>(null);
   /** Último turno cerrado en esta pantalla, para mostrar su resultado tras el cierre. */
@@ -61,11 +62,19 @@ export class CashPage {
   /** Sube tras un cobro para que "Facturas emitidas hoy" se recargue (HU-18). */
   protected readonly billsReload = signal(0);
 
+  /** Total contado en vivo que reporta el conteo; alimenta el resumen del arqueo de arriba (CA3). */
+  protected readonly liveCounted = signal(0);
+  protected readonly liveDifference = computed(
+    () => this.liveCounted() - (this.session()?.expectedCash ?? 0),
+  );
+  protected readonly liveResult = computed(() => resultOf(this.liveDifference()));
+
   protected readonly openingModel = signal({ openingAmount: 0 });
   protected readonly openingForm = form(this.openingModel, (p) => {
+    min(p.openingAmount, 1, { message: OPENING_INVALID });
     // Un input numérico vacío deja NaN en el modelo.
     validate(p.openingAmount, ({ value }) =>
-      Number.isInteger(value()) && value() >= 0 ? undefined : { kind: 'opening', message: OPENING_INVALID },
+      Number.isInteger(value()) && value() > 0 ? undefined : { kind: 'opening', message: OPENING_INVALID },
     );
   });
 

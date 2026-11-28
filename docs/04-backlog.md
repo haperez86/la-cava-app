@@ -230,10 +230,11 @@ Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Dec
 - **CA3** Se actualizan `docs/01-especificacion-funcional.md` §1 y §7 y `docs/03-api.md`.
 - **Desviaciones:** alcance según D52, con verificador independiente de seguridad (aprobado). Apertura, movimientos, conteo y cierre pasan a `hasRole('ADMIN')`; `GET /cash/current` sigue para A y C (lo usa el cobro y HU-29). Hasta HU-33 el Cajero entra a `/caja` con una vista "Cobro" (cuentas abiertas y facturas de hoy) y, sin turno, ve "La caja está cerrada. El Administrador debe abrirla para cobrar.". El turno de ejemplo del perfil `local` lo abre el Administrador. Pendiente: `GET /cash/current` le devuelve al Cajero el resumen completo del turno (sin vista reducida).
 
-### LCV-HU-31 · Validaciones y disposición del arqueo ⬜
+### LCV-HU-31 · Validaciones y disposición del arqueo ✅
 - **CA1** La base inicial debe ser mayor que cero (backend y frontend) (D54).
 - **CA2** Ningún campo del arqueo ni de los movimientos acepta valores negativos (validación en DTO y `min="0"` en los campos).
 - **CA3** El resumen "Total contado / Efectivo esperado / Diferencia / Resultado" se muestra en la parte superior de la página, como en Proto.
+- **Desviaciones:** alcance según D54. Base `@Positive` en DTO y servicio ("La base inicial debe ser mayor que cero."); cantidad del conteo `@Min(0)` en DTO además del servicio. En Signal Forms se usa el validador `min()` (el atributo `min=` con `[formField]` da NG8022) y los campos bloquean `- + e . ,`. El resumen del arqueo sube a "Resultado del arqueo" y se actualiza en vivo (`countedChange`). Pendientes no bloqueantes: dos bloques de tarjetas y "Efectivo esperado" repetido (se resuelve en HU-33); `blockNegativeKeys` bloquea atajos con Ctrl/Meta; destello inicial de "Faltante" (`liveCounted` arranca en 0); prueba directa del servicio con cantidad negativa.
 
 ### LCV-HU-32 · Conciliación de datáfono y transferencias ⬜
 - **CA1** Al cobrar por transferencia la referencia bancaria es obligatoria y queda en la factura (D55).

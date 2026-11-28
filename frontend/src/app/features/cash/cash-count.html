@@ -26,6 +26,7 @@
               <input
                 type="number"
                 step="1"
+                (keydown)="blockKeys($event)"
                 inputmode="numeric"
                 placeholder="0"
                 [attr.aria-label]="'Cantidad de ' + line().value().denomination"
@@ -43,41 +44,6 @@
         }
       </tbody>
     </table>
-  </div>
-
-  <div class="stats" aria-label="Resultado del conteo">
-    <div class="card">
-      <div class="stat-label">Total contado</div>
-      <div class="stat-value" data-testid="count-total">{{ counted() | cop }}</div>
-    </div>
-    <div class="card">
-      <div class="stat-label">Efectivo esperado</div>
-      <div class="stat-value" data-testid="count-expected">{{ session().expectedCash | cop }}</div>
-    </div>
-    <div class="card">
-      <div class="stat-label">Diferencia</div>
-      <div
-        class="stat-value"
-        data-testid="count-difference"
-        [class.is-exact]="result() === 'EXACT'"
-        [class.is-short]="result() === 'SHORT'"
-        [class.is-over]="result() === 'OVER'"
-      >
-        {{ difference() | cop }}
-      </div>
-    </div>
-    <div class="card">
-      <div class="stat-label">Resultado</div>
-      <div
-        class="stat-value result"
-        data-testid="count-result"
-        [class.is-exact]="result() === 'EXACT'"
-        [class.is-short]="result() === 'SHORT'"
-        [class.is-over]="result() === 'OVER'"
-      >
-        {{ resultLabels[result()] }}
-      </div>
-    </div>
   </div>
 
   <div class="actions">

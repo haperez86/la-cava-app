@@ -49,6 +49,43 @@
     </div>
   </section>
 
+  @if (session()) {
+    <section class="stats" aria-label="Resultado del arqueo">
+      <div class="card">
+        <div class="stat-label">Total contado</div>
+        <div class="stat-value" data-testid="count-total">{{ liveCounted() | cop }}</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Efectivo esperado</div>
+        <div class="stat-value" data-testid="count-expected">{{ session()?.expectedCash | cop }}</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Diferencia</div>
+        <div
+          class="stat-value"
+          data-testid="count-difference"
+          [class.is-exact]="liveResult() === 'EXACT'"
+          [class.is-short]="liveResult() === 'SHORT'"
+          [class.is-over]="liveResult() === 'OVER'"
+        >
+          {{ liveDifference() | cop }}
+        </div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Resultado</div>
+        <div
+          class="stat-value result"
+          data-testid="count-result"
+          [class.is-exact]="liveResult() === 'EXACT'"
+          [class.is-short]="liveResult() === 'SHORT'"
+          [class.is-over]="liveResult() === 'OVER'"
+        >
+          {{ resultLabels[liveResult()] }}
+        </div>
+      </div>
+    </section>
+  }
+
   @if (lastClosed(); as c) {
     <section class="card closed" aria-label="Turno cerrado" data-testid="cash-closed">
       <div class="section-title">
@@ -119,6 +156,7 @@
               type="number"
               inputmode="numeric"
               step="1"
+              (keydown)="blockKeys($event)"
               placeholder="Ej. 200000"
               [formField]="openingForm.openingAmount"
               [attr.aria-invalid]="
@@ -200,6 +238,7 @@
 @if (isAdmin() && session(); as s) {
   <app-cash-count
     [session]="s"
+    (countedChange)="liveCounted.set($event)"
     (saved)="session.set($event)"
     (closeRequested)="closing.set($event)"
   />

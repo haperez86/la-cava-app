@@ -235,8 +235,13 @@ describe('CashPage (LCV-HU-16)', () => {
     expect(success).toHaveBeenCalled();
   });
 
-  it('CA1 a negative or empty base is rejected before sending', async () => {
+  it('CA1 (HU-31, D54) a zero, negative or empty base is rejected before sending and the input has min=1', async () => {
     await create(null);
+    expect(root.querySelector('#cash-opening')?.getAttribute('min')).toBe('1');
+
+    await type('#cash-opening', '0');
+    await click('[data-testid="open-shift"]');
+    expect(text('[data-testid="error-opening"]')).toBe(OPENING_INVALID);
 
     await type('#cash-opening', '-5');
     await click('[data-testid="open-shift"]');
@@ -363,6 +368,30 @@ describe('CashPage (LCV-HU-16)', () => {
     expect(text('[data-testid="count-total"]')).toContain('150.000');
     expect(text('[data-testid="count-result"]')).toBe('Sobrante');
     expect(root.querySelector('[data-testid="count-difference"]')?.classList).toContain('is-over');
+  });
+
+  it('CA3 (HU-31) the counted/expected/difference/result summary sits above the count table and is not repeated below', async () => {
+    await create(session());
+
+    const summary = root.querySelector('[data-testid="count-total"]')!;
+    const table = root.querySelector('app-cash-count')!;
+    expect(
+      summary.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(table.querySelector('[data-testid="count-total"]')).toBeNull();
+    expect(root.querySelectorAll('[data-testid="count-result"]')).toHaveLength(1);
+  });
+
+  it('CA2 (HU-31) the count and movement inputs have min and block the minus sign', async () => {
+    await create(session());
+    const input = root.querySelector<HTMLInputElement>('[data-testid="count-row"] input')!;
+    expect(input.getAttribute('min')).toBe('0');
+    const key = new KeyboardEvent('keydown', { key: '-', cancelable: true });
+    input.dispatchEvent(key);
+    expect(key.defaultPrevented).toBe(true);
+
+    await click('[data-testid="new-movement"]');
+    expect(root.querySelector('#cm-amount')?.getAttribute('min')).toBe('1');
   });
 
   it('CA1 saving the count sends every denomination and refreshes the counted cash', async () => {

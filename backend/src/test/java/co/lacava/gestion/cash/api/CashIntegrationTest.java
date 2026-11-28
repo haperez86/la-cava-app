@@ -60,13 +60,20 @@ class CashIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("CA1 abre el turno con base >= 0 y cajero; la base negativa o ausente es 400")
+    @DisplayName("CA1 abre el turno con base > 0; la base cero, negativa o ausente es 400 (D54)")
     void ca1OpensTheShift() throws Exception {
         as("admin", post(SESSIONS), Map.of("openingAmount", -1))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("openingAmount"));
+        as("admin", post(SESSIONS), Map.of("openingAmount", 0))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("openingAmount"))
+                .andExpect(jsonPath("$.errors[0].message").value("La base inicial debe ser mayor que cero."));
+        as("admin", post(SESSIONS), Map.of("openingAmount", new java.math.BigDecimal("0.004")))
+                .andExpect(status().isBadRequest());
         as("admin", post(SESSIONS), new HashMap<String, Object>())
                 .andExpect(status().isBadRequest());
+        assertThat(count("cash_session")).isZero();
 
         as("admin", post(SESSIONS), Map.of("openingAmount", 100000))
                 .andExpect(status().isCreated())
@@ -78,10 +85,21 @@ class CashIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.movements", hasSize(0)));
         assertThat(count("cash_session")).isEqualTo(1);
 
-        // Base 0 también es válida (después de cerrar el anterior).
-        saveCount(Map.of(100000, 1));
-        as("admin", post(CLOSE), null).andExpect(status().isOk());
-        as("admin", post(SESSIONS), Map.of("openingAmount", 0)).andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("CA2 ningún campo acepta negativos: movimiento <= 0 y cantidad del conteo negativa son 400 con campo")
+    void ca2NoNegativeValues() throws Exception {
+        open(50000);
+        as("admin", post(MOVEMENTS), Map.of("type", "IN", "amount", -5, "reason", "x"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("amount"));
+        as("admin", post(MOVEMENTS), Map.of("type", "IN", "amount", 0, "reason", "x"))
+                .andExpect(status().isBadRequest());
+        as("admin", put(COUNT), Map.of("counts", List.of(Map.of("denomination", 1000, "quantity", -1))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].message").value("La cantidad contada no puede ser negativa."));
+        assertThat(count("cash_movement")).isZero();
     }
 
     @Test

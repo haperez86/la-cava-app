@@ -28,6 +28,7 @@
           type="number"
           inputmode="numeric"
           step="1"
+          (keydown)="blockKeys($event)"
           [formField]="movementForm.amount"
           [attr.aria-invalid]="!!errorOf(movementForm.amount)"
         />

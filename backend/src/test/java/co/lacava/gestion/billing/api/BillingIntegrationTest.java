@@ -238,7 +238,7 @@ class BillingIntegrationTest extends IntegrationTest {
     @DisplayName("CA4 si falla el guardado de las líneas se deshace todo: factura, pedidos y mesa quedan como estaban")
     void ca4RollsBackEverythingOnFailure() throws Exception {
         long table = createTable(1);
-        open(0);
+        open(1000);
         long orderId = createOrder(table, wine, 2);
         doThrow(new IllegalStateException("fallo simulado")).when(billLineRepository).saveAll(anyList());
 
@@ -258,7 +258,7 @@ class BillingIntegrationTest extends IntegrationTest {
     @DisplayName("CA4 una mesa sin pedidos abiertos responde 409")
     void ca4TableWithoutOpenOrdersIs409() throws Exception {
         long table = createTable(1);
-        open(0);
+        open(1000);
 
         as("camila", post(pay(table)), cash(1000))
                 .andExpect(status().isConflict())
@@ -271,7 +271,7 @@ class BillingIntegrationTest extends IntegrationTest {
     @DisplayName("CA4 dos cobros simultáneos de la misma mesa: uno 201 y otro 409, una sola factura")
     void ca4ConcurrentPaymentsOnlyOneWins() throws Exception {
         long table = createTable(1);
-        open(0);
+        open(1000);
         createOrder(table, wine, 2);
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -299,7 +299,7 @@ class BillingIntegrationTest extends IntegrationTest {
     @DisplayName("CA4 un pedido creado después del bloqueo queda abierto, sin factura, y fuera de líneas y total")
     void ca4OrderCreatedAfterLockStaysOpen() throws Exception {
         long table = createTable(1);
-        open(0);
+        open(1000);
         long locked = createOrder(table, wine, 2);
         long[] late = new long[1];
         ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -351,7 +351,7 @@ class BillingIntegrationTest extends IntegrationTest {
     @Test
     @DisplayName("HU-18 CA3 la lista usa hoy por defecto en hora de Bogotá (borde de medianoche) y filtra por from/to, la más reciente primero")
     void hu18Ca3ListDefaultsToTodayInBogota() throws Exception {
-        open(0);
+        open(1000);
         long t1 = createTable(1);
         long t2 = createTable(2);
         long t3 = createTable(3);
@@ -394,7 +394,7 @@ class BillingIntegrationTest extends IntegrationTest {
     @DisplayName("HU-18 CA2 el detalle trae número, fecha, mesa, meseros, cajero, cliente, líneas, total, medio de pago, recibido, vueltas y datos del negocio")
     void hu18Ca2DetailHasEverythingToPrint() throws Exception {
         long andresId = users.create("andres", "Andrés Rojas", "andres123", Role.WAITER).getId();
-        open(0);
+        open(1000);
         long table = createTable(4);
         createOrder(table, wine, 2);
         createOrder(table, board, 1, andresId);
@@ -455,7 +455,7 @@ class BillingIntegrationTest extends IntegrationTest {
     @DisplayName("Mesero y Preparación reciben 403 en open-accounts y en pay")
     void waiterAndKitchenAreForbidden() throws Exception {
         long table = createTable(1);
-        open(0);
+        open(1000);
         createOrder(table, wine, 1);
         for (String user : List.of("laura", "jorge")) {
             as(user, get(OPEN_ACCOUNTS), null).andExpect(status().isForbidden());

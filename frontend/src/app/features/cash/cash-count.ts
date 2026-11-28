@@ -1,12 +1,19 @@
-import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
-import { FormField, applyEach, form, submit, validate } from '@angular/forms/signals';
+import { Component, computed, effect, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { FormField, applyEach, form, min, submit, validate } from '@angular/forms/signals';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
-import { CASH_RESULT_LABELS, CashSession, DENOMINATIONS, resultOf } from './cash.model';
+import { CashSession, DENOMINATIONS } from './cash.model';
 import { CashService } from './cash.service';
 
 export const COUNT_QUANTITY_INVALID = 'Ingresa una cantidad entera mayor o igual que cero.';
+
+/** CA2: impide escribir signos o exponentes en un input numérico de enteros no negativos. */
+export function blockNegativeKeys(event: KeyboardEvent): void {
+  if (['-', '+', 'e', 'E', '.', ','].includes(event.key)) {
+    event.preventDefault();
+  }
+}
 
 interface CountLine {
   denomination: number;
@@ -36,8 +43,10 @@ export class CashCount {
   readonly saved = output<CashSession>();
   /** Conteo guardado y listo para confirmar el cierre. */
   readonly closeRequested = output<CashSession>();
+  /** Total contado en vivo: el resumen del arqueo vive arriba de la página (CA3). */
+  readonly countedChange = output<number>();
 
-  protected readonly resultLabels = CASH_RESULT_LABELS;
+  protected readonly blockKeys = blockNegativeKeys;
   protected readonly busy = signal(false);
 
   /** Cantidades guardadas por denominación; solo cambia cuando cambian de verdad (no al recargar el turno). */
@@ -57,6 +66,7 @@ export class CashCount {
 
   protected readonly countForm = form(this.model, (p) => {
     applyEach(p.lines, (line) => {
+      min(line.quantity, 0, { message: COUNT_QUANTITY_INVALID });
       // Un input numérico vacío deja NaN en el modelo: no es una cantidad válida.
       validate(line.quantity, ({ value }) =>
         Number.isInteger(value()) && value() >= 0
@@ -72,8 +82,10 @@ export class CashCount {
       0,
     ),
   );
-  protected readonly difference = computed(() => this.counted() - this.session().expectedCash);
-  protected readonly result = computed(() => resultOf(this.difference()));
+
+  constructor() {
+    effect(() => this.countedChange.emit(this.counted()));
+  }
 
   protected subtotal(line: CountLine): number {
     return line.denomination * (Number.isInteger(line.quantity) && line.quantity > 0 ? line.quantity : 0);

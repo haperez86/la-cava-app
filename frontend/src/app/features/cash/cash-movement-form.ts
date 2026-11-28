@@ -7,12 +7,14 @@ import {
   ValidationError,
   form,
   maxLength,
+  min,
   submit,
   validate,
 } from '@angular/forms/signals';
 import { problemMessage, problemOf } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { CopCurrencyPipe, formatCop } from '../../shared/pipes/cop-currency.pipe';
+import { blockNegativeKeys } from './cash-count';
 import { CashMovement, CashMovementType } from './cash.model';
 import { CashService } from './cash.service';
 
@@ -43,9 +45,11 @@ export class CashMovementForm {
   readonly saved = output<CashMovement>();
   readonly closed = output<void>();
 
+  protected readonly blockKeys = blockNegativeKeys;
   protected readonly submitting = signal(false);
   protected readonly model = signal<CashMovementModel>({ type: 'IN', amount: 0, reason: '' });
   protected readonly movementForm = form(this.model, (p) => {
+    min(p.amount, 1, { message: MOVEMENT_AMOUNT_POSITIVE });
     // Un input numérico vacío deja NaN en el modelo: cuenta como "sin valor".
     validate(p.amount, ({ value }) =>
       Number.isInteger(value()) && value() > 0
