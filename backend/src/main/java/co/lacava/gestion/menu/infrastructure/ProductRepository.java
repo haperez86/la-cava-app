@@ -15,6 +15,8 @@ import co.lacava.gestion.menu.domain.Product;
 
 public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpecificationExecutor<Product> {
 
+    boolean existsByCategoryId(Long categoryId);
+
     boolean existsByNameIgnoreCase(String name);
 
     boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);

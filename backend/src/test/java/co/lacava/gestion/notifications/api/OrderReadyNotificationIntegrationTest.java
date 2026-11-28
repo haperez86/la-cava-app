@@ -63,7 +63,7 @@ class OrderReadyNotificationIntegrationTest extends IntegrationTest {
         tableId = idOf(as("admin", post("/api/v1/tables"), Map.of("number", 3)));
         Map<String, Object> product = new HashMap<>();
         product.put("name", "Copa de vino tinto");
-        product.put("categoryName", "Carta");
+        product.put("categoryId", categoryId("Carta"));
         product.put("price", 18000);
         wineId = idOf(as("admin", post("/api/v1/products"), product));
         inventory.receiveLot(wineId, 100, LocalDate.parse("2026-03-09").plusDays(30), null, adminId);

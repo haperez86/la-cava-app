@@ -60,4 +60,14 @@ public abstract class IntegrationTest {
             jdbcTemplate.execute("TRUNCATE TABLE " + String.join(", ", tables) + " RESTART IDENTITY CASCADE");
         }
     }
+
+    /** Id de la categoría con ese nombre; la crea si no existe (las categorías ya no se crean al guardar productos). */
+    protected long categoryId(String name) {
+        List<Long> ids = jdbcTemplate.queryForList("SELECT id FROM category WHERE lower(name) = lower(?)", Long.class,
+                name);
+        if (!ids.isEmpty()) {
+            return ids.get(0);
+        }
+        return jdbcTemplate.queryForObject("INSERT INTO category (name) VALUES (?) RETURNING id", Long.class, name);
+    }
 }

@@ -480,7 +480,7 @@ class OutputIntegrationTest extends IntegrationTest {
     private long createProduct(String name) throws Exception {
         Map<String, Object> body = new HashMap<>();
         body.put("name", name);
-        body.put("categoryName", "Vinos");
+        body.put("categoryId", categoryId("Vinos"));
         body.put("price", 20000);
         String response = as(Role.ADMIN, post("/api/v1/products"), body).andExpect(status().isCreated()).andReturn()
                 .getResponse().getContentAsString();

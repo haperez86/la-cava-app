@@ -300,7 +300,7 @@ class InventoryViewIntegrationTest extends IntegrationTest {
     }
 
     private long product(String name, String category, int minStock, String seasonName, LocalDate seasonUntil) {
-        return productService.create(new ProductData(name, category, new BigDecimal("20000"), null, "🍷", minStock,
+        return productService.create(new ProductData(name, categoryId(category), new BigDecimal("20000"), null, "🍷", minStock,
                 seasonName, seasonUntil), null, adminId).id();
     }
 

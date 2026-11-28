@@ -1,0 +1,92 @@
+@use '../inventory/modal';
+@use 'styles/breakpoints' as bp;
+
+@include modal.modal-shell(520px);
+
+.muted {
+  margin: 8px 0 0;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+
+  input {
+    flex: 1;
+  }
+
+  .btn {
+    flex-shrink: 0;
+  }
+}
+
+.category-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+
+  li {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+    min-width: 0;
+  }
+
+  .name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .empty {
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+  }
+}
+
+.row-actions {
+  display: flex;
+  gap: 8px;
+
+  .btn {
+    flex: 1;
+    min-height: 42px;
+  }
+}
+
+.edit-row .field {
+  margin: 0 0 8px;
+}
+
+.btn.danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+@media (min-width: #{bp.$bp-mobile-max + 1}) {
+  .category-list li {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .category-list .edit-row {
+    display: flex;
+    flex: 1;
+    gap: 8px;
+    align-items: flex-start;
+
+    .field {
+      flex: 1;
+      margin: 0;
+    }
+  }
+
+  .row-actions .btn {
+    flex: 0 0 auto;
+  }
+}

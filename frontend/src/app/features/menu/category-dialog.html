@@ -1,0 +1,82 @@
+<div class="modal-back" (click)="closed.emit()">
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="category-modal-title"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="modal-head">
+      <h3 id="category-modal-title">Categorías</h3>
+      <button type="button" class="close" aria-label="Cerrar" data-testid="close-categories" (click)="closed.emit()">×</button>
+    </div>
+    <p class="muted">Las categorías agrupan los productos de la carta. Solo se puede eliminar una categoría sin productos.</p>
+
+    <form class="new-category" (submit)="onCreate(); $event.preventDefault()" novalidate>
+      <div class="field">
+        <label for="cat-new">Nueva categoría</label>
+        <div class="row">
+          <input
+            id="cat-new"
+            placeholder="Ej. Vinos"
+            autocomplete="off"
+            [formField]="newForm.name"
+            [attr.aria-invalid]="!!errorOf(newForm.name)"
+          />
+          <button type="submit" class="btn primary" data-testid="add-category" [disabled]="busy()">Agregar</button>
+        </div>
+        @if (errorOf(newForm.name); as error) {
+          <p class="field-error" data-testid="error-new-category">{{ error }}</p>
+        }
+      </div>
+    </form>
+
+    <ul class="category-list" data-testid="category-list">
+      @for (category of categories(); track category.id) {
+        <li data-testid="category-row">
+          @if (editingId() === category.id) {
+            <form class="edit-row" (submit)="onRename(); $event.preventDefault()" novalidate>
+              <div class="field">
+                <label class="sr-only" for="cat-edit">Nombre de la categoría</label>
+                <input
+                  id="cat-edit"
+                  autocomplete="off"
+                  [formField]="editForm.name"
+                  [attr.aria-invalid]="!!errorOf(editForm.name)"
+                />
+                @if (errorOf(editForm.name); as error) {
+                  <p class="field-error" data-testid="error-edit-category">{{ error }}</p>
+                }
+              </div>
+              <div class="row-actions">
+                <button type="submit" class="btn primary small" data-testid="save-category" [disabled]="busy()">Guardar</button>
+                <button type="button" class="btn small" data-testid="cancel-edit-category" (click)="cancelEdit()">Cancelar</button>
+              </div>
+            </form>
+          } @else {
+            <span class="name" data-testid="category-name">{{ category.name }}</span>
+            <div class="row-actions">
+              <button type="button" class="btn small" data-testid="rename-category" (click)="startEdit(category)">Renombrar</button>
+              <button type="button" class="btn small danger" data-testid="delete-category" (click)="askDelete(category)">Eliminar</button>
+            </div>
+          }
+        </li>
+      } @empty {
+        <li class="empty" data-testid="no-categories">Aún no hay categorías. Agrega la primera.</li>
+      }
+    </ul>
+  </div>
+</div>
+
+@if (pendingDelete(); as category) {
+  <app-confirm-dialog
+    heading="Eliminar categoría"
+    confirmLabel="Eliminar"
+    [message]="'¿Eliminar la categoría «' + category.name + '»? Esta acción no se puede deshacer.'"
+    [busy]="busy()"
+    (confirmed)="confirmDelete()"
+    (cancelled)="cancelDelete()"
+  />
+}

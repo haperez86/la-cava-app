@@ -301,7 +301,7 @@ class OrderListCancelIntegrationTest extends IntegrationTest {
     private long product(String name, int price) throws Exception {
         Map<String, Object> body = new HashMap<>();
         body.put("name", name);
-        body.put("categoryName", "Carta");
+        body.put("categoryId", categoryId("Carta"));
         body.put("price", price);
         String response = as("admin", post("/api/v1/products"), body).andExpect(status().isCreated()).andReturn()
                 .getResponse().getContentAsString();

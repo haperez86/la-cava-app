@@ -183,10 +183,11 @@ Cada criterio de aceptación (CA) debe quedar cubierto por al menos una prueba a
 
 Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Decisiones D52 a D56.
 
-### LCV-HU-22 · CRUD de categorías ⬜
+### LCV-HU-22 · CRUD de categorías ✅
 - **CA1** El Administrador crea, edita y elimina categorías desde Menú; el nombre es obligatorio y único.
 - **CA2** No se puede eliminar una categoría con productos asociados → 409 con mensaje claro.
 - **CA3** En "Nuevo producto" y "Editar producto" la categoría se elige de una lista con las categorías existentes.
+- **Desviaciones:** alcance según D57. El producto envía `categoryId` (inexistente → 422) y se retiró `findOrCreate`; sin migración nueva. Diálogo "Categorías" en Menú (ruta solo A). La carrera de borrado con productos nuevos se captura como 409. Pendientes no bloqueantes: mover `ConfirmDialog` y el parcial `modal` de `features/inventory` a `shared/` (refactor aparte, varios consumidores); spec propio para `category-dialog`; prueba que fuerce la carrera de `DataIntegrityViolation`.
 
 ### LCV-HU-23 · Formulario de producto según la demo ⬜
 - **CA1** Se retira el campo "Ícono o emoji"; el producto muestra el ícono por defecto como en la demo.

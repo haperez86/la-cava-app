@@ -10,21 +10,19 @@
 
     <div class="field">
       <label for="pf-category">Categoría *</label>
-      <input
+      <select
         id="pf-category"
-        list="pf-category-list"
-        placeholder="Ej. Vinos"
-       
-        [formField]="productForm.categoryName"
-        [attr.aria-invalid]="!!errorOf(productForm.categoryName)"
-      />
-      <datalist id="pf-category-list">
+        data-testid="category-select"
+        [formField]="productForm.categoryId"
+        [attr.aria-invalid]="!!errorOf(productForm.categoryId)"
+      >
+        <option value="">Selecciona una categoría</option>
         @for (category of categories(); track category.id) {
-          <option [value]="category.name"></option>
+          <option [value]="category.id">{{ category.name }}</option>
         }
-      </datalist>
-      @if (errorOf(productForm.categoryName); as error) {
-        <p class="field-error" data-testid="error-categoryName">{{ error }}</p>
+      </select>
+      @if (errorOf(productForm.categoryId); as error) {
+        <p class="field-error" data-testid="error-categoryId">{{ error }}</p>
       }
     </div>
 

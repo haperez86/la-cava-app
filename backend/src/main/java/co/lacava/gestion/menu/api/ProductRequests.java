@@ -20,7 +20,6 @@ final class ProductRequests {
     static final String NAME_REQUIRED = "El nombre es obligatorio.";
     static final String NAME_SIZE = "El nombre admite máximo 60 caracteres.";
     static final String CATEGORY_REQUIRED = "La categoría es obligatoria.";
-    static final String CATEGORY_SIZE = "La categoría admite máximo 40 caracteres.";
     static final String PRICE_REQUIRED = "El precio es obligatorio.";
     static final String PRICE_POSITIVE = "El precio debe ser mayor que 0.";
     static final String PRICE_DIGITS = "El precio admite hasta 12 enteros y 2 decimales.";
@@ -36,7 +35,7 @@ final class ProductRequests {
     /** Alta: datos del producto y lote inicial opcional. */
     record CreateProductRequest(
             @NotBlank(message = NAME_REQUIRED) @Size(max = 60, message = NAME_SIZE) String name,
-            @NotBlank(message = CATEGORY_REQUIRED) @Size(max = 40, message = CATEGORY_SIZE) String categoryName,
+            @NotNull(message = CATEGORY_REQUIRED) Long categoryId,
             @NotNull(message = PRICE_REQUIRED) @Positive(message = PRICE_POSITIVE)
             @Digits(integer = 12, fraction = 2, message = PRICE_DIGITS) BigDecimal price,
             @Size(max = 120, message = DESCRIPTION_SIZE) String description,
@@ -47,7 +46,7 @@ final class ProductRequests {
             @Valid InitialLotRequest initialLot) {
 
         ProductData data() {
-            return new ProductData(name, categoryName, price, description, icon, minStock, seasonName, seasonUntil);
+            return new ProductData(name, categoryId, price, description, icon, minStock, seasonName, seasonUntil);
         }
 
         InitialLot lot() {
@@ -58,7 +57,7 @@ final class ProductRequests {
     /** Edición: los mismos datos, sin lote inicial. */
     record UpdateProductRequest(
             @NotBlank(message = NAME_REQUIRED) @Size(max = 60, message = NAME_SIZE) String name,
-            @NotBlank(message = CATEGORY_REQUIRED) @Size(max = 40, message = CATEGORY_SIZE) String categoryName,
+            @NotNull(message = CATEGORY_REQUIRED) Long categoryId,
             @NotNull(message = PRICE_REQUIRED) @Positive(message = PRICE_POSITIVE)
             @Digits(integer = 12, fraction = 2, message = PRICE_DIGITS) BigDecimal price,
             @Size(max = 120, message = DESCRIPTION_SIZE) String description,
@@ -68,7 +67,7 @@ final class ProductRequests {
             LocalDate seasonUntil) {
 
         ProductData data() {
-            return new ProductData(name, categoryName, price, description, icon, minStock, seasonName, seasonUntil);
+            return new ProductData(name, categoryId, price, description, icon, minStock, seasonName, seasonUntil);
         }
     }
 

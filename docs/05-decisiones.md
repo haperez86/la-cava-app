@@ -58,6 +58,7 @@
 | D54 | La base de apertura de caja debe ser mayor que cero; ningún monto o cantidad de caja acepta negativos. | Pedido del dueño, 2026-11-28 (HU-31). |
 | D55 | Conciliación de datáfono y transferencias copiada de Proto (`cash_reconciliation`), con esperado tomado de las facturas del turno. La referencia bancaria es obligatoria al cobrar por transferencia. Quedan fuera: faltante a cargo de un responsable y montos en pesos enteros. | Decisión del dueño, 2026-11-28 (HU-32). |
 | D56 | Caja y Arqueo se separan en dos páginas como en la demo. Diferencia aceptada frente a la demo: el conteo se guarda con botón "Guardar conteo" (no en cada cambio) y "Limpiar conteo" pide confirmación. | Evitar una petición por cada pulsación; decisión del dueño, 2026-11-28 (HU-33). |
+| D57 | Alcance de HU-22: `POST /categories`, `PUT /categories/{id}` y `DELETE /categories/{id}` solo A; nombre obligatorio, máximo 40, único sin distinguir mayúsculas (duplicado → 409); borrar con productos → 409. El producto pasa a recibir `categoryId` (obligatorio; inexistente → 422) en lugar de `categoryName`, y se retira `findOrCreate`: las categorías ya no se crean al guardar un producto. Gestión desde un diálogo "Categorías" en Menú. | El único consumidor del contrato es el frontend propio; elegir de una lista exige id. |
 
 ## Propuestas
 _(El agente registra aquí los cambios que sugiera, con su motivo. No se aplican hasta que se aprueben.)_

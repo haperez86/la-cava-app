@@ -25,6 +25,7 @@ import co.lacava.gestion.billing.application.PayCommand;
 import co.lacava.gestion.billing.domain.PaymentMethod;
 import co.lacava.gestion.cash.application.CashService;
 import co.lacava.gestion.inventory.application.InventoryService;
+import co.lacava.gestion.menu.application.CategoryService;
 import co.lacava.gestion.menu.application.ProductData;
 import co.lacava.gestion.menu.application.ProductService;
 import co.lacava.gestion.menu.application.ProductView;
@@ -58,6 +59,7 @@ class LocalDataSeeder implements ApplicationRunner {
 
     private final UserService users;
     private final ProductService products;
+    private final CategoryService categories;
     private final InventoryService inventory;
     private final TableService tables;
     private final OrderService orders;
@@ -67,11 +69,13 @@ class LocalDataSeeder implements ApplicationRunner {
     private final TransactionTemplate transaction;
     private final String datasourceUrl;
 
-    LocalDataSeeder(UserService users, ProductService products, InventoryService inventory, TableService tables,
+    LocalDataSeeder(UserService users, ProductService products, CategoryService categories,
+            InventoryService inventory, TableService tables,
             OrderService orders, CashService cash, BillingService billing, ZoneId businessZone,
             TransactionTemplate transaction, @Value("${spring.datasource.url:}") String datasourceUrl) {
         this.users = users;
         this.products = products;
+        this.categories = categories;
         this.inventory = inventory;
         this.tables = tables;
         this.orders = orders;
@@ -233,7 +237,7 @@ class LocalDataSeeder implements ApplicationRunner {
         // Producto y lotes en una sola transacción: si un lote falla, no queda un producto a medias que la
         // idempotencia (por nombre) daría por sembrado.
         transaction.executeWithoutResult(status -> {
-            ProductView product = products.create(new ProductData(name, category, BigDecimal.valueOf(price),
+            ProductView product = products.create(new ProductData(name, categoryId(category), BigDecimal.valueOf(price),
                     description, icon, minStock, seasonName, seasonUntil), null, adminId);
             LocalDate today = inventory.today();
             for (int[] lot : lots) {
@@ -241,6 +245,13 @@ class LocalDataSeeder implements ApplicationRunner {
                         today.minusDays(2).atStartOfDay(businessZone).toInstant(), adminId);
             }
         });
+    }
+
+    /** Id de la categoría con ese nombre (sin distinguir mayúsculas); la crea si no existe (idempotente). */
+    private Long categoryId(String name) {
+        return categories.list().stream().filter(c -> c.name().equalsIgnoreCase(name)).findFirst()
+                .map(CategoryService.CategoryView::id)
+                .orElseGet(() -> categories.create(name).id());
     }
 
     /** {@code true} solo si la URL JDBC apunta a {@code localhost}, {@code 127.0.0.1} o {@code ::1}. */

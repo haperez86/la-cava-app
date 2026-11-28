@@ -7,6 +7,7 @@ import { Pagination } from '../../shared/pagination/pagination';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { Icon } from '../../shared/icons/icon';
 import { Category, Product, ProductStateFilter } from './product.model';
+import { CategoryDialog } from './category-dialog';
 import { ProductForm } from './product-form';
 import { ProductsService } from './products.service';
 
@@ -31,7 +32,7 @@ interface EditorState {
 /** "Menú y productos" (LCV-HU-02): listado con búsqueda, categoría y paginación; alta, edición y retiro. */
 @Component({
   selector: 'app-menu-page',
-  imports: [Icon, CopCurrencyPipe, Pagination, ProductForm, CdkTrapFocus],
+  imports: [Icon, CopCurrencyPipe, Pagination, ProductForm, CategoryDialog, CdkTrapFocus],
   templateUrl: './menu-page.html',
   styleUrl: './menu-page.scss',
   host: { '(document:keydown.escape)': 'closeEditor()' },
@@ -54,6 +55,7 @@ export class MenuPage {
   protected readonly loading = signal(false);
   protected readonly categories = signal<readonly Category[]>([]);
   protected readonly editor = signal<EditorState | null>(null);
+  protected readonly categoriesOpen = signal(false);
   protected readonly toggling = signal<number | null>(null);
 
   #requestId = 0;
@@ -96,6 +98,27 @@ export class MenuPage {
 
   protected closeEditor(): void {
     this.editor.set(null);
+  }
+
+  protected openCategories(): void {
+    this.categoriesOpen.set(true);
+  }
+
+  protected closeCategories(): void {
+    this.categoriesOpen.set(false);
+  }
+
+  /** Tras crear, renombrar o eliminar: refresca la lista del selector y los productos (el nombre viene del backend). */
+  protected onCategoriesChanged(): void {
+    void this.loadCategories().then(() => {
+      // Si la categoría del filtro ya no existe, se vuelve a "Todas".
+      const selected = this.categoryId();
+      if (selected !== null && !this.categories().some((c) => c.id === selected)) {
+        this.categoryId.set(null);
+        this.page.set(0);
+      }
+      void this.load();
+    });
   }
 
   protected onSaved(product: Product): void {

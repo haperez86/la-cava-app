@@ -33,6 +33,7 @@ import co.lacava.gestion.billing.application.PayCommand;
 import co.lacava.gestion.billing.domain.PaymentMethod;
 import co.lacava.gestion.cash.application.CashService;
 import co.lacava.gestion.inventory.application.InventoryService;
+import co.lacava.gestion.menu.application.CategoryService;
 import co.lacava.gestion.menu.application.ProductData;
 import co.lacava.gestion.menu.application.ProductService;
 import co.lacava.gestion.menu.application.ProductState;
@@ -81,6 +82,7 @@ class LocalDataSeederTest {
 
     private final UserService users = mock(UserService.class);
     private final ProductService products = mock(ProductService.class);
+    private final CategoryService categories = mock(CategoryService.class);
     private final InventoryService inventory = mock(InventoryService.class);
     private final TableService tables = mock(TableService.class);
     private final OrderService orders = mock(OrderService.class);
@@ -105,6 +107,7 @@ class LocalDataSeederTest {
         when(users.findByUsername("admin")).thenReturn(Optional.empty(), Optional.of(admin));
         when(products.findByName(anyString())).thenReturn(Optional.empty());
         when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
+        when(categories.create(anyString())).thenAnswer(inv -> new CategoryService.CategoryView(3L, inv.getArgument(0)));
         when(products.create(any(), any(), anyLong())).thenAnswer(inv -> view(((ProductData) inv.getArgument(0)).name()));
 
         seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
@@ -221,7 +224,7 @@ class LocalDataSeederTest {
     }
 
     private LocalDataSeeder seeder(String url) {
-        return new LocalDataSeeder(users, products, inventory, tables, orders, cash, billing, ZoneId.of("America/Bogota"),
+        return new LocalDataSeeder(users, products, categories, inventory, tables, orders, cash, billing, ZoneId.of("America/Bogota"),
                 new TransactionTemplate(txManager), url);
     }
 

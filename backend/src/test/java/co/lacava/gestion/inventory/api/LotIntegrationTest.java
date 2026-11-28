@@ -330,7 +330,7 @@ class LotIntegrationTest extends IntegrationTest {
     private long createProduct(String name, String seasonName, LocalDate seasonUntil) throws Exception {
         Map<String, Object> body = new HashMap<>();
         body.put("name", name);
-        body.put("categoryName", "Vinos");
+        body.put("categoryId", categoryId("Vinos"));
         body.put("price", 20000);
         if (seasonName != null) {
             body.put("seasonName", seasonName);

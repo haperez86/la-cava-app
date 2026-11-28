@@ -9,7 +9,7 @@ import java.time.LocalDate;
  */
 public record ProductData(
         String name,
-        String categoryName,
+        Long categoryId,
         BigDecimal price,
         String description,
         String icon,

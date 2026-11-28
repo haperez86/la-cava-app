@@ -214,7 +214,9 @@ describe('MenuPage', () => {
       input.dispatchEvent(new Event('input'));
     };
     set('pf-name', 'Tabla mixta');
-    set('pf-category', 'Tablas');
+    const select = root.querySelector<HTMLSelectElement>('#pf-category')!;
+    select.value = '1';
+    select.dispatchEvent(new Event('input'));
     set('pf-price', '45000');
     root.querySelector<HTMLButtonElement>('[data-testid="save-product"]')!.click();
     await settle();
@@ -321,5 +323,183 @@ describe('MenuPage', () => {
     expect(req.request.params.get('page')).toBe('0');
     req.flush(page([]));
     await flushAndRender();
+  });
+
+  describe('Categorías dialog (LCV-HU-22)', () => {
+    const CATEGORY_URL = (id: number) => `${CATEGORIES_URL}/${id}`;
+
+    async function openDialog(): Promise<void> {
+      await render();
+      root.querySelector<HTMLButtonElement>('[data-testid="open-categories"]')!.click();
+      await flushAndRender();
+    }
+
+    function typeIn(selector: string, value: string): void {
+      const input = root.querySelector<HTMLInputElement>(selector)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
+
+    function click(testId: string, index = 0): void {
+      root.querySelectorAll<HTMLButtonElement>(`[data-testid="${testId}"]`)[index].click();
+    }
+
+    /** Tras un cambio el padre recarga las categorías y luego los productos. */
+    async function flushReload(categories: { id: number; name: string }[]): Promise<void> {
+      http.expectOne(CATEGORIES_URL).flush(categories);
+      await settle();
+      expectList().flush(page([MALBEC, PONCHE]));
+      await flushAndRender();
+    }
+
+    it('CA1 "Categorías" opens a dialog listing the existing categories and it can be closed', async () => {
+      await openDialog();
+
+      expect(root.querySelector('#category-modal-title')?.textContent).toContain('Categorías');
+      const names = Array.from(root.querySelectorAll('[data-testid="category-name"]')).map((n) => n.textContent?.trim());
+      expect(names).toEqual(['Cócteles', 'Vinos']);
+
+      click('close-categories');
+      await flushAndRender();
+      expect(root.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it('CA1 creates a category with POST, trims the name and refreshes categories and products', async () => {
+      const toast = vi.spyOn(TestBed.inject(ToastService), 'success');
+      await openDialog();
+
+      typeIn('#cat-new', '  Tablas  ');
+      click('add-category');
+      await settle();
+      const req = http.expectOne((r) => r.url === CATEGORIES_URL && r.method === 'POST');
+      expect(req.request.body).toEqual({ name: 'Tablas' });
+      req.flush({ id: 3, name: 'Tablas' }, { status: 201, statusText: 'Created' });
+      await settle();
+      await flushReload([
+        { id: 1, name: 'Cócteles' },
+        { id: 3, name: 'Tablas' },
+        { id: 2, name: 'Vinos' },
+      ]);
+
+      expect(toast).toHaveBeenCalledWith('Categoría «Tablas» creada.');
+      expect(root.querySelectorAll('[data-testid="category-row"]').length).toBe(3);
+      expect(root.querySelector<HTMLInputElement>('#cat-new')!.value).toBe('');
+    });
+
+    it('CA1 the name is required and limited to 40 characters: no request is sent', async () => {
+      await openDialog();
+
+      click('add-category');
+      await settle();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="error-new-category"]')?.textContent?.trim()).toBe(
+        'Ingresa el nombre de la categoría.',
+      );
+
+      typeIn('#cat-new', 'c'.repeat(41));
+      click('add-category');
+      await settle();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="error-new-category"]')?.textContent?.trim()).toBe('Máximo 40 caracteres.');
+      http.expectNone((r) => r.url === CATEGORIES_URL && r.method === 'POST');
+    });
+
+    it('CA1 a duplicate name (409) is shown under the field', async () => {
+      await openDialog();
+
+      typeIn('#cat-new', 'vinos');
+      click('add-category');
+      await settle();
+      http
+        .expectOne((r) => r.url === CATEGORIES_URL && r.method === 'POST')
+        .flush({ status: 409, detail: 'Ya existe una categoría con ese nombre.' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(root.querySelector('[data-testid="error-new-category"]')?.textContent?.trim()).toBe(
+        'Ya existe una categoría con ese nombre.',
+      );
+    });
+
+    it('CA1 renames a category with PUT and refreshes', async () => {
+      const toast = vi.spyOn(TestBed.inject(ToastService), 'success');
+      await openDialog();
+
+      click('rename-category', 0);
+      await flushAndRender();
+      expect(root.querySelector<HTMLInputElement>('#cat-edit')!.value).toBe('Cócteles');
+      typeIn('#cat-edit', 'Coctelería');
+      click('save-category');
+      await settle();
+      const req = http.expectOne((r) => r.url === CATEGORY_URL(1) && r.method === 'PUT');
+      expect(req.request.body).toEqual({ name: 'Coctelería' });
+      req.flush({ id: 1, name: 'Coctelería' });
+      await settle();
+      await flushReload([
+        { id: 1, name: 'Coctelería' },
+        { id: 2, name: 'Vinos' },
+      ]);
+
+      expect(toast).toHaveBeenCalledWith('Categoría renombrada a «Coctelería».');
+      expect(root.querySelector('#cat-edit')).toBeNull();
+      expect(root.querySelector('[data-testid="category-name"]')?.textContent?.trim()).toBe('Coctelería');
+    });
+
+    it('CA1 deleting asks for confirmation first; cancelling sends nothing', async () => {
+      await openDialog();
+
+      click('delete-category', 1);
+      await flushAndRender();
+      expect(root.querySelector('[role="alertdialog"]')?.textContent).toContain('«Vinos»');
+      click('confirm-cancel');
+      await flushAndRender();
+
+      expect(root.querySelector('[role="alertdialog"]')).toBeNull();
+      http.expectNone((r) => r.method === 'DELETE');
+    });
+
+    it('CA1 confirming the deletion sends DELETE and refreshes', async () => {
+      const toast = vi.spyOn(TestBed.inject(ToastService), 'success');
+      await openDialog();
+
+      click('delete-category', 0);
+      await flushAndRender();
+      click('confirm-accept');
+      await settle();
+      http
+        .expectOne((r) => r.url === CATEGORY_URL(1) && r.method === 'DELETE')
+        .flush(null, { status: 204, statusText: 'No Content' });
+      await settle();
+      await flushReload([{ id: 2, name: 'Vinos' }]);
+
+      expect(toast).toHaveBeenCalledWith('Categoría «Cócteles» eliminada.');
+      expect(root.querySelectorAll('[data-testid="category-row"]').length).toBe(1);
+    });
+
+    it('CA2 deleting a category with products (409) shows the server message as a toast, never alert()', async () => {
+      const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
+      const toast = vi.spyOn(TestBed.inject(ToastService), 'error');
+      await openDialog();
+
+      click('delete-category', 1);
+      await flushAndRender();
+      click('confirm-accept');
+      await settle();
+      const message = 'No se puede eliminar la categoría porque tiene productos asociados.';
+      http
+        .expectOne((r) => r.url === CATEGORY_URL(2) && r.method === 'DELETE')
+        .flush({ status: 409, detail: message }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(toast).toHaveBeenCalledWith(message);
+      expect(alertSpy).not.toHaveBeenCalled();
+      expect(root.querySelector('[role="alertdialog"]')).toBeNull();
+      expect(root.querySelectorAll('[data-testid="category-row"]').length).toBe(2);
+    });
   });
 });

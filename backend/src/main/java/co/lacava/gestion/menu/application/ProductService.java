@@ -160,7 +160,7 @@ public class ProductService {
     }
 
     private void apply(Product product, ProductData data) {
-        Category category = categories.findOrCreate(data.categoryName());
+        Category category = categories.require(data.categoryId());
         String seasonName = trimToNull(data.seasonName());
         product.update(data.name().trim(), category, data.price().setScale(2, RoundingMode.UNNECESSARY), trimToNull(data.description()),
                 trimToNull(data.icon()), data.minStock() == null ? 0 : data.minStock(), seasonName,

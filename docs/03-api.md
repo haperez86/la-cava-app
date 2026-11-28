@@ -20,10 +20,13 @@ Roles: **A** Administrador · **C** Cajero · **M** Mesero · **P** Preparación
 | Método | Ruta | Rol | Descripción |
 |---|---|---|---|
 | GET | `/products` | todos | Filtros `q`, `categoryId`, `state` (`ON_MENU`, `OUT_OF_STOCK`, `SEASONAL`, `OUT_OF_SEASON`, `INACTIVE`). Cada producto trae `available` (vigente), `orderable` (bool) y `blockReason` |
-| POST | `/products` | A | `{name, categoryName, price, description, icon, minStock, seasonName?, seasonUntil?, initialLot?:{quantity, expiresOn}}` |
-| PUT | `/products/{id}` | A | |
+| POST | `/products` | A | `{name, categoryId, price, description, icon, minStock, seasonName?, seasonUntil?, initialLot?:{quantity, expiresOn}}` |
+| PUT | `/products/{id}` | A | Mismo cuerpo que el alta, sin `initialLot`. `categoryId` obligatorio; inexistente → 422 "La categoría no existe." (D57) |
 | PATCH | `/products/{id}/active` | A | `{active}` |
 | GET | `/categories` | todos | `[{id, name}]` ordenado por nombre |
+| POST | `/categories` | A | `{name}` → 201 `{id, name}`. Nombre obligatorio, recortado, máx. 40; duplicado sin distinguir mayúsculas → 409 "Ya existe una categoría con ese nombre." (D57) |
+| PUT | `/categories/{id}` | A | `{name}` → `{id, name}`. Mismas reglas; inexistente → 404 |
+| DELETE | `/categories/{id}` | A | 204. Con productos asociados → 409 "No se puede eliminar la categoría porque tiene productos asociados. Cambia la categoría de esos productos y vuelve a intentarlo."; inexistente → 404 |
 
 Respuesta de producto: `{id, name, categoryId, categoryName, price, description, icon, minStock, active, seasonName, seasonUntil, available}`; `GET /products` devuelve `{content, page, size, totalElements, totalPages}` (`page` desde 0; `sort` admite `name`, `price`, `minStock`, `createdAt`). Desde HU-03 cada producto trae además `state` (`ON_MENU`, `OUT_OF_STOCK`, `OUT_OF_SEASON`, `INACTIVE`), `orderable` y `blockReason` ("Retirado de la carta", "Fuera de temporada", "Agotado" o `null`); el filtro `state` admite también `SEASONAL` y un valor inválido → 400 (D31). Nombre duplicado → 409 "Ya existe un producto con ese nombre.".
 

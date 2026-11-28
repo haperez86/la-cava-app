@@ -73,6 +73,12 @@ describe('ProductForm', () => {
     input.dispatchEvent(new Event('input'));
   }
 
+  function pick(id: string, value: string): void {
+    const select = root.querySelector<HTMLSelectElement>(`#${id}`)!;
+    select.value = value;
+    select.dispatchEvent(new Event('input'));
+  }
+
   async function save(): Promise<void> {
     root.querySelector<HTMLButtonElement>('[data-testid="save-product"]')!.click();
     await settle();
@@ -85,16 +91,18 @@ describe('ProductForm', () => {
 
   function fillRequired(): void {
     type('pf-name', '  Tabla de quesos  ');
-    type('pf-category', 'Tablas');
+    pick('pf-category', '1');
     type('pf-price', '38000');
     type('pf-min', '4');
     type('pf-icon', '🧀');
     type('pf-desc', 'Quesos madurados');
   }
 
-  it('CA1 creates a product and sends a new typed category as categoryName (CA4: no initialLot without quantity)', async () => {
+  it('CA1 CA3 creates a product choosing the category from the list and sends categoryId (CA4: no initialLot without quantity)', async () => {
     await render();
-    expect(root.querySelector('#pf-category-list')?.querySelectorAll('option').length).toBe(2);
+    const options = Array.from(root.querySelectorAll<HTMLOptionElement>('#pf-category option'));
+    expect(root.querySelector('#pf-category')?.tagName).toBe('SELECT');
+    expect(options.map((o) => o.textContent?.trim())).toEqual(['Selecciona una categoría', 'Cervezas', 'Vinos']);
     fillRequired();
     await save();
 
@@ -102,7 +110,7 @@ describe('ProductForm', () => {
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({
       name: 'Tabla de quesos',
-      categoryName: 'Tablas',
+      categoryId: 1,
       price: 38000,
       description: 'Quesos madurados',
       icon: '🧀',
@@ -132,7 +140,7 @@ describe('ProductForm', () => {
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toEqual({
       name: 'Copa de Malbec',
-      categoryName: 'Vinos',
+      categoryId: 2,
       price: 24000,
       description: 'Copa de la casa',
       icon: '🍷',
@@ -234,7 +242,7 @@ describe('ProductForm', () => {
 
     http.expectNone(PRODUCTS_URL);
     expect(errorText('name')).toBe('Ingresa el nombre del producto.');
-    expect(errorText('categoryName')).toBe('Indica la categoría.');
+    expect(errorText('categoryId')).toBe('Selecciona la categoría.');
     expect(errorText('price')).toBe(PRICE_REQUIRED);
   });
 
@@ -248,11 +256,10 @@ describe('ProductForm', () => {
     expect(errorText('price')).toBe(PRICE_REQUIRED);
   });
 
-  it('enforces the docs/02 max lengths at their boundaries (name 60, category 40, description 120, icon 16, season 40)', async () => {
+  it('enforces the docs/02 max lengths at their boundaries (name 60, description 120, icon 16, season 40)', async () => {
     await render();
     fillRequired();
     type('pf-name', 'n'.repeat(61));
-    type('pf-category', 'c'.repeat(41));
     type('pf-desc', 'd'.repeat(121));
     type('pf-icon', 'i'.repeat(17));
     type('pf-season', 's'.repeat(41));
@@ -261,13 +268,11 @@ describe('ProductForm', () => {
 
     http.expectNone(PRODUCTS_URL);
     expect(errorText('name')).toBe('Máximo 60 caracteres.');
-    expect(errorText('categoryName')).toBe('Máximo 40 caracteres.');
     expect(errorText('description')).toBe('Máximo 120 caracteres.');
     expect(errorText('icon')).toBe('Máximo 16 caracteres.');
     expect(errorText('seasonName')).toBe('Máximo 40 caracteres.');
 
     type('pf-name', 'n'.repeat(60));
-    type('pf-category', 'c'.repeat(40));
     type('pf-desc', 'd'.repeat(120));
     type('pf-icon', 'i'.repeat(16));
     type('pf-season', 's'.repeat(40));
@@ -275,7 +280,6 @@ describe('ProductForm', () => {
 
     const req = http.expectOne(PRODUCTS_URL);
     expect(req.request.body.name).toHaveLength(60);
-    expect(req.request.body.categoryName).toHaveLength(40);
     expect(req.request.body.description).toHaveLength(120);
     expect(req.request.body.icon).toHaveLength(16);
     expect(req.request.body.seasonName).toHaveLength(40);
@@ -333,5 +337,35 @@ describe('ProductForm', () => {
     expect(req.request.body.initialLot).toEqual({ quantity: 10, expiresOn: businessToday() });
     req.flush(EXISTING, { status: 201, statusText: 'Created' });
     await settle();
+  });
+
+  it('CA3 editing preselects the product category in the list and lets the admin change it', async () => {
+    await render(EXISTING);
+    expect(root.querySelector<HTMLSelectElement>('#pf-category')!.value).toBe('2');
+
+    pick('pf-category', '1');
+    await save();
+
+    const req = http.expectOne(`${PRODUCTS_URL}/7`);
+    expect(req.request.body.categoryId).toBe(1);
+    req.flush({ ...EXISTING, categoryId: 1, categoryName: 'Cervezas' });
+    await settle();
+    expect(saved.length).toBe(1);
+  });
+
+  it('CA3 a 422 for a category that no longer exists is shown as a toast', async () => {
+    const toast = vi.spyOn(TestBed.inject(ToastService), 'error');
+    await render();
+    fillRequired();
+    await save();
+
+    http
+      .expectOne(PRODUCTS_URL)
+      .flush({ status: 422, detail: 'La categoría no existe.' }, { status: 422, statusText: 'Unprocessable Content' });
+    await settle();
+    await fixture.whenStable();
+
+    expect(toast).toHaveBeenCalledWith('La categoría no existe.');
+    expect(saved).toEqual([]);
   });
 });

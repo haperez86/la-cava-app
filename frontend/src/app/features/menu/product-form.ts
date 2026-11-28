@@ -25,7 +25,8 @@ export const LOT_EXPIRY_PAST = 'El vencimiento no puede ser anterior a hoy.';
 
 interface ProductFormModel {
   name: string;
-  categoryName: string;
+  /** Id de la categoría como texto (valor del <select>); '' = sin elegir. */
+  categoryId: string;
   price: number;
   description: string;
   icon: string;
@@ -38,7 +39,7 @@ interface ProductFormModel {
 
 const EMPTY_MODEL: ProductFormModel = {
   name: '',
-  categoryName: '',
+  categoryId: '',
   price: 0,
   description: '',
   icon: '',
@@ -53,8 +54,8 @@ const hasText = (value: string) => value.trim() !== '';
 /** Un input numérico vacío deja NaN en el modelo: se trata como "sin valor". */
 const hasQuantity = (value: number) => Number.isFinite(value) && value > 0;
 
-/** Longitudes máximas de docs/02-modelo-datos.md (product y category). */
-export const MAX_LENGTHS = { name: 60, categoryName: 40, description: 120, icon: 16, seasonName: 40 } as const;
+/** Longitudes máximas de docs/02-modelo-datos.md (product). */
+export const MAX_LENGTHS = { name: 60, description: 120, icon: 16, seasonName: 40 } as const;
 export const PRICE_REQUIRED = 'Ingresa un precio mayor que cero.';
 const maxLengthMessage = (max: number) => `Máximo ${max} caracteres.`;
 
@@ -85,8 +86,7 @@ export class ProductForm implements OnInit {
   protected readonly productForm = form(this.model, (p) => {
     required(p.name, { message: 'Ingresa el nombre del producto.' });
     maxLength(p.name, MAX_LENGTHS.name, { message: maxLengthMessage(MAX_LENGTHS.name) });
-    required(p.categoryName, { message: 'Indica la categoría.' });
-    maxLength(p.categoryName, MAX_LENGTHS.categoryName, { message: maxLengthMessage(MAX_LENGTHS.categoryName) });
+    required(p.categoryId, { message: 'Selecciona la categoría.' });
     maxLength(p.description, MAX_LENGTHS.description, { message: maxLengthMessage(MAX_LENGTHS.description) });
     maxLength(p.icon, MAX_LENGTHS.icon, { message: maxLengthMessage(MAX_LENGTHS.icon) });
     maxLength(p.seasonName, MAX_LENGTHS.seasonName, { message: maxLengthMessage(MAX_LENGTHS.seasonName) });
@@ -125,7 +125,7 @@ export class ProductForm implements OnInit {
       this.model.set({
         ...EMPTY_MODEL,
         name: product.name,
-        categoryName: product.categoryName,
+        categoryId: String(product.categoryId),
         price: product.price,
         description: product.description ?? '',
         icon: product.icon ?? '',
@@ -164,7 +164,7 @@ export class ProductForm implements OnInit {
     const seasonName = m.seasonName.trim();
     return {
       name: m.name.trim(),
-      categoryName: m.categoryName.trim(),
+      categoryId: Number(m.categoryId),
       price: m.price,
       description: m.description.trim(),
       icon: m.icon.trim(),
@@ -209,7 +209,7 @@ export class ProductForm implements OnInit {
     const f = this.productForm;
     const fields: Record<string, FieldTree<unknown>> = {
       name: f.name,
-      categoryName: f.categoryName,
+      categoryId: f.categoryId,
       price: f.price,
       description: f.description,
       icon: f.icon,
