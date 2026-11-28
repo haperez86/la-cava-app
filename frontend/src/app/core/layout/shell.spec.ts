@@ -32,6 +32,8 @@ describe('Shell', () => {
               { path: 'dashboard', component: Blank },
               { path: 'mesas', component: Blank },
               { path: 'pedidos', component: Blank },
+              { path: 'caja', component: Blank },
+              { path: 'arqueo', component: Blank },
               { path: 'preparacion', component: Blank },
               { path: 'menu', component: Blank },
               { path: 'inventario', component: Blank },
@@ -92,7 +94,7 @@ describe('Shell', () => {
   });
 
   it.each<[Role, string, string[]]>([
-    ['ADMIN', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Caja', 'Comandas', 'Menú', 'Inventario', 'Informes', 'Usuarios']],
+    ['ADMIN', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Caja', 'Arqueo de caja', 'Comandas', 'Menú', 'Inventario', 'Informes', 'Usuarios']],
     ['CASHIER', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Caja']],
     ['WAITER', '/mesas', ['Mis mesas']],
     ['KITCHEN', '/preparacion', ['Comandas']],
@@ -100,7 +102,7 @@ describe('Shell', () => {
     const harness = await open(role, url);
     const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
     expect(labels(root, '.nav a')).toEqual(expected);
-    // HU-34: con 5 accesos o menos la barra móvil los muestra todos; ADMIN (9) muestra 4 y el resto va en "Más".
+    // HU-34: con 5 accesos o menos la barra móvil los muestra todos; ADMIN (10) muestra 4 y el resto va en "Más".
     const bar = labels(root, '.mobile-nav a');
     expect(bar).toEqual(expected.length > 5 ? expected.slice(0, 4) : expected);
   });
@@ -110,7 +112,7 @@ describe('Shell', () => {
     const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
     root.querySelector<HTMLButtonElement>('.more-btn')!.click();
     harness.detectChanges();
-    for (const [selector, count] of [['.nav a', 9], ['.mobile-nav a', 4], ['.more-sheet a', 5]] as const) {
+    for (const [selector, count] of [['.nav a', 10], ['.mobile-nav a', 4], ['.more-sheet a', 6]] as const) {
       const links = Array.from(root.querySelectorAll(selector));
       expect(links.length).toBe(count);
       for (const a of links) {
@@ -210,7 +212,7 @@ describe('Shell', () => {
       expect(root.querySelector('.more-sheet')).toBeNull();
       more.click();
       harness.detectChanges();
-      expect(labels(root, '.more-sheet a')).toEqual(['Comandas', 'Menú', 'Inventario', 'Informes', 'Usuarios']);
+      expect(labels(root, '.more-sheet a')).toEqual(['Arqueo de caja', 'Comandas', 'Menú', 'Inventario', 'Informes', 'Usuarios']);
       expect(root.querySelector('.more-backdrop')).not.toBeNull();
     });
 
@@ -264,9 +266,9 @@ describe('Shell', () => {
       expect(root.querySelector('#more-sheet')).not.toBeNull();
     });
 
-    it('CA4 the sidebar keeps all 9 items for ADMIN (tablet and desktop unchanged)', async () => {
+    it('CA4 the sidebar keeps all 10 items for ADMIN (tablet and desktop unchanged)', async () => {
       const { root } = await adminShell();
-      expect(root.querySelectorAll('.nav a').length).toBe(9);
+      expect(root.querySelectorAll('.nav a').length).toBe(10);
       expect(root.querySelector('.nav .more-btn')).toBeNull();
     });
 

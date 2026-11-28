@@ -4,7 +4,7 @@
       <h3 id="count-title">Conteo de efectivo por denominación</h3>
       <p class="muted">Ingresa cuántos billetes y monedas tienes físicamente.</p>
     </div>
-    <button type="button" class="btn small" data-testid="clear-count" (click)="clear()">Limpiar conteo</button>
+    <button type="button" class="btn small" data-testid="clear-count" (click)="clearAsked.set(true)">Limpiar conteo</button>
   </div>
 
   <div class="table-wrap">
@@ -55,3 +55,13 @@
     </button>
   </div>
 </section>
+
+@if (clearAsked()) {
+  <app-confirm-dialog
+    heading="Limpiar conteo"
+    [message]="clearMessage"
+    confirmLabel="Limpiar conteo"
+    (confirmed)="clear()"
+    (cancelled)="clearAsked.set(false)"
+  />
+}

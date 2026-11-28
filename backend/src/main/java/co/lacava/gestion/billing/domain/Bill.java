@@ -38,7 +38,7 @@ public class Bill {
     @Column(name = "payment_method", nullable = false, length = 10, updatable = false)
     private PaymentMethod paymentMethod;
 
-    @Column(name = "approval_code", length = 30, updatable = false)
+    @Column(name = "approval_code", length = 40, updatable = false)
     private String approvalCode;
 
     @Column(name = "received_amount", precision = 14, scale = 2, updatable = false)

@@ -48,9 +48,9 @@ public class BillingService {
     public static final String AMOUNT_DECIMALS = "El valor admite máximo 2 decimales.";
     public static final String AMOUNT_TOO_LARGE = "El valor es demasiado grande.";
     public static final String APPROVAL_REQUIRED = "Indica el código de aprobación del datáfono.";
-    public static final String APPROVAL_TOO_LONG = "El código de aprobación admite máximo 30 caracteres.";
+    public static final String APPROVAL_TOO_LONG = "El código de aprobación admite máximo 40 caracteres.";
     public static final String NAME_TOO_LONG = "El nombre admite máximo 80 caracteres.";
-    public static final String DOC_TOO_LONG = "El documento admite máximo 30 caracteres.";
+    public static final String DOC_TOO_LONG = "El documento admite máximo 20 caracteres.";
     public static final String EMAIL_INVALID = "El correo no es válido.";
     public static final String BILL_NOT_FOUND = "La factura no existe.";
     public static final String RANGE_INVALID = "La fecha inicial no puede ser posterior a la final.";
@@ -245,7 +245,7 @@ public class BillingService {
             approval = blankToNull(command.approvalCode());
             if (approval == null) {
                 errors.add(new FieldError("approvalCode", APPROVAL_REQUIRED));
-            } else if (approval.length() > 30) {
+            } else if (approval.length() > 40) {
                 errors.add(new FieldError("approvalCode", APPROVAL_TOO_LONG));
             }
         }
@@ -255,7 +255,7 @@ public class BillingService {
         if (name != null && name.length() > 80) {
             errors.add(new FieldError("customerName", NAME_TOO_LONG));
         }
-        if (doc != null && doc.length() > 30) {
+        if (doc != null && doc.length() > 20) {
             errors.add(new FieldError("customerDoc", DOC_TOO_LONG));
         }
         if (email != null && (email.length() > 120 || !EMAIL.matcher(email).matches())) {

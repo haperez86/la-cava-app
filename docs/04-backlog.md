@@ -243,13 +243,14 @@ Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Dec
 - **CA4** Listado de facturas del turno por medio para revisarlas una por una.
 - Copiar y adaptar de Proto: `V7__create_cash_reconciliation.sql`, `CashReconciliation`, `CashResult.ofReconciliation`, `CashService.close`. Partir en encargo backend y frontend.
 
-### LCV-HU-33 · Caja y Arqueo según la demo ⬜
+### LCV-HU-33 · Caja y Arqueo según la demo ✅
 - **CA1** Dos páginas: "Caja" (Administrador y Cajero: cuentas abiertas y facturas de hoy) y "Arqueo de caja" (solo Administrador: turno, movimientos, conteo y cierre) (D56).
 - **CA2** Caja muestra las tarjetas Cuentas abiertas, Total por cobrar, Facturas hoy y Cobrado hoy; cada cuenta tiene "Ver detalle completo" y "Cobrar cuenta".
 - **CA3** "Facturas emitidas hoy" es una tabla con Número, Hora, Mesa, Cliente, Medio de pago, Total e Imprimir.
 - **CA4** Tras cerrar, el turno se ve "Cerrado" con su resultado y el botón "Abrir nuevo turno".
 - **CA5** Formulario de movimiento en orden Tipo, Concepto, Valor; en el cobro, aprobación de datáfono hasta 40 caracteres y documento/NIT hasta 20.
 - **CA6** El conteo se guarda con "Guardar conteo"; "Limpiar conteo" pide confirmación (D56).
+- **Desviaciones:** alcance según D56. `/caja` (A, C) y `/arqueo` (solo A, nuevo `arqueo-page`); en la barra del Admin, "Arqueo de caja" entra en la hoja "Más". Las tarjetas de Caja se calculan con las listas ya cargadas (sin endpoints nuevos). "Ver detalle completo" reutiliza `TableAccountDialog`. Arqueo con un solo bloque de seis tarjetas ("Efectivo esperado" una vez; la línea del resumen pasa a "Total esperado en caja"). `V10__widen_bill_approval_code.sql` ensancha `bill.approval_code` a 40; el documento/NIT se limita a 20 solo en el servicio (`customer_doc` sigue en 30, las facturas viejas se leen igual). Pendientes: el estado "Cerrado" vive solo en la página (al recargar vuelve a "Sin apertura"; `GET /cash/current` no devuelve el último turno cerrado); el ícono de "Arqueo de caja" reutiliza el de caja.
 
 ### LCV-HU-34 · Menú móvil con "Más" como en Proto ✅
 - **CA1** En celular (≤ 700 px) la barra inferior muestra como máximo 4 accesos del rol y un botón "Más"; el resto se abre en una hoja inferior con fondo oscurecido (D59).

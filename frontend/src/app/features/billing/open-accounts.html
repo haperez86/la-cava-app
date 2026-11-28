@@ -8,14 +8,7 @@
     <p class="notice" role="status" data-testid="shift-required">
       @if (canOpenShift()) {
         ⚠ {{ shiftRequired }}
-        <button
-          type="button"
-          class="link"
-          data-testid="go-open-shift"
-          (click)="openShiftRequested.emit()"
-        >
-          Abrir caja
-        </button>
+        <a class="link" routerLink="/arqueo" data-testid="go-open-shift">Ir a Arqueo de caja</a>
       } @else {
         ⚠ {{ shiftClosedForCashier }}
       }
@@ -51,6 +44,9 @@
           <div class="total-line">
             <span>Total</span><span data-testid="account-total">{{ a.total | cop }}</span>
           </div>
+          <button type="button" class="btn" data-testid="account-detail" (click)="openDetail(a)">
+            Ver detalle completo
+          </button>
           <button
             type="button"
             class="btn primary"
@@ -67,6 +63,10 @@
     </div>
   }
 </section>
+
+@if (detail(); as table) {
+  <app-table-account-dialog [table]="table" (closed)="detail.set(null)" (changed)="onDetailChanged()" />
+}
 
 @if (paying(); as account) {
   <app-pay-dialog

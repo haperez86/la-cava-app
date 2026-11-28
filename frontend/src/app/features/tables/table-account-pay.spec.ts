@@ -151,13 +151,13 @@ describe('Cobrar cuenta desde el detalle de la mesa (LCV-HU-29)', () => {
     expect(q('go-cash')).toBeNull();
   });
 
-  it('CA2 the Administrator gets a link to /caja', async () => {
+  it('CA2 the Administrator gets a link to /arqueo', async () => {
     await openDetail('ADMIN');
     q('account-pay')!.click();
     await refresh();
     http.expectOne(CASH_CURRENT_URL).flush(null, { status: 204, statusText: 'No Content' });
     await refresh();
 
-    expect(q('go-cash')?.getAttribute('href')).toBe('/caja');
+    expect(q('go-cash')?.getAttribute('href')).toBe('/arqueo');
   });
 });

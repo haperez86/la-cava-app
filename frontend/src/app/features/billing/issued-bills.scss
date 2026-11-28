@@ -18,28 +18,26 @@
   }
 }
 
-// Celular primero: el botón baja a su propia fila si no cabe.
-.bill-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-  min-width: 0;
-  overflow-wrap: anywhere;
+.sub {
+  margin: 2px 0 0;
+  font-size: 12px;
 }
 
-.bill-info {
-  flex: 1 1 180px;
-  min-width: 0;
-}
-
-.block {
-  display: block;
+// Celular primero: la tabla se desplaza en horizontal dentro de su contenedor.
+.table-wrap {
+  overflow-x: auto;
 }
 
 .bill-total {
+  white-space: nowrap;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 

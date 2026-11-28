@@ -1,0 +1,193 @@
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Caja</div>
+    <h2>Arqueo de caja</h2>
+    <p class="muted">Controla la base inicial, los movimientos y el efectivo contado.</p>
+  </div>
+</div>
+
+@if (loadError()) {
+  <p class="form-error" role="alert" data-testid="cash-load-error">{{ loadError() }}</p>
+}
+
+<section class="stats" aria-label="Resumen del turno">
+  <div class="card">
+    <div class="stat-label">Estado del turno</div>
+    <div class="stat-value status" data-testid="cash-status">{{ statusLabel() }}</div>
+    @if (session(); as s) {
+      <div class="stat-note">Desde {{ formatTime(s.openedAt) }}</div>
+    } @else if (lastClosed(); as c) {
+      <div class="stat-note">Cerrado el {{ formatTime(c.closedAt) }}</div>
+    }
+  </div>
+  <div class="card">
+    <div class="stat-label">Base inicial</div>
+    <div class="stat-value" data-testid="cash-base">{{ shown()?.openingAmount ?? 0 | cop }}</div>
+  </div>
+  <div class="card">
+    <div class="stat-label">Efectivo esperado</div>
+    <div class="stat-value" data-testid="cash-expected">{{ shown()?.expectedCash ?? 0 | cop }}</div>
+  </div>
+  @if (shown()) {
+    <div class="card">
+      <div class="stat-label">Total contado</div>
+      <div class="stat-value" data-testid="count-total">{{ cardCounted() | cop }}</div>
+    </div>
+    <div class="card">
+      <div class="stat-label">Diferencia</div>
+      <div
+        class="stat-value"
+        data-testid="count-difference"
+        [class.is-exact]="cardResult() === 'EXACT'"
+        [class.is-short]="cardResult() === 'SHORT'"
+        [class.is-over]="cardResult() === 'OVER'"
+      >
+        {{ cardDifference() | cop }}
+      </div>
+    </div>
+    <div class="card">
+      <div class="stat-label">Resultado</div>
+      <div
+        class="stat-value result"
+        data-testid="count-result"
+        [class.is-exact]="cardResult() === 'EXACT'"
+        [class.is-short]="cardResult() === 'SHORT'"
+        [class.is-over]="cardResult() === 'OVER'"
+      >
+        {{ resultLabels[cardResult()] }}
+      </div>
+    </div>
+  }
+</section>
+
+<div class="layout2">
+  <section class="card" aria-labelledby="cash-actions-title">
+    <div class="section-title">
+      <h3 id="cash-actions-title">Apertura y movimientos</h3>
+      @if (session()) {
+        <span class="pill">Turno abierto</span>
+      } @else if (lastClosed()) {
+        <span class="pill" data-testid="cash-closed-pill">Turno cerrado</span>
+      } @else if (!loading()) {
+        <span class="pill danger">Turno sin abrir</span>
+      }
+    </div>
+
+    @if (loading()) {
+      <p class="muted">Cargando caja…</p>
+    } @else if (session(); as s) {
+      <button type="button" class="btn" data-testid="new-movement" (click)="movementOpen.set(true)">
+        ＋ Registrar entrada / salida
+      </button>
+
+      <h4 class="subsection-title">Movimientos de caja</h4>
+      @for (m of s.movements; track m.id) {
+        <div class="order-row" data-testid="cash-movement-row">
+          <span>
+            <strong>{{ m.typeLabel }}: {{ m.reason }}</strong>
+            <small class="muted block">{{ formatTime(m.createdAt) }} · {{ m.userName }}</small>
+          </span>
+          <strong [class.txt-red]="m.type === 'OUT'">{{ m.type === 'IN' ? '+' : '−' }}{{ m.amount | cop }}</strong>
+        </div>
+      } @empty {
+        <p class="muted" data-testid="no-movements">No hay movimientos registrados.</p>
+      }
+    } @else {
+      @if (lastClosed() && !reopening()) {
+        <p class="muted" data-testid="shift-closed">El turno está cerrado. Inicia un nuevo turno para continuar.</p>
+        <button type="button" class="btn primary" data-testid="new-shift" (click)="startNewShift()">
+          Abrir nuevo turno
+        </button>
+      }
+      @if (showOpeningForm()) {
+        <form (submit)="openShift(); $event.preventDefault()" novalidate>
+          <div class="field">
+            <label for="cash-opening">Base inicial de caja (COP) *</label>
+            <input
+              id="cash-opening"
+              type="number"
+              inputmode="numeric"
+              step="1"
+              (keydown)="blockKeys($event)"
+              placeholder="Ej. 200000"
+              [formField]="openingForm.openingAmount"
+              [attr.aria-invalid]="openingForm.openingAmount().touched() && openingForm.openingAmount().invalid()"
+            />
+            @if (openingForm.openingAmount().touched() && openingForm.openingAmount().errors().length) {
+              <p class="field-error" data-testid="error-opening">
+                {{ openingForm.openingAmount().errors()[0].message }}
+              </p>
+            }
+          </div>
+
+          @if (openingError()) {
+            <p class="form-error" role="alert" data-testid="cash-open-error">{{ openingError() }}</p>
+          }
+
+          <button type="submit" class="btn primary" data-testid="open-shift" [disabled]="openingBusy()">
+            {{ openingBusy() ? 'Abriendo…' : 'Abrir caja' }}
+          </button>
+        </form>
+      }
+    }
+  </section>
+
+  <section class="card" aria-labelledby="cash-summary-title">
+    <div class="section-title"><h3 id="cash-summary-title">Resumen del turno</h3></div>
+
+    @if (session(); as s) {
+      <div class="order-row">
+        <span>Base inicial</span><strong>{{ s.openingAmount | cop }}</strong>
+      </div>
+      <div class="order-row">
+        <span>Facturas en efectivo del turno</span
+        ><strong data-testid="summary-cash-sales">{{ s.cashSales | cop }}</strong>
+      </div>
+      <div class="order-row">
+        <span>Entradas de caja</span><strong data-testid="summary-in">{{ s.cashIn | cop }}</strong>
+      </div>
+      <div class="order-row">
+        <span>Salidas de caja</span><strong data-testid="summary-out">{{ s.cashOut | cop }}</strong>
+      </div>
+      <div class="total-line">
+        <span>Total esperado en caja</span><span data-testid="summary-expected">{{ s.expectedCash | cop }}</span>
+      </div>
+      <p class="notice">
+        Solo cuenta las facturas en efectivo cobradas en este turno. Transferencias y datáfono no se suman al
+        efectivo físico.
+      </p>
+    } @else {
+      <p class="muted" data-testid="no-shift">
+        {{ loading() ? 'Cargando…' : 'No hay un turno de caja abierto.' }}
+      </p>
+    }
+  </section>
+</div>
+
+@if (session(); as s) {
+  <app-cash-count
+    [session]="s"
+    (countedChange)="liveCounted.set($event)"
+    (saved)="session.set($event)"
+    (closeRequested)="closing.set($event)"
+  />
+}
+
+@if (movementOpen() && session(); as s) {
+  <app-cash-movement-form
+    [expected]="s.expectedCash"
+    (saved)="onMovementSaved($event)"
+    (closed)="movementOpen.set(false)"
+  />
+}
+
+@if (closing()) {
+  <app-confirm-dialog
+    heading="Cerrar turno de caja"
+    [message]="closeText()"
+    confirmLabel="Confirmar cierre"
+    [busy]="closeBusy()"
+    (confirmed)="confirmClose()"
+    (cancelled)="closing.set(null)"
+  />
+}

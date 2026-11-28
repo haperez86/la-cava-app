@@ -138,6 +138,30 @@ class BillingIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("HU-33 CA5 aprobación del datáfono hasta 40 caracteres y documento hasta 20; más → 422")
+    void hu33Ca5FieldLimits() throws Exception {
+        long table = createTable(1);
+        createOrder(table, wine, 2);
+        open(100000);
+
+        as("camila", post(pay(table)), Map.of("paymentMethod", "CARD", "approvalCode", "A".repeat(41)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errors[0].field").value("approvalCode"))
+                .andExpect(jsonPath("$.errors[0].message").value(BillingService.APPROVAL_TOO_LONG));
+        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER", "customerDoc", "1".repeat(21)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errors[0].field").value("customerDoc"))
+                .andExpect(jsonPath("$.errors[0].message").value(BillingService.DOC_TOO_LONG));
+        assertThat(count("SELECT count(*) FROM bill")).isZero();
+
+        as("camila", post(pay(table)), Map.of("paymentMethod", "CARD", "approvalCode", "A".repeat(40),
+                "customerDoc", "1".repeat(20)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.approvalCode").value("A".repeat(40)))
+                .andExpect(jsonPath("$.customerDoc").value("1".repeat(20)));
+    }
+
+    @Test
     @DisplayName("CA3 efectivo con recibido menor al total, datáfono sin aprobación y más de 2 decimales → 422 y nada se guarda")
     void ca3PaymentValidations() throws Exception {
         long table = createTable(1);

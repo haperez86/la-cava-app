@@ -3,9 +3,12 @@ import { FormField, applyEach, form, min, submit, validate } from '@angular/form
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
+import { ConfirmDialog } from '../inventory/confirm-dialog';
 import { CashSession, DENOMINATIONS } from './cash.model';
 import { CashService } from './cash.service';
 
+export const CLEAR_COUNT_MESSAGE =
+  'Se pondrán en cero todas las cantidades del conteo. Para conservarlo, pulsa "Guardar conteo".';
 export const COUNT_QUANTITY_INVALID = 'Ingresa una cantidad entera mayor o igual que cero.';
 
 /** CA2: impide escribir signos o exponentes en un input numérico de enteros no negativos. */
@@ -30,7 +33,7 @@ interface CountModel {
  */
 @Component({
   selector: 'app-cash-count',
-  imports: [FormField, CopCurrencyPipe],
+  imports: [FormField, CopCurrencyPipe, ConfirmDialog],
   templateUrl: './cash-count.html',
   styleUrl: './cash-count.scss',
 })
@@ -48,6 +51,9 @@ export class CashCount {
 
   protected readonly blockKeys = blockNegativeKeys;
   protected readonly busy = signal(false);
+  protected readonly clearMessage = CLEAR_COUNT_MESSAGE;
+  /** "Limpiar conteo" pide confirmación antes de poner las cantidades en cero (HU-33 CA6, D56). */
+  protected readonly clearAsked = signal(false);
 
   /** Cantidades guardadas por denominación; solo cambia cuando cambian de verdad (no al recargar el turno). */
   readonly #savedKey = computed(() =>
@@ -92,6 +98,7 @@ export class CashCount {
   }
 
   protected clear(): void {
+    this.clearAsked.set(false);
     this.model.set({ lines: DENOMINATIONS.map((denomination) => ({ denomination, quantity: 0 })) });
   }
 

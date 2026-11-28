@@ -7,120 +7,78 @@ import { routes } from '../../app.routes';
 import { Role } from '../../core/auth/role';
 import { storeTestSession } from '../../core/auth/testing';
 import { fakeSseClient } from '../../core/notifications/testing';
-import { ToastService } from '../../core/notifications/toast.service';
+import { BillSummary, OpenAccount } from '../billing/billing.model';
 import { BILLS_URL, OPEN_ACCOUNTS_URL } from '../billing/billing.service';
-import { CashCount, CashMovement, CashSession } from './cash.model';
-import {
-  CASH_CLOSE_URL,
-  CASH_COUNT_URL,
-  CASH_CURRENT_URL,
-  CASH_MOVEMENTS_URL,
-  CASH_SESSIONS_URL,
-  CashService,
-} from './cash.service';
-import { CashPage, NO_OPEN_SHIFT, OPENING_INVALID, closeMessage } from './cash-page';
-import { COUNT_QUANTITY_INVALID } from './cash-count';
-import { MOVEMENT_AMOUNT_POSITIVE, MOVEMENT_REASON_REQUIRED } from './cash-movement-form';
+import { TableAccountResponse } from '../tables/tables.model';
+import { tableAccountUrl } from '../tables/tables.service';
+import { CashSession } from './cash.model';
+import { CASH_CURRENT_URL } from './cash.service';
+import { CashPage } from './cash-page';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function session(overrides: Partial<CashSession> = {}): CashSession {
+const SESSION = {
+  id: 1,
+  status: 'OPEN',
+  openingAmount: 100000,
+  openedAt: '2026-11-28T13:00:00Z',
+  openedByName: 'Camila Torres',
+  closedAt: null,
+  closedByName: null,
+  cashSales: 0,
+  cashIn: 0,
+  cashOut: 0,
+  expectedCash: 100000,
+  countedCash: null,
+  difference: null,
+  result: null,
+  counts: [],
+  movements: [],
+} as CashSession;
+
+function account(tableId: number, tableNumber: number, total: number): OpenAccount {
+  return { tableId, tableNumber, items: [], total, orderCount: 1, undeliveredOrders: 0 };
+}
+
+function bill(number: string, total: number, overrides: Partial<BillSummary> = {}): BillSummary {
   return {
-    id: 1,
-    status: 'OPEN',
-    openingAmount: 100000,
-    openedAt: '2026-11-28T13:00:00Z',
-    openedByName: 'Camila Torres',
-    closedAt: null,
-    closedByName: null,
-    cashSales: 0,
-    cashIn: 0,
-    cashOut: 0,
-    expectedCash: 100000,
-    countedCash: null,
-    difference: null,
-    result: null,
-    counts: [],
-    movements: [],
+    number,
+    tableNumber: 3,
+    paymentMethod: 'CASH',
+    total,
+    cashierName: 'Camila Torres',
+    customerName: null,
+    createdAt: '2026-11-28T15:30:00Z',
     ...overrides,
   };
 }
 
-const MOVEMENT: CashMovement = {
-  id: 9,
-  type: 'IN',
-  typeLabel: 'Entrada',
-  amount: 20000,
-  reason: 'Aporte del dueño',
-  userName: 'Camila Torres',
-  createdAt: '2026-11-28T14:00:00Z',
-};
-
-describe('CashService (LCV-HU-16)', () => {
-  let http: HttpTestingController;
-  let service: CashService;
-
-  beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
-    http = TestBed.inject(HttpTestingController);
-    service = TestBed.inject(CashService);
-  });
-
-  afterEach(() => http.verify());
-
-  it('CA1 current() returns null on 204 and the session on 200', async () => {
-    const none = service.current();
-    http.expectOne(CASH_CURRENT_URL).flush(null, { status: 204, statusText: 'No Content' });
-    expect(await none).toBeNull();
-
-    const some = service.current();
-    http.expectOne(CASH_CURRENT_URL).flush(session());
-    expect((await some)?.status).toBe('OPEN');
-  });
-
-  it('CA1 open, addMovement, saveCount and close use the endpoints of docs/03-api.md', async () => {
-    const opened = service.open(100000);
-    const open = http.expectOne(CASH_SESSIONS_URL);
-    expect(open.request.method).toBe('POST');
-    expect(open.request.body).toEqual({ openingAmount: 100000 });
-    open.flush(session());
-    await opened;
-
-    const moved = service.addMovement({ type: 'IN', amount: 20000, reason: 'Aporte' });
-    const movement = http.expectOne(CASH_MOVEMENTS_URL);
-    expect(movement.request.body).toEqual({ type: 'IN', amount: 20000, reason: 'Aporte' });
-    movement.flush(MOVEMENT);
-    await moved;
-
-    const counted = service.saveCount([{ denomination: 50000, quantity: 2 }]);
-    const count = http.expectOne(CASH_COUNT_URL);
-    expect(count.request.method).toBe('PUT');
-    expect(count.request.body).toEqual({ counts: [{ denomination: 50000, quantity: 2 }] });
-    count.flush(session());
-    await counted;
-
-    const closed = service.close();
-    const close = http.expectOne(CASH_CLOSE_URL);
-    expect(close.request.method).toBe('POST');
-    close.flush(session({ status: 'CLOSED' }));
-    expect((await closed).status).toBe('CLOSED');
-  });
-});
-
-describe('CashPage (LCV-HU-16)', () => {
+describe('CashPage "Caja" (LCV-HU-33)', () => {
   let http: HttpTestingController;
   let fixture: ComponentFixture<CashPage>;
   let root: HTMLElement;
-  let toast: ToastService;
 
-  async function create(current: CashSession | null, accounts: unknown[] = []): Promise<void> {
+  async function create(
+    role: Role,
+    current: CashSession | null,
+    accounts: OpenAccount[] = [],
+    bills: BillSummary[] = [],
+  ): Promise<void> {
+    localStorage.clear();
+    storeTestSession(role);
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), fakeSseClient().provider],
+    });
+    http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(CashPage);
     root = fixture.nativeElement as HTMLElement;
-    http.expectOne(CASH_CURRENT_URL).flush(current, current ? { status: 200, statusText: 'OK' } : { status: 204, statusText: 'No Content' });
+    http
+      .expectOne(CASH_CURRENT_URL)
+      .flush(current, current ? { status: 200, statusText: 'OK' } : { status: 204, statusText: 'No Content' });
+    http.expectOne(OPEN_ACCOUNTS_URL).flush(accounts);
     await settle();
     await fixture.whenStable();
-    http.expectOne(OPEN_ACCOUNTS_URL).flush(accounts);
-    http.expectOne(BILLS_URL).flush([]);
+    http.expectOne(BILLS_URL).flush(bills);
     await settle();
     await fixture.whenStable();
   }
@@ -128,363 +86,106 @@ describe('CashPage (LCV-HU-16)', () => {
   const $ = (selector: string) => root.querySelector<HTMLElement>(selector);
   const text = (selector: string) => $(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
-  async function type(selector: string, value: string): Promise<void> {
-    const input = $(selector) as HTMLInputElement;
-    input.value = value;
-    input.dispatchEvent(new Event('input'));
-    await fixture.whenStable();
-  }
-
-  async function click(selector: string): Promise<void> {
-    ($(selector) as HTMLElement).click();
-    await settle();
-    await fixture.whenStable();
-  }
-
-  beforeEach(() => {
-    localStorage.clear();
-    storeTestSession('ADMIN');
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), fakeSseClient().provider] });
-    http = TestBed.inject(HttpTestingController);
-    toast = TestBed.inject(ToastService);
-  });
-
   afterEach(() => {
     http.verify();
     localStorage.clear();
   });
 
-  describe('Cajero (LCV-HU-30)', () => {
-    beforeEach(() => {
-      localStorage.clear();
-      storeTestSession('CASHIER');
-    });
+  it.each<Role>(['ADMIN', 'CASHIER'])('CA1 %s sees accounts and today bills but no shift, movements, count or close', async (role) => {
+    await create(role, SESSION, [account(7, 3, 1000)]);
 
-    it('CA1 the cashier does not see opening, movements, summary, count or close', async () => {
-      await create(session({ movements: [MOVEMENT] }));
-
-      expect($('#cash-opening')).toBeNull();
-      expect($('[data-testid="new-movement"]')).toBeNull();
-      expect($('[data-testid="cash-movement-row"]')).toBeNull();
-      expect($('[data-testid="cash-status"]')).toBeNull();
-      expect($('[data-testid="summary-expected"]')).toBeNull();
-      expect($('app-cash-count')).toBeNull();
-      expect($('[data-testid="close-shift"]')).toBeNull();
-      expect($('app-open-accounts')).not.toBeNull();
-      expect($('app-issued-bills')).not.toBeNull();
-    });
-
-    it('CA2 the cashier with the shift open can charge accounts', async () => {
-      await create(session(), [
-        { tableId: 1, tableNumber: 1, items: [], total: 1000, orderCount: 1, undeliveredOrders: 0 },
-      ]);
-
-      expect($('[data-testid="shift-required"]')).toBeNull();
-      expect(($('[data-testid="pay-account"]') as HTMLButtonElement).disabled).toBe(false);
-    });
-
-    it('CA1 without a shift the cashier sees the closed notice and no "Abrir caja"', async () => {
-      await create(null, [
-        { tableId: 1, tableNumber: 1, items: [], total: 1000, orderCount: 1, undeliveredOrders: 0 },
-      ]);
-
-      expect(text('[data-testid="shift-required"]')).toContain(
-        'La caja está cerrada. El Administrador debe abrirla para cobrar.',
-      );
-      expect($('[data-testid="go-open-shift"]')).toBeNull();
-      expect($('#cash-opening')).toBeNull();
-      expect(($('[data-testid="pay-account"]') as HTMLButtonElement).disabled).toBe(true);
-    });
-  });
-
-  it('CA1 without a shift shows "Sin apertura", the opening form and no count or summary', async () => {
-    await create(null);
-
-    expect(text('[data-testid="cash-status"]')).toBe('Sin apertura');
-    expect($('#cash-opening')).not.toBeNull();
-    expect(text('[data-testid="no-shift"]')).toBe(NO_OPEN_SHIFT);
+    expect(text('h2')).toBe('Caja y cuentas');
+    expect($('app-open-accounts')).not.toBeNull();
+    expect($('app-issued-bills')).not.toBeNull();
+    expect($('[data-testid="cash-status"]')).toBeNull();
+    expect($('#cash-opening')).toBeNull();
+    expect($('[data-testid="new-movement"]')).toBeNull();
     expect($('app-cash-count')).toBeNull();
+    expect($('[data-testid="close-shift"]')).toBeNull();
   });
 
-  it('HU-17 CA1 without a shift the accounts section offers "Abrir caja" and it focuses the opening field', async () => {
-    await create(null, [{ tableId: 1, tableNumber: 1, items: [], total: 1000, orderCount: 1, undeliveredOrders: 0 }]);
-    document.body.appendChild(root);
-
-    expect($('[data-testid="shift-required"]')).not.toBeNull();
-    await click('[data-testid="go-open-shift"]');
-
-    expect(document.activeElement).toBe($('#cash-opening'));
-    root.remove();
-  });
-
-  it('CA1 opens the shift with the base: POST /cash/sessions and the page shows it as open', async () => {
-    await create(null);
-    const success = vi.spyOn(toast, 'success');
-
-    await type('#cash-opening', '150000');
-    await click('[data-testid="open-shift"]');
-    const request = http.expectOne(CASH_SESSIONS_URL);
-    expect(request.request.body).toEqual({ openingAmount: 150000 });
-    request.flush(session({ openingAmount: 150000, expectedCash: 150000 }));
-    await settle();
-    await fixture.whenStable();
-
-    expect(text('[data-testid="cash-status"]')).toBe('Abierto');
-    expect(text('[data-testid="cash-base"]')).toContain('150.000');
-    expect($('app-cash-count')).not.toBeNull();
-    expect(success).toHaveBeenCalled();
-  });
-
-  it('CA1 (HU-31, D54) a zero, negative or empty base is rejected before sending and the input has min=1', async () => {
-    await create(null);
-    expect(root.querySelector('#cash-opening')?.getAttribute('min')).toBe('1');
-
-    await type('#cash-opening', '0');
-    await click('[data-testid="open-shift"]');
-    expect(text('[data-testid="error-opening"]')).toBe(OPENING_INVALID);
-
-    await type('#cash-opening', '-5');
-    await click('[data-testid="open-shift"]');
-    expect(text('[data-testid="error-opening"]')).toBe(OPENING_INVALID);
-
-    await type('#cash-opening', '');
-    await click('[data-testid="open-shift"]');
-    expect(text('[data-testid="error-opening"]')).toBe(OPENING_INVALID);
-  });
-
-  it('CA1 a second open answered with 409 shows the server message and reloads the current shift', async () => {
-    await create(null);
-
-    await type('#cash-opening', '1000');
-    await click('[data-testid="open-shift"]');
-    http.expectOne(CASH_SESSIONS_URL).flush(
-      { status: 409, detail: 'Ya hay un turno de caja abierto. Ciérralo antes de abrir otro.' },
-      { status: 409, statusText: 'Conflict' },
-    );
-    await settle();
-    http.expectOne(CASH_CURRENT_URL).flush(session());
-    await settle();
-    await fixture.whenStable();
-
-    expect(text('[data-testid="cash-status"]')).toBe('Abierto');
-  });
-
-  it('CA1 lists the movements with concept and sign', async () => {
+  it('CA2 shows the cards Cuentas abiertas, Total por cobrar, Facturas hoy and Cobrado hoy in that order', async () => {
     await create(
-      session({
-        cashIn: 20000,
-        cashOut: 5000,
-        expectedCash: 115000,
-        movements: [MOVEMENT, { ...MOVEMENT, id: 10, type: 'OUT', typeLabel: 'Salida', amount: 5000, reason: 'Hielo' }],
-      }),
+      'CASHIER',
+      SESSION,
+      [account(7, 3, 112000), account(8, 4, 50000)],
+      [bill('LC-2026-00001', 30000), bill('LC-2026-00002', 20000, { paymentMethod: 'CARD' }), bill('LC-2026-00003', 10000)],
     );
 
-    const rows = Array.from(root.querySelectorAll('[data-testid="cash-movement-row"]'));
+    const labels = Array.from(root.querySelectorAll('.stats .stat-label')).map((l) => l.textContent?.trim());
+    expect(labels).toEqual(['Cuentas abiertas', 'Total por cobrar', 'Facturas hoy', 'Cobrado hoy']);
+    expect(text('[data-testid="stat-open-accounts"]')).toBe('2');
+    expect(text('[data-testid="stat-receivable"]')).toContain('162.000');
+    expect(text('[data-testid="stat-bills"]')).toBe('3');
+    expect(text('[data-testid="stat-collected"]')).toContain('60.000');
+  });
+
+  it('CA2 each account has "Ver detalle completo" and "Cobrar cuenta"; the detail opens the table account', async () => {
+    await create('ADMIN', SESSION, [account(7, 3, 54000)]);
+
+    const detail = $('[data-testid="account-detail"]') as HTMLButtonElement;
+    expect(detail.textContent?.trim()).toBe('Ver detalle completo');
+    expect($('[data-testid="pay-account"]')?.textContent?.trim()).toBe('Cobrar cuenta');
+
+    detail.click();
+    await settle();
+    const response: TableAccountResponse = { id: 7, number: 3, account: { orders: [], total: 0 } };
+    http.expectOne(tableAccountUrl(7)).flush(response);
+    await settle();
+    await fixture.whenStable();
+
+    expect($('app-table-account-dialog')).not.toBeNull();
+    expect(text('#account-title')).toBe('Mesa 3');
+  });
+
+  it('CA3 "Facturas emitidas hoy" is a table with Número, Hora, Mesa, Cliente, Medio de pago, Total and Imprimir', async () => {
+    await create('CASHIER', SESSION, [], [
+      bill('LC-2026-00001', 112000, { customerName: 'Ana Pérez', paymentMethod: 'CARD' }),
+      bill('LC-2026-00002', 50000),
+    ]);
+
+    expect(text('#issued-bills-title')).toBe('Facturas emitidas hoy');
+    const headers = Array.from(root.querySelectorAll('app-issued-bills thead th')).map((th) => th.textContent?.trim());
+    expect(headers).toEqual(['Número', 'Hora', 'Mesa', 'Cliente', 'Medio de pago', 'Total', 'Imprimir']);
+    const rows = Array.from(root.querySelectorAll('app-issued-bills tbody tr'));
     expect(rows).toHaveLength(2);
-    expect(rows[0].textContent).toContain('Entrada: Aporte del dueño');
-    expect(rows[0].textContent).toContain('+');
-    expect(rows[1].textContent).toContain('Salida: Hielo');
-    expect(rows[1].textContent).toContain('−');
+    const cells = Array.from(rows[0].querySelectorAll('td')).map((td) => td.textContent?.replace(/\s+/g, ' ').trim());
+    expect(cells[0]).toBe('LC-2026-00001');
+    expect(cells[1]).toBe('10:30');
+    expect(cells[2]).toBe('Mesa 3');
+    expect(cells[3]).toBe('Ana Pérez');
+    expect(cells[4]).toBe('Datáfono');
+    expect(cells[5]).toContain('112.000');
+    expect(cells[6]).toBe('Imprimir');
+    expect(rows[1].querySelectorAll('td')[3].textContent?.trim()).toBe('Consumidor final');
   });
 
-  it('CA1 registers a movement with its concept: POST and the summary refreshes', async () => {
-    await create(session());
-    await click('[data-testid="new-movement"]');
+  it('CA1 (D52) without a shift the cashier sees the closed notice and no link to Arqueo', async () => {
+    await create('CASHIER', null, [account(7, 3, 1000)]);
 
-    await type('#cm-amount', '20000');
-    await type('#cm-reason', '  Aporte del dueño ');
-    await click('[data-testid="save-movement"]');
-    const request = http.expectOne(CASH_MOVEMENTS_URL);
-    expect(request.request.body).toEqual({ type: 'IN', amount: 20000, reason: 'Aporte del dueño' });
-    request.flush(MOVEMENT);
-    await settle();
-    http.expectOne(CASH_CURRENT_URL).flush(
-      session({ cashIn: 20000, expectedCash: 120000, movements: [MOVEMENT] }),
+    expect(text('[data-testid="shift-required"]')).toContain(
+      'La caja está cerrada. El Administrador debe abrirla para cobrar.',
     );
-    await settle();
-    await fixture.whenStable();
-
-    expect($('app-cash-movement-form')).toBeNull();
-    expect(text('[data-testid="summary-in"]')).toContain('20.000');
-    expect(text('[data-testid="summary-expected"]')).toContain('120.000');
+    expect($('[data-testid="go-open-shift"]')).toBeNull();
+    expect(($('[data-testid="pay-account"]') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('CA1 a movement without concept or with amount <= 0 is rejected before sending', async () => {
-    await create(session());
-    await click('[data-testid="new-movement"]');
+  it('CA1 (D52) without a shift the Administrator gets a link to /arqueo', async () => {
+    await create('ADMIN', null, [account(7, 3, 1000)]);
 
-    await type('#cm-amount', '0');
-    await type('#cm-reason', '   ');
-    await click('[data-testid="save-movement"]');
-
-    expect(text('[data-testid="error-amount"]')).toBe(MOVEMENT_AMOUNT_POSITIVE);
-    expect(text('[data-testid="error-reason"]')).toBe(MOVEMENT_REASON_REQUIRED);
+    expect(text('[data-testid="shift-required"]')).toContain('La caja no está abierta');
+    expect($('[data-testid="go-open-shift"]')?.getAttribute('href')).toBe('/arqueo');
   });
 
-  it('CA1 a cash-out above the expected cash is rejected before sending', async () => {
-    await create(session());
-    await click('[data-testid="new-movement"]');
+  it('CA1 with the shift open there is no notice and the account can be charged', async () => {
+    await create('CASHIER', SESSION, [account(7, 3, 1000)]);
 
-    const select = $('#cm-type') as HTMLSelectElement;
-    select.value = 'OUT';
-    select.dispatchEvent(new Event('input'));
-    select.dispatchEvent(new Event('change'));
-    await type('#cm-amount', '200000');
-    await type('#cm-reason', 'Demasiado');
-    await click('[data-testid="save-movement"]');
-
-    expect(text('[data-testid="error-amount"]')).toContain('supera el efectivo esperado');
-  });
-
-  it('CA2 the summary shows base, cash bills of the shift, in, out and the expected cash (base + in - out)', async () => {
-    await create(session({ cashIn: 55000, cashOut: 20000, expectedCash: 135000 }));
-
-    expect(text('[data-testid="summary-cash-sales"]')).toContain('0');
-    expect(text('[data-testid="summary-in"]')).toContain('55.000');
-    expect(text('[data-testid="summary-out"]')).toContain('20.000');
-    expect(text('[data-testid="summary-expected"]')).toContain('135.000');
-    expect(text('[data-testid="cash-expected"]')).toContain('135.000');
-  });
-
-  it('CA1 the count shows one row per denomination and calculates counted, difference and result live', async () => {
-    await create(session());
-
-    expect(root.querySelectorAll('[data-testid="count-row"]')).toHaveLength(11);
-    expect(text('[data-testid="count-total"]')).toContain('0');
-    expect(text('[data-testid="count-result"]')).toBe('Faltante');
-
-    const inputs = root.querySelectorAll<HTMLInputElement>('[data-testid="count-row"] input');
-    inputs[0].value = '1'; // 100.000
-    inputs[0].dispatchEvent(new Event('input'));
-    await fixture.whenStable();
-    expect(text('[data-testid="count-total"]')).toContain('100.000');
-    expect(text('[data-testid="count-difference"]')).toContain('0');
-    expect(text('[data-testid="count-result"]')).toBe('Cuadre exacto');
-    expect(root.querySelector('[data-testid="count-result"]')?.classList).toContain('is-exact');
-
-    inputs[1].value = '1'; // + 50.000
-    inputs[1].dispatchEvent(new Event('input'));
-    await fixture.whenStable();
-    expect(text('[data-testid="count-total"]')).toContain('150.000');
-    expect(text('[data-testid="count-result"]')).toBe('Sobrante');
-    expect(root.querySelector('[data-testid="count-difference"]')?.classList).toContain('is-over');
-  });
-
-  it('CA3 (HU-31) the counted/expected/difference/result summary sits above the count table and is not repeated below', async () => {
-    await create(session());
-
-    const summary = root.querySelector('[data-testid="count-total"]')!;
-    const table = root.querySelector('app-cash-count')!;
-    expect(
-      summary.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(table.querySelector('[data-testid="count-total"]')).toBeNull();
-    expect(root.querySelectorAll('[data-testid="count-result"]')).toHaveLength(1);
-  });
-
-  it('CA2 (HU-31) the count and movement inputs have min and block the minus sign', async () => {
-    await create(session());
-    const input = root.querySelector<HTMLInputElement>('[data-testid="count-row"] input')!;
-    expect(input.getAttribute('min')).toBe('0');
-    const key = new KeyboardEvent('keydown', { key: '-', cancelable: true });
-    input.dispatchEvent(key);
-    expect(key.defaultPrevented).toBe(true);
-
-    await click('[data-testid="new-movement"]');
-    expect(root.querySelector('#cm-amount')?.getAttribute('min')).toBe('1');
-  });
-
-  it('CA1 saving the count sends every denomination and refreshes the counted cash', async () => {
-    await create(session());
-    const inputs = root.querySelectorAll<HTMLInputElement>('[data-testid="count-row"] input');
-    inputs[0].value = '1';
-    inputs[0].dispatchEvent(new Event('input'));
-    inputs[6].value = '3'; // 1.000
-    inputs[6].dispatchEvent(new Event('input'));
-    await fixture.whenStable();
-
-    await click('[data-testid="save-count"]');
-    const request = http.expectOne(CASH_COUNT_URL);
-    const lines = (request.request.body as { counts: { denomination: number; quantity: number }[] }).counts;
-    expect(lines).toHaveLength(11);
-    expect(lines.find((l) => l.denomination === 100000)?.quantity).toBe(1);
-    expect(lines.find((l) => l.denomination === 1000)?.quantity).toBe(3);
-    const counts: CashCount[] = lines.map((l) => ({ ...l, subtotal: l.denomination * l.quantity }));
-    request.flush(session({ countedCash: 103000, difference: 3000, result: 'OVER', counts }));
-    await settle();
-    await fixture.whenStable();
-
-    expect(text('[data-testid="cash-counted"]')).toContain('103.000');
-    // Los valores escritos se conservan (el conteo guardado coincide).
-    expect((root.querySelectorAll<HTMLInputElement>('[data-testid="count-row"] input')[6]).value).toBe('3');
-  });
-
-  it('CA1 an invalid quantity (negative or empty) blocks saving the count', async () => {
-    await create(session());
-    const input = root.querySelector<HTMLInputElement>('[data-testid="count-row"] input')!;
-    input.value = '-2';
-    input.dispatchEvent(new Event('input'));
-    await fixture.whenStable();
-
-    await click('[data-testid="save-count"]');
-    expect(text('[data-testid="error-quantity"]')).toBe(COUNT_QUANTITY_INVALID);
-  });
-
-  it('CA1 closing saves the count, asks for confirmation and closes with POST /cash/current/close', async () => {
-    await create(session());
-    const inputs = root.querySelectorAll<HTMLInputElement>('[data-testid="count-row"] input');
-    inputs[0].value = '1';
-    inputs[0].dispatchEvent(new Event('input'));
-    await fixture.whenStable();
-
-    await click('[data-testid="close-shift"]');
-    const saved = session({
-      countedCash: 100000,
-      difference: 0,
-      result: 'EXACT',
-      counts: [{ denomination: 100000, quantity: 1, subtotal: 100000 }],
-    });
-    http.expectOne(CASH_COUNT_URL).flush(saved);
-    await settle();
-    await fixture.whenStable();
-
-    expect($('app-confirm-dialog')).not.toBeNull();
-    expect(text('app-confirm-dialog')).toContain('Efectivo esperado: $ 100.000');
-    expect(text('app-confirm-dialog')).toContain('Cuadre exacto');
-
-    await click('[data-testid="confirm-accept"]');
-    http.expectOne(CASH_CLOSE_URL).flush(
-      session({ status: 'CLOSED', closedAt: '2026-11-28T23:00:00Z', closedByName: 'Camila Torres', expectedCash: 100000, countedCash: 100000, difference: 0, result: 'EXACT' }),
-    );
-    await settle();
-    await fixture.whenStable();
-
-    expect(text('[data-testid="cash-status"]')).toBe('Sin apertura');
-    expect(text('[data-testid="cash-closed-result"]')).toBe('Cuadre exacto');
-    expect($('#cash-opening')).not.toBeNull();
-  });
-
-  it('CA1 cancelling the confirmation keeps the shift open and sends no close', async () => {
-    await create(session());
-    await click('[data-testid="close-shift"]');
-    http.expectOne(CASH_COUNT_URL).flush(session({ countedCash: 0, difference: -100000, result: 'SHORT' }));
-    await settle();
-    await fixture.whenStable();
-
-    await click('[data-testid="confirm-cancel"]');
-
-    expect($('app-confirm-dialog')).toBeNull();
-    expect(text('[data-testid="cash-status"]')).toBe('Abierto');
-  });
-
-  it('CA1 closeMessage names expected, counted, difference and result', () => {
-    expect(
-      closeMessage(session({ expectedCash: 120000, countedCash: 110000, difference: -10000, result: 'SHORT' })),
-    ).toBe('Efectivo esperado: $ 120.000. Efectivo contado: $ 110.000. Diferencia: -$ 10.000 (Faltante).');
+    expect($('[data-testid="shift-required"]')).toBeNull();
+    expect(($('[data-testid="pay-account"]') as HTMLButtonElement).disabled).toBe(false);
   });
 });
 
-describe('/caja route (LCV-HU-16)', () => {
+describe('/caja route (LCV-HU-16, HU-33)', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {

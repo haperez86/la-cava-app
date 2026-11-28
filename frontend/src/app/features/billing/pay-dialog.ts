@@ -20,6 +20,9 @@ export const RECEIVED_REQUIRED = 'Indica el valor recibido.';
 export const RECEIVED_DECIMALS = 'El valor admite máximo 2 decimales.';
 export const RECEIVED_BELOW_TOTAL = 'El valor recibido es menor que el total.';
 export const APPROVAL_REQUIRED = 'Indica el número de aprobación del datáfono.';
+/** HU-33 CA5: aprobación del datáfono hasta 40 caracteres y documento/NIT hasta 20 (igual que el backend). */
+export const APPROVAL_MAX_LENGTH = 40;
+export const DOC_MAX_LENGTH = 20;
 export const EMAIL_INVALID = 'El correo no es válido.';
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -93,9 +96,9 @@ export class PayDialog implements OnInit {
         ? { kind: 'approval', message: APPROVAL_REQUIRED }
         : undefined,
     );
-    maxLength(p.approvalCode, 30, { message: 'Máximo 30 caracteres.' });
+    maxLength(p.approvalCode, APPROVAL_MAX_LENGTH, { message: `Máximo ${APPROVAL_MAX_LENGTH} caracteres.` });
     maxLength(p.customerName, 80, { message: 'Máximo 80 caracteres.' });
-    maxLength(p.customerDoc, 30, { message: 'Máximo 30 caracteres.' });
+    maxLength(p.customerDoc, DOC_MAX_LENGTH, { message: `Máximo ${DOC_MAX_LENGTH} caracteres.` });
     validate(p.customerEmail, ({ value }) => {
       const email = value().trim();
       return email && !EMAIL_PATTERN.test(email) ? { kind: 'email', message: EMAIL_INVALID } : undefined;

@@ -1,6 +1,6 @@
 @use 'styles/breakpoints' as bp;
 
-// Celular primero (390px): encabezado en columna, indicadores en 1 columna y tarjetas apiladas.
+// Celular primero (390px): indicadores de 2 en 2 y luego 4 en una fila.
 .page-head {
   margin-bottom: 20px;
 
@@ -24,9 +24,9 @@
 
 .stats {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  margin-bottom: 20px;
+  margin-bottom: 4px;
 }
 
 .stat-label {
@@ -35,132 +35,22 @@
 }
 
 .stat-value {
-  font-size: 22px;
+  font-size: 19px;
   font-weight: 700;
-
-  &.status {
-    font-size: 20px;
-  }
-
-  &.result {
-    font-size: 18px;
-  }
-
-  &.is-exact {
-    color: var(--ok);
-  }
-
-  &.is-short {
-    color: var(--red);
-  }
-
-  &.is-over {
-    color: var(--busy);
-  }
-}
-
-.stat-note {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.layout2 {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-}
-
-.section-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
-
-  h3 {
-    font-family: var(--font-title);
-    font-weight: 600;
-    font-size: 17px;
-    margin: 0;
-  }
-}
-
-.subsection-title {
-  font-family: var(--font-title);
-  font-weight: 600;
-  font-size: 15px;
-  margin: 18px 0 6px;
-}
-
-.order-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--line);
-
-  .block {
-    display: block;
-  }
-}
-
-.total-line {
-  display: flex;
-  justify-content: space-between;
-  padding: 12px 0 4px;
-  font-weight: 700;
-  font-size: 17px;
-}
-
-.notice {
-  margin: 12px 0 0;
-  background: var(--busy-bg);
-  color: var(--busy);
-  border-radius: var(--radius-btn);
-  padding: 10px 12px;
-  font-size: 12px;
-}
-
-.closed {
-  margin-bottom: 16px;
-}
-
-.btn {
-  width: 100%;
-}
-
-@media (max-width: bp.$bp-xs-max) {
-  .stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .stat-value {
-    font-size: 19px;
-  }
 }
 
 @media (min-width: #{bp.$bp-mobile-max + 1}) {
   .stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
   }
 
   .stat-value {
     font-size: 26px;
   }
-
-  .btn {
-    width: auto;
-  }
 }
 
 @media (min-width: bp.$bp-desktop-min) {
   .stats {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .layout2 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

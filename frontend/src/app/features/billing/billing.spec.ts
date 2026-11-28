@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { REFRESH_BURST_MS } from '../../core/notifications/sse-client';
 import { fakeSseClient } from '../../core/notifications/testing';
 import { HtmlPrinter, PRINT_ERROR } from '../../core/print/print-html';
@@ -101,7 +102,6 @@ describe('OpenAccounts (LCV-HU-17)', () => {
   let toast: ToastService;
   let sse: ReturnType<typeof fakeSseClient>;
   let changed: number;
-  let openRequested: number;
   let print: ReturnType<typeof vi.fn>;
 
   const $ = (selector: string) => root.querySelector<HTMLElement>(selector);
@@ -117,9 +117,7 @@ describe('OpenAccounts (LCV-HU-17)', () => {
     fixture.componentRef.setInput('shiftOpen', shiftOpen);
     root = fixture.nativeElement as HTMLElement;
     changed = 0;
-    openRequested = 0;
     fixture.componentInstance.changed.subscribe(() => changed++);
-    fixture.componentInstance.openShiftRequested.subscribe(() => openRequested++);
     await flush();
     http.expectOne(OPEN_ACCOUNTS_URL).flush(accounts);
     await flush();
@@ -155,6 +153,7 @@ describe('OpenAccounts (LCV-HU-17)', () => {
     print = vi.fn().mockResolvedValue(undefined);
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
         sse.provider,
@@ -167,14 +166,49 @@ describe('OpenAccounts (LCV-HU-17)', () => {
 
   afterEach(() => http.verify());
 
-  it('CA1 without an open shift shows the warning with a link to open it and cannot pay', async () => {
+  it('CA1 without an open shift shows the warning with a link to /arqueo and cannot pay', async () => {
     await create([ACCOUNT], false);
 
     expect(text('[data-testid="shift-required"]')).toContain(SHIFT_REQUIRED);
     expect(($('[data-testid="pay-account"]') as HTMLButtonElement).disabled).toBe(true);
-    await click('[data-testid="go-open-shift"]');
-    expect(openRequested).toBe(1);
+    expect($('[data-testid="go-open-shift"]')?.getAttribute('href')).toBe('/arqueo');
     expect($('app-pay-dialog')).toBeNull();
+  });
+
+  it('CA5 (HU-33) the approval number accepts up to 40 characters and the document up to 20; more is rejected', async () => {
+    await openDialog();
+    await select('#pay-method', 'CARD');
+
+    await type('#pay-approval', 'A'.repeat(41));
+    await type('#pay-doc', '1'.repeat(21));
+    await click('[data-testid="confirm-pay"]');
+    expect(text('[data-testid="error-approval"]')).toBe('Máximo 40 caracteres.');
+    expect($('#pay-doc')?.parentElement?.querySelector('.field-error')?.textContent?.trim()).toBe('Máximo 20 caracteres.');
+    http.expectNone(payUrl(ACCOUNT.tableId));
+
+    await type('#pay-approval', 'A'.repeat(40));
+    await type('#pay-doc', '1'.repeat(20));
+    await click('[data-testid="confirm-pay"]');
+    const request = http.expectOne(payUrl(ACCOUNT.tableId));
+    expect(request.request.body).toEqual({
+      paymentMethod: 'CARD',
+      approvalCode: 'A'.repeat(40),
+      customerDoc: '1'.repeat(20),
+    });
+    request.flush(BILL);
+    await flush();
+    http.expectOne(OPEN_ACCOUNTS_URL).flush([]);
+    await flush();
+  });
+
+  it('CA2 (HU-33) "Ver detalle completo" is offered next to "Cobrar cuenta" on every account', async () => {
+    await create([ACCOUNT, { ...ACCOUNT, tableId: 8, tableNumber: 4 }]);
+
+    const cards = Array.from(root.querySelectorAll('[data-testid="account-card"]'));
+    for (const card of cards) {
+      expect(card.querySelector('[data-testid="account-detail"]')?.textContent?.trim()).toBe('Ver detalle completo');
+      expect(card.querySelector('[data-testid="pay-account"]')?.textContent?.trim()).toBe('Cobrar cuenta');
+    }
   });
 
   it('CA1 with an open shift there is no warning and the account can be charged', async () => {
