@@ -1,4 +1,6 @@
-@if (ordering()) {
+@if (paid(); as bill) {
+  <app-payment-done [bill]="bill" (closed)="onPaidClosed()" />
+} @else if (ordering()) {
   <app-order-dialog mode="staff" [table]="table()" (created)="onOrderCreated()" (closed)="closeOrder()" />
 } @else {
   <div class="modal-back" (click)="close()">
@@ -37,12 +39,36 @@
         }
       }
 
+      @if (shiftClosed()) {
+        <p class="notice" role="status" data-testid="shift-closed">
+          ⚠ {{ shiftClosedText }}
+          @if (isAdmin()) {
+            <a class="link" routerLink="/caja" data-testid="go-cash" (click)="close()">Abrir caja</a>
+          }
+        </p>
+      }
+
       <div class="modal-actions">
         <button type="button" class="btn" (click)="close()">Cerrar</button>
+        @if (canPay()) {
+          <button
+            type="button"
+            class="btn gold"
+            data-testid="account-pay"
+            [disabled]="checkingShift()"
+            (click)="pay()"
+          >
+            Cobrar cuenta
+          </button>
+        }
         <button type="button" class="btn primary" data-testid="account-new-order" (click)="newOrder()">
           ＋ Nuevo pedido
         </button>
       </div>
     </div>
   </div>
+}
+
+@if (paying(); as account) {
+  <app-pay-dialog [account]="account" (paid)="onPaid($event)" (stale)="onStale()" (closed)="paying.set(null)" />
 }
