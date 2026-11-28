@@ -199,10 +199,11 @@ Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Dec
 - **CA1** Tras filtrar con una tarjeta de indicador, "Ver todos" (o un segundo clic en la tarjeta activa) quita el filtro y la tabla vuelve a su estado inicial.
 - **Desviaciones:** solo frontend. Segundo clic en la tarjeta activa y botón "Ver todos" (visible con cualquier filtro) reinician estado, búsqueda, categoría, temporada y página; si se llegó con `?state=` se quita de la URL (`replaceUrl`). Pendientes no bloqueantes: al cambiar de tarjeta o de estado tras llegar con `?state=`, el parámetro viejo sigue en la URL hasta limpiar; sin prueba de que "Ver todos" borre la búsqueda.
 
-### LCV-HU-25 · Tipos de salida configurables ⬜
+### LCV-HU-25 · Tipos de salida configurables ✅
 - **CA1** El Administrador crea, edita, activa/desactiva y elimina tipos de salida de inventario (D53).
 - **CA2** "Registrar salida" lista solo los tipos activos; un tipo usado en movimientos no se elimina (409), solo se desactiva.
 - **CA3** Migración que crea la tabla con los tipos actuales y conserva los movimientos existentes.
+- **Desviaciones:** alcance según D58. `V9__create_output_type.sql` es aditiva: siembra los 4 tipos, agrega `stock_movement.output_type_id`, completa los históricos sin cambiar su `type` y recrea el `CHECK` con `MANUAL_OUT` (verificador independiente por riesgo de datos: aprobado; `OutputTypeMigrationTest` migra V8→V9 en un esquema aparte). `consume` solo acepta `SALE` y `MANUAL_OUT`. Diálogo "Tipos de salida" en Inventario; el formulario usa `?active=true` y envía `outputTypeId`. Pendientes no bloqueantes: la prueba "Cancelar no llama a la API" es débil; faltan pruebas del 422 al registrar con tipo inactivo y del cierre del diálogo; quitar `btn small` sin estilo; el `erDiagram` de 02 no muestra `output_type`.
 
 ### LCV-HU-26 · Exportaciones CSV ⬜
 - **CA1** Exportar ventas, inventario y movimientos en CSV, copiando y adaptando Proto (`reports-page.html:9-15`, `movements-page.html:68`).

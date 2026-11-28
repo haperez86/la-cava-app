@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -19,7 +20,9 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import co.lacava.gestion.inventory.domain.OutputType;
 import co.lacava.gestion.inventory.domain.StockMovement;
+import co.lacava.gestion.inventory.infrastructure.OutputTypeRepository;
 import co.lacava.gestion.inventory.infrastructure.StockLotRepository;
 import co.lacava.gestion.inventory.infrastructure.StockLotRepository.ProductStock;
 import co.lacava.gestion.inventory.infrastructure.StockMovementRepository;
@@ -49,16 +52,18 @@ public class InventoryViewService {
     private final StockLotRepository lots;
     private final StockMovementRepository movements;
     private final AppUserRepository users;
+    private final OutputTypeRepository outputTypes;
     private final InventoryService inventory;
     private final ZoneId businessZone;
 
     public InventoryViewService(ProductRepository products, StockLotRepository lots,
-            StockMovementRepository movements, AppUserRepository users, InventoryService inventory,
-            ZoneId businessZone) {
+            StockMovementRepository movements, AppUserRepository users, OutputTypeRepository outputTypes,
+            InventoryService inventory, ZoneId businessZone) {
         this.products = products;
         this.lots = lots;
         this.movements = movements;
         this.users = users;
+        this.outputTypes = outputTypes;
         this.inventory = inventory;
         this.businessZone = businessZone;
     }
@@ -142,8 +147,13 @@ public class InventoryViewService {
                 .collect(Collectors.toMap(Product::getId, Product::getName));
         Map<Long, String> userNames = users.findAllById(page.map(StockMovement::getUserId).toSet()).stream()
                 .collect(Collectors.toMap(AppUser::getId, AppUser::getFullName));
+        Map<Long, String> outputTypeNames = outputTypes
+                .findAllById(page.stream().map(StockMovement::getOutputTypeId).filter(Objects::nonNull).toList())
+                .stream().collect(Collectors.toMap(OutputType::getId, OutputType::getName));
         return page.map(m -> new MovementView(m.getId(), m.getCreatedAt(), m.getProductId(),
-                productNames.get(m.getProductId()), m.getLotId(), m.getType(), m.getQuantity(), m.getNote(),
+                productNames.get(m.getProductId()), m.getLotId(), m.getType(),
+                m.getOutputTypeId() == null ? null : outputTypeNames.get(m.getOutputTypeId()), m.getQuantity(),
+                m.getNote(),
                 m.getOrderId(), userNames.get(m.getUserId())));
     }
 

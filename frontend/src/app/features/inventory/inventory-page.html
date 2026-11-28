@@ -5,6 +5,7 @@
     <p class="muted">Existencias por producto, lotes, temporadas y fechas de vencimiento</p>
   </div>
   <div class="head-actions">
+    <button type="button" class="btn" data-testid="open-output-types" (click)="openTypes()">Tipos de salida</button>
     <button type="button" class="btn" data-testid="write-off-expired" [disabled]="writingOff()" (click)="askWriteOff()">
       Dar de baja vencidos
     </button>
@@ -182,6 +183,9 @@
         <app-lot-out-form (saved)="onOutputSaved($event)" (cancelled)="closeForm()" />
       </div>
     </div>
+  }
+  @case ('types') {
+    <app-output-type-dialog (closed)="closeTypes()" />
   }
   @case ('writeOff') {
     <app-confirm-dialog

@@ -11,6 +11,7 @@ import {
   INVENTORY_URL,
   LOTS_URL,
   MOVEMENTS_URL,
+  OUTPUT_TYPES_URL,
   OUTPUTS_URL,
   PRODUCTS_URL,
   productLotsUrl,
@@ -460,6 +461,14 @@ describe('InventoryPage', () => {
     expect(detail.textContent).toContain('27/11/2026'); // recibido, día de Bogotá
   });
 
+  it('HU-25 CA1 a MANUAL_OUT movement shows its outputTypeName; legacy types keep their historic label', async () => {
+    await openSangria(LOTS, [
+      { ...move(1, 'MANUAL_OUT', -2), outputTypeName: 'Cortesía' },
+      move(2, 'WASTE_OUT', -1),
+    ]);
+    expect(texts('movement-type')).toEqual(['Cortesía', 'Merma']);
+  });
+
   it('CA4 the detail lists recent movements with Spanish types, signed quantity, Bogotá time, note and user', async () => {
     await openSangria();
     expect(texts('movement-type')).toEqual([
@@ -609,13 +618,19 @@ describe('InventoryPage', () => {
       totalElements: 1,
       totalPages: 1,
     });
+    http.expectOne((r) => r.url === OUTPUT_TYPES_URL).flush([{ id: 1, name: 'Merma', active: true }]);
     await settle();
     await fixture.whenStable();
 
-    const select = root.querySelector<HTMLSelectElement>('#lo-product')!;
-    select.value = '3';
-    select.dispatchEvent(new Event('input'));
-    select.dispatchEvent(new Event('change'));
+    for (const [id, value] of [
+      ['lo-product', '3'],
+      ['lo-type', '1'],
+    ]) {
+      const select = root.querySelector<HTMLSelectElement>(`#${id}`)!;
+      select.value = value;
+      select.dispatchEvent(new Event('input'));
+      select.dispatchEvent(new Event('change'));
+    }
     for (const [id, value] of [
       ['lo-qty', String(result.quantity)],
       ['lo-note', 'Merma de la noche'],
@@ -638,7 +653,9 @@ describe('InventoryPage', () => {
   const OUTPUT: OutputResult = {
     productId: 3,
     productName: 'Copa de Malbec',
-    type: 'WASTE_OUT',
+    type: 'MANUAL_OUT',
+    outputTypeId: 1,
+    outputTypeName: 'Merma',
     quantity: 5,
     consumed: [
       { lotId: 7, expiresOn: '2026-12-01', quantity: 3 },
@@ -660,6 +677,18 @@ describe('InventoryPage', () => {
     await registerOutput({ ...OUTPUT, quantity: 2, consumed: [{ lotId: 7, expiresOn: '2026-12-01', quantity: 2 }] });
 
     expect(toastsOf()).toEqual([['success', 'Salida registrada: 2 × Copa de Malbec']]);
+  });
+
+  it('HU-25 CA1 the "Tipos de salida" button opens the management dialog and loads all the types', async () => {
+    button('open-output-types').click();
+    await fixture.whenStable();
+    const request = http.expectOne((r) => r.url === OUTPUT_TYPES_URL);
+    expect(request.request.params.has('active')).toBe(false);
+    request.flush([{ id: 1, name: 'Merma', active: true }]);
+    await settle();
+    await fixture.whenStable();
+    expect(root.querySelector('[aria-labelledby="output-type-modal-title"]')).not.toBeNull();
+    expect(root.querySelectorAll('[data-testid="output-type-row"]').length).toBe(1);
   });
 
   async function askWriteOff(): Promise<void> {

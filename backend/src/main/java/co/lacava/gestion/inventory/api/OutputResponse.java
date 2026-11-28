@@ -11,6 +11,8 @@ public record OutputResponse(
         Long productId,
         String productName,
         MovementType type,
+        Long outputTypeId,
+        String outputTypeName,
         int quantity,
         List<ConsumedLot> consumed,
         int available) {
@@ -20,7 +22,8 @@ public record OutputResponse(
     }
 
     static OutputResponse from(OutputView view) {
-        return new OutputResponse(view.productId(), view.productName(), view.type(), view.quantity(),
+        return new OutputResponse(view.productId(), view.productName(), view.type(), view.outputTypeId(),
+                view.outputTypeName(), view.quantity(),
                 view.consumed().stream().map(a -> new ConsumedLot(a.lotId(), a.expiresOn(), a.quantity())).toList(),
                 view.available());
     }

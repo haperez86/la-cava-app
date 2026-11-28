@@ -37,22 +37,21 @@ export interface StockProductOption extends ProductOption {
   readonly available: number;
 }
 
-/** Tipos de salida manual (D33). */
-export type OutputType = 'WASTE_OUT' | 'DAMAGED_OUT' | 'INTERNAL_USE_OUT' | 'ADJUSTMENT_OUT';
+/** Tipo de salida configurable (HU-25, D53, D58): GET /api/v1/inventory/output-types. */
+export interface OutputType {
+  readonly id: number;
+  readonly name: string;
+  readonly active: boolean;
+}
 
-/** Etiquetas en español de cada tipo de salida, en el orden del selector. */
-export const OUTPUT_TYPES: readonly { readonly value: OutputType; readonly label: string }[] = [
-  { value: 'WASTE_OUT', label: 'Merma' },
-  { value: 'DAMAGED_OUT', label: 'Producto dañado' },
-  { value: 'INTERNAL_USE_OUT', label: 'Consumo interno' },
-  { value: 'ADJUSTMENT_OUT', label: 'Ajuste' },
-];
+/** Tipos fijos de movimientos de salida anteriores a D53; se conservan solo para el historial. */
+export type LegacyOutputType = 'WASTE_OUT' | 'DAMAGED_OUT' | 'INTERNAL_USE_OUT' | 'ADJUSTMENT_OUT';
 
 /** Cuerpo de POST /api/v1/inventory/outputs (LCV-HU-05 CA2). */
 export interface OutputRequest {
   readonly productId: number;
   readonly quantity: number;
-  readonly type: OutputType;
+  readonly outputTypeId: number;
   readonly note: string;
 }
 
@@ -68,7 +67,9 @@ export interface ConsumedLot {
 export interface OutputResult {
   readonly productId: number;
   readonly productName: string;
-  readonly type: OutputType;
+  readonly type: 'MANUAL_OUT';
+  readonly outputTypeId: number;
+  readonly outputTypeName: string;
   readonly quantity: number;
   readonly consumed: readonly ConsumedLot[];
   readonly available: number;
@@ -137,7 +138,7 @@ export interface CategoryOption {
 }
 
 /** Tipos de movimiento de inventario. */
-export type MovementType = 'LOT_IN' | 'SALE' | 'ORDER_CANCEL_RETURN' | 'EXPIRED_WRITE_OFF' | OutputType;
+export type MovementType = 'LOT_IN' | 'SALE' | 'ORDER_CANCEL_RETURN' | 'EXPIRED_WRITE_OFF' | 'MANUAL_OUT' | LegacyOutputType;
 
 /** Movimiento de GET /api/v1/inventory/movements (más reciente primero). */
 export interface Movement {
@@ -148,6 +149,8 @@ export interface Movement {
   readonly productName: string;
   readonly lotId: number | null;
   readonly type: MovementType;
+  /** Nombre del tipo de salida configurable (solo `MANUAL_OUT`; null en el resto). */
+  readonly outputTypeName?: string | null;
   /** Con signo: positiva entra, negativa sale. */
   readonly quantity: number;
   readonly note: string | null;
@@ -160,12 +163,18 @@ export const MOVEMENT_LABELS: Readonly<Record<MovementType, string>> = {
   LOT_IN: 'Entrada',
   SALE: 'Venta',
   ORDER_CANCEL_RETURN: 'Devolución por cancelación',
+  MANUAL_OUT: 'Salida',
   WASTE_OUT: 'Merma',
   DAMAGED_OUT: 'Producto dañado',
   INTERNAL_USE_OUT: 'Consumo interno',
   ADJUSTMENT_OUT: 'Ajuste',
   EXPIRED_WRITE_OFF: 'Baja por vencimiento',
 };
+
+/** Etiqueta de un movimiento: para salidas manuales, el nombre del tipo; para los viejos, la etiqueta histórica. */
+export function movementLabel(move: Pick<Movement, 'type' | 'outputTypeName'>): string {
+  return (move.type === 'MANUAL_OUT' && move.outputTypeName) || MOVEMENT_LABELS[move.type];
+}
 
 /** Pill de un estado: texto (el color nunca es la única señal) y variante de estilo. */
 export interface PillStyle {

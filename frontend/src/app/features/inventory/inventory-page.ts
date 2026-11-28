@@ -23,6 +23,7 @@ import { EXPIRY_WARN_DAYS, InventoryStats } from './inventory-stats';
 import { LotDetail } from './lot-detail';
 import { LotInForm } from './lot-in-form';
 import { LotOutForm } from './lot-out-form';
+import { OutputTypeDialog } from './output-type-dialog';
 
 export const WRITE_OFF_CONFIRM = 'Se dejarán en 0 todos los lotes vencidos. ¿Continuar?';
 export const NO_EXPIRED_LOTS = 'No hay lotes vencidos.';
@@ -57,7 +58,7 @@ export function initialState(value: string | null): InventoryStateFilter | null 
   return INVENTORY_STATE_FILTERS.find((f) => f.value !== null && f.value === value)?.value ?? null;
 }
 
-type OpenDialog = 'none' | 'entry' | 'output' | 'writeOff';
+type OpenDialog = 'none' | 'entry' | 'output' | 'writeOff' | 'types';
 
 /**
  * "Inventario" (D32, D34). HU-04: "Registrar entrada"; HU-05: "Registrar salida" y "Dar de baja vencidos";
@@ -65,7 +66,7 @@ type OpenDialog = 'none' | 'entry' | 'output' | 'writeOff';
  */
 @Component({
   selector: 'app-inventory-page',
-  imports: [InventoryStats, LotInForm, LotOutForm, ConfirmDialog, LotDetail, Pagination, CdkTrapFocus],
+  imports: [InventoryStats, LotInForm, LotOutForm, OutputTypeDialog, ConfirmDialog, LotDetail, Pagination, CdkTrapFocus],
   templateUrl: './inventory-page.html',
   styleUrl: './inventory-page.scss',
   host: { '(document:keydown.escape)': 'closeForm()' },
@@ -208,6 +209,14 @@ export class InventoryPage {
 
   protected openOutput(): void {
     this.open.set('output');
+  }
+
+  protected openTypes(): void {
+    this.open.set('types');
+  }
+
+  protected closeTypes(): void {
+    this.open.set('none');
   }
 
   protected askWriteOff(): void {

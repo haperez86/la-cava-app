@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ToastService } from '../../core/notifications/toast.service';
 import { OutputResult, OutputType, StockProductOption } from './inventory.model';
-import { OUTPUTS_URL, PRODUCTS_URL } from './inventory.service';
+import { OUTPUT_TYPES_URL, OUTPUTS_URL, PRODUCTS_URL } from './inventory.service';
 import { PRODUCT_REQUIRED, QUANTITY_INTEGER, QUANTITY_POSITIVE } from './lot-in-form';
 import { LotOutForm, NOTE_REQUIRED, quantityOverAvailable } from './lot-out-form';
 
@@ -15,10 +15,18 @@ const PRODUCTS: StockProductOption[] = [
   { id: 9, name: 'Vino caliente', seasonName: 'Navidad', available: 4, active: true },
 ];
 
+const TYPES: OutputType[] = [
+  { id: 1, name: 'Merma', active: true },
+  { id: 2, name: 'Producto dañado', active: true },
+  { id: 7, name: 'Cortesía', active: true },
+];
+
 const RESULT: OutputResult = {
   productId: 3,
   productName: 'Copa de Malbec',
-  type: 'WASTE_OUT',
+  type: 'MANUAL_OUT',
+  outputTypeId: 1,
+  outputTypeName: 'Merma',
   quantity: 5,
   consumed: [
     { lotId: 7, expiresOn: '2026-12-01', quantity: 3 },
@@ -46,6 +54,9 @@ describe('LotOutForm', () => {
     expect(request.request.params.get('size')).toBe('100');
     expect(request.request.params.get('sort')).toBe('name,asc');
     request.flush({ content: PRODUCTS, page: 0, size: 100, totalElements: 2, totalPages: 1 });
+    const typesRequest = http.expectOne((r) => r.url === OUTPUT_TYPES_URL);
+    expect(typesRequest.request.params.get('active')).toBe('true');
+    typesRequest.flush(TYPES);
     await settle();
     await fixture.whenStable();
     root = fixture.nativeElement as HTMLElement;
@@ -69,6 +80,7 @@ describe('LotOutForm', () => {
 
   async function fill(productId: number, quantity: string, note: string): Promise<void> {
     await choose('lo-product', String(productId));
+    await choose('lo-type', '1');
     type('lo-qty', quantity);
     type('lo-note', note);
     await fixture.whenStable();
@@ -89,9 +101,9 @@ describe('LotOutForm', () => {
     expect(options).toEqual(['Elige un producto', 'Copa de Malbec', 'Vino caliente']);
   });
 
-  it('lists the 4 output types with their Spanish labels', () => {
+  it('CA2 the type select lists only the active types returned by GET ?active=true', () => {
     const labels = Array.from(root.querySelectorAll<HTMLOptionElement>('#lo-type option')).map((o) => o.textContent?.trim());
-    expect(labels).toEqual(['Merma', 'Producto dañado', 'Consumo interno', 'Ajuste']);
+    expect(labels).toEqual(['Elige un tipo', 'Merma', 'Producto dañado', 'Cortesía']);
   });
 
   it('CA2 shows the available quantity of the chosen product', async () => {
@@ -102,7 +114,7 @@ describe('LotOutForm', () => {
     expect(root.querySelector('[data-testid="available"]')?.textContent?.trim()).toBe('Disponible: 4');
   });
 
-  it('CA2 sends {productId, quantity, type, note} and emits the FEFO result', async () => {
+  it('CA2 sends {productId, quantity, outputTypeId, note} and emits the FEFO result', async () => {
     await fill(3, '5', '  Botellas rotas al descargar  ');
     await save();
 
@@ -111,7 +123,7 @@ describe('LotOutForm', () => {
     expect(request.request.body).toEqual({
       productId: 3,
       quantity: 5,
-      type: 'WASTE_OUT',
+      outputTypeId: 1,
       note: 'Botellas rotas al descargar',
     });
     request.flush(RESULT);
@@ -119,20 +131,27 @@ describe('LotOutForm', () => {
     expect(saved).toEqual([RESULT]);
   });
 
-  it.each<[string, OutputType]>([
-    ['WASTE_OUT', 'WASTE_OUT'],
-    ['DAMAGED_OUT', 'DAMAGED_OUT'],
-    ['INTERNAL_USE_OUT', 'INTERNAL_USE_OUT'],
-    ['ADJUSTMENT_OUT', 'ADJUSTMENT_OUT'],
-  ])('CA2 the type option %s sends type %s', async (option, expected) => {
+  it('CA2 the chosen type is sent as a numeric outputTypeId', async () => {
     await fill(9, '1', 'Motivo');
-    await choose('lo-type', option);
+    await choose('lo-type', '7');
     await save();
 
     const request = http.expectOne(OUTPUTS_URL);
-    expect(request.request.body.type).toBe(expected);
-    request.flush({ ...RESULT, type: expected });
+    expect(request.request.body.outputTypeId).toBe(7);
+    expect(request.request.body.type).toBeUndefined();
+    request.flush({ ...RESULT, outputTypeId: 7, outputTypeName: 'Cortesía' });
     await settle();
+  });
+
+  it('CA2 without a type it shows the error and sends nothing', async () => {
+    await choose('lo-product', '3');
+    type('lo-qty', '1');
+    type('lo-note', 'Motivo');
+    await choose('lo-type', '');
+    await save();
+
+    http.expectNone(OUTPUTS_URL);
+    expect(errorText('type')).toBe('Elige el tipo de salida.');
   });
 
   it('CA2 an empty observation is invalid and nothing is sent', async () => {
@@ -189,11 +208,11 @@ describe('LotOutForm', () => {
 
   it('CA2 a quantity equal to the available one is valid', async () => {
     await fill(9, '4', 'Ajuste de conteo');
-    await choose('lo-type', 'ADJUSTMENT_OUT');
+    await choose('lo-type', '2');
     await save();
 
     const request = http.expectOne(OUTPUTS_URL);
-    expect(request.request.body).toEqual({ productId: 9, quantity: 4, type: 'ADJUSTMENT_OUT', note: 'Ajuste de conteo' });
+    expect(request.request.body).toEqual({ productId: 9, quantity: 4, outputTypeId: 2, note: 'Ajuste de conteo' });
     request.flush({ ...RESULT, productId: 9, productName: 'Vino caliente', quantity: 4, available: 0 });
     await settle();
   });

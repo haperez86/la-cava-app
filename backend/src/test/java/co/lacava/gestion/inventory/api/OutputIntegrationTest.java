@@ -85,11 +85,12 @@ class OutputIntegrationTest extends IntegrationTest {
         long lotB = receive(productId, 10, TODAY.plusDays(20));
         long lotA = receive(productId, 5, TODAY.plusDays(2));
 
-        as(Role.ADMIN, post(OUTPUTS), output(productId, 3, "WASTE_OUT", "  Botella rota  "))
+        as(Role.ADMIN, post(OUTPUTS), output(productId, 3, typeId("Merma"), "  Botella rota  "))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.productId").value(productId))
                 .andExpect(jsonPath("$.productName").value("Copa de vino"))
-                .andExpect(jsonPath("$.type").value("WASTE_OUT"))
+                .andExpect(jsonPath("$.type").value("MANUAL_OUT"))
+                .andExpect(jsonPath("$.outputTypeName").value("Merma"))
                 .andExpect(jsonPath("$.quantity").value(3))
                 .andExpect(jsonPath("$.consumed.length()").value(1))
                 .andExpect(jsonPath("$.consumed[0].lotId").value(lotA))
@@ -101,7 +102,7 @@ class OutputIntegrationTest extends IntegrationTest {
         assertThat(availableOf(lotB)).isEqualTo(10);
         List<Map<String, Object>> outputs = outputMovements();
         assertThat(outputs).hasSize(1);
-        assertMovement(outputs.get(0), lotA, "WASTE_OUT", -3, "Botella rota");
+        assertMovement(outputs.get(0), lotA, "MANUAL_OUT", -3, "Botella rota");
     }
 
     @Test
@@ -112,7 +113,7 @@ class OutputIntegrationTest extends IntegrationTest {
         long lotB = receive(productId, 10, TODAY.plusDays(20));
         long lotA = receive(productId, 5, TODAY);
 
-        as(Role.ADMIN, post(OUTPUTS), output(productId, 8, "INTERNAL_USE_OUT", "Cata del personal"))
+        as(Role.ADMIN, post(OUTPUTS), output(productId, 8, typeId("Consumo interno"), "Cata del personal"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.consumed[*].lotId").value(contains((int) lotA, (int) lotB)))
                 .andExpect(jsonPath("$.consumed[*].quantity").value(contains(5, 3)))
@@ -123,8 +124,8 @@ class OutputIntegrationTest extends IntegrationTest {
         assertThat(availableOf(expired)).isEqualTo(4);
         List<Map<String, Object>> outputs = outputMovements();
         assertThat(outputs).hasSize(2);
-        assertMovement(outputs.get(0), lotA, "INTERNAL_USE_OUT", -5, "Cata del personal");
-        assertMovement(outputs.get(1), lotB, "INTERNAL_USE_OUT", -3, "Cata del personal");
+        assertMovement(outputs.get(0), lotA, "MANUAL_OUT", -5, "Cata del personal");
+        assertMovement(outputs.get(1), lotB, "MANUAL_OUT", -3, "Cata del personal");
     }
 
     @Test
@@ -144,7 +145,7 @@ class OutputIntegrationTest extends IntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "LOT_IN", "ORDER_CANCEL_RETURN", "EXPIRED_WRITE_OFF" })
+    @ValueSource(strings = { "LOT_IN", "ORDER_CANCEL_RETURN", "EXPIRED_WRITE_OFF", "WASTE_OUT" })
     @DisplayName("CA1 consume() rechaza con IllegalArgumentException un tipo que no es SALE ni de salida manual")
     void ca1ConsumeRejectsNonConsumptionType(MovementType type) throws Exception {
         long productId = createProduct("Copa de vino");
@@ -159,30 +160,40 @@ class OutputIntegrationTest extends IntegrationTest {
     // ---------- CA2: salidas manuales ----------
 
     @ParameterizedTest
-    @ValueSource(strings = { "WASTE_OUT", "DAMAGED_OUT", "INTERNAL_USE_OUT", "ADJUSTMENT_OUT" })
-    @DisplayName("CA2 cada tipo de salida válido se registra con su tipo y su observación")
-    void ca2EachValidType(String type) throws Exception {
+    @ValueSource(strings = { "Merma", "Producto dañado", "Consumo interno", "Ajuste", "Cortesía" })
+    @DisplayName("CA2 cada tipo de salida activo se registra como MANUAL_OUT con su output_type_id y su observación")
+    void ca2EachActiveType(String name) throws Exception {
         long productId = createProduct("Copa de vino");
         long lot = receive(productId, 5, TODAY.plusDays(5));
+        long typeId = typeId(name);
 
-        as(Role.ADMIN, post(OUTPUTS), output(productId, 5, type, "Motivo"))
+        as(Role.ADMIN, post(OUTPUTS), output(productId, 5, typeId, "Motivo"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.type").value(type))
+                .andExpect(jsonPath("$.type").value("MANUAL_OUT"))
+                .andExpect(jsonPath("$.outputTypeId").value(typeId))
+                .andExpect(jsonPath("$.outputTypeName").value(name))
                 .andExpect(jsonPath("$.available").value(0));
 
-        assertMovement(outputMovements().get(0), lot, type, -5, "Motivo");
+        assertMovement(outputMovements().get(0), lot, "MANUAL_OUT", -5, "Motivo");
+        assertThat(count("SELECT count(*) FROM stock_movement WHERE output_type_id = " + typeId)).isEqualTo(1);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = { "LOT_IN", "SALE", "EXPIRED_WRITE_OFF", "MERMA", "" })
-    @DisplayName("CA2 un tipo que no es de salida manual da 400 en type sin cambios")
-    void ca2InvalidType(String type) throws Exception {
+    @Test
+    @DisplayName("CA2 sin outputTypeId da 400 en outputTypeId; inexistente o inactivo da 422; sin cambios")
+    void ca2InvalidType() throws Exception {
         long productId = createProduct("Copa de vino");
         long lot = receive(productId, 5, TODAY.plusDays(5));
+        long inactive = typeId("Cortesía");
+        jdbcTemplate.update("UPDATE output_type SET active = false WHERE id = ?", inactive);
 
-        as(Role.ADMIN, post(OUTPUTS), output(productId, 1, type, "Motivo"))
+        as(Role.ADMIN, post(OUTPUTS), output(productId, 1, null, "Motivo"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[*].field").value(contains("type")));
+                .andExpect(jsonPath("$.errors[*].field").value(contains("outputTypeId")));
+        as(Role.ADMIN, post(OUTPUTS), output(productId, 1, 999L, "Motivo"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.detail").value("El tipo de salida no existe o está inactivo."));
+        as(Role.ADMIN, post(OUTPUTS), output(productId, 1, inactive, "Motivo"))
+                .andExpect(status().isUnprocessableEntity());
 
         assertUnchanged(lot, 5);
     }
@@ -194,7 +205,7 @@ class OutputIntegrationTest extends IntegrationTest {
         long productId = createProduct("Copa de vino");
         long lot = receive(productId, 5, TODAY.plusDays(5));
 
-        as(Role.ADMIN, post(OUTPUTS), output(productId, 1, "WASTE_OUT", note))
+        as(Role.ADMIN, post(OUTPUTS), output(productId, 1, typeId("Merma"), note))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[*].field").value(contains("note")))
                 .andExpect(jsonPath("$.errors[0].message").value("La observación es obligatoria."));
@@ -211,7 +222,7 @@ class OutputIntegrationTest extends IntegrationTest {
         as(Role.ADMIN, post(OUTPUTS), body)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[*].field")
-                        .value(containsInAnyOrder("productId", "quantity", "type", "note")));
+                        .value(containsInAnyOrder("productId", "quantity", "outputTypeId", "note")));
     }
 
     @Test
@@ -220,12 +231,12 @@ class OutputIntegrationTest extends IntegrationTest {
         long productId = createProduct("Copa de vino");
         long lot = receive(productId, 5, TODAY.plusDays(5));
 
-        as(Role.ADMIN, post(OUTPUTS), output(productId, 1, "WASTE_OUT", "x".repeat(141)))
+        as(Role.ADMIN, post(OUTPUTS), output(productId, 1, typeId("Merma"), "x".repeat(141)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[*].field").value(contains("note")));
         assertUnchanged(lot, 5);
 
-        as(Role.ADMIN, post(OUTPUTS), output(productId, 1, "WASTE_OUT", " " + "x".repeat(140) + " "))
+        as(Role.ADMIN, post(OUTPUTS), output(productId, 1, typeId("Merma"), " " + "x".repeat(140) + " "))
                 .andExpect(status().isOk());
     }
 
@@ -236,7 +247,7 @@ class OutputIntegrationTest extends IntegrationTest {
         long productId = createProduct("Copa de vino");
         long lot = receive(productId, 5, TODAY.plusDays(5));
 
-        as(Role.ADMIN, post(OUTPUTS), output(productId, quantity, "WASTE_OUT", "Motivo"))
+        as(Role.ADMIN, post(OUTPUTS), output(productId, quantity, typeId("Merma"), "Motivo"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[*].field").value(contains("quantity")))
                 .andExpect(jsonPath("$.errors[0].message").value("La cantidad debe ser mayor que 0."));
@@ -250,7 +261,7 @@ class OutputIntegrationTest extends IntegrationTest {
         long productId = createProduct("Copa de vino");
         long lot = receive(productId, 5, TODAY.plusDays(5));
 
-        as(Role.ADMIN, post(OUTPUTS), output(productId, 2.5, "WASTE_OUT", "Motivo"))
+        as(Role.ADMIN, post(OUTPUTS), output(productId, 2.5, typeId("Merma"), "Motivo"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[*].field").value(contains("quantity")))
                 .andExpect(jsonPath("$.errors[0].message").value("Debe ser un número entero."));
@@ -266,7 +277,7 @@ class OutputIntegrationTest extends IntegrationTest {
         long lotB = receive(productId, 3, TODAY.plusDays(9));
         long expired = inventory.loadSampleLot(productId, 10, TODAY.minusDays(1), null, NOW, adminId).getId();
 
-        as(Role.ADMIN, post(OUTPUTS), output(productId, 6, "ADJUSTMENT_OUT", "Conteo físico"))
+        as(Role.ADMIN, post(OUTPUTS), output(productId, 6, typeId("Ajuste"), "Conteo físico"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[*].field").value(contains("quantity")))
                 .andExpect(jsonPath("$.errors[0].message").value("Solo hay 5 disponibles."));
@@ -280,7 +291,7 @@ class OutputIntegrationTest extends IntegrationTest {
     @Test
     @DisplayName("CA2 producto inexistente da 404")
     void ca2MissingProduct() throws Exception {
-        as(Role.ADMIN, post(OUTPUTS), output(999L, 1, "WASTE_OUT", "Motivo"))
+        as(Role.ADMIN, post(OUTPUTS), output(999L, 1, typeId("Merma"), "Motivo"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("El producto no existe."));
 
@@ -295,7 +306,7 @@ class OutputIntegrationTest extends IntegrationTest {
         long lot = receive(productId, 5, TODAY.plusDays(5));
         long expired = inventory.loadSampleLot(productId, 2, TODAY.minusDays(1), null, NOW, adminId).getId();
 
-        as(role, post(OUTPUTS), output(productId, 1, "WASTE_OUT", "Motivo")).andExpect(status().isForbidden());
+        as(role, post(OUTPUTS), output(productId, 1, typeId("Merma"), "Motivo")).andExpect(status().isForbidden());
         as(role, post(WRITE_OFF), null).andExpect(status().isForbidden());
 
         assertUnchanged(lot, 5);
@@ -366,6 +377,7 @@ class OutputIntegrationTest extends IntegrationTest {
     void ca1ConcurrentOutputsNeverGoNegative() throws Exception {
         long productId = createProduct("Copa de vino");
         long lot = receive(productId, 5, TODAY.plusDays(5));
+        long mermaId = typeId("Merma");
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
@@ -373,7 +385,7 @@ class OutputIntegrationTest extends IntegrationTest {
             for (int i = 0; i < 2; i++) {
                 results.add(pool.submit(() -> {
                     start.await();
-                    return as(Role.ADMIN, post(OUTPUTS), output(productId, 4, "WASTE_OUT", "Carrera"))
+                    return as(Role.ADMIN, post(OUTPUTS), output(productId, 4, mermaId, "Carrera"))
                             .andReturn().getResponse().getStatus();
                 }));
             }
@@ -396,12 +408,13 @@ class OutputIntegrationTest extends IntegrationTest {
     void ca1ConsumeWaitsForLockedLots() throws Exception {
         long productId = createProduct("Copa de vino");
         long lot = receive(productId, 5, TODAY.plusDays(5));
+        long mermaId = typeId("Merma");
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<?> first = pool.submit(() -> transactions.executeWithoutResult(tx -> {
-                inventory.consume(productId, 4, MovementType.WASTE_OUT, "Primero", adminId, null);
+                inventory.consume(productId, 4, MovementType.MANUAL_OUT, mermaId, "Primero", adminId, null);
                 locked.countDown();
                 try {
                     release.await(30, TimeUnit.SECONDS);
@@ -411,7 +424,7 @@ class OutputIntegrationTest extends IntegrationTest {
             }));
             assertThat(locked.await(30, TimeUnit.SECONDS)).isTrue();
             Future<?> second = pool.submit(
-                    () -> inventory.consume(productId, 4, MovementType.WASTE_OUT, "Segundo", adminId, null));
+                    () -> inventory.consume(productId, 4, MovementType.MANUAL_OUT, mermaId, "Segundo", adminId, null));
 
             Thread.sleep(500);
             assertThat(second).isNotDone();
@@ -464,11 +477,20 @@ class OutputIntegrationTest extends IntegrationTest {
         return value == null ? 0 : value;
     }
 
-    private static Map<String, Object> output(Long productId, Number quantity, String type, String note) {
+    /** Id del tipo de salida con ese nombre; lo crea si no existe (las pruebas truncan la tabla sembrada). */
+    private long typeId(String name) {
+        List<Long> ids = jdbcTemplate.queryForList("SELECT id FROM output_type WHERE name = ?", Long.class, name);
+        if (!ids.isEmpty()) {
+            return ids.get(0);
+        }
+        return jdbcTemplate.queryForObject("INSERT INTO output_type (name) VALUES (?) RETURNING id", Long.class, name);
+    }
+
+    private static Map<String, Object> output(Long productId, Number quantity, Long outputTypeId, String note) {
         Map<String, Object> body = new HashMap<>();
         body.put("productId", productId);
         body.put("quantity", quantity);
-        body.put("type", type);
+        body.put("outputTypeId", outputTypeId);
         body.put("note", note);
         return body;
     }

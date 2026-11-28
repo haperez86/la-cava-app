@@ -7,7 +7,7 @@ import {
   Lot,
   LOT_STATUS_PILLS,
   Movement,
-  MOVEMENT_LABELS,
+  movementLabel,
   signedQuantity,
 } from './inventory.model';
 import { InventoryService } from './inventory.service';
@@ -32,7 +32,7 @@ export class LotDetail implements OnInit {
 
   protected readonly defaultIcon = DEFAULT_ICON;
   protected readonly lotPills = LOT_STATUS_PILLS;
-  protected readonly movementLabels = MOVEMENT_LABELS;
+  protected readonly movementLabel = movementLabel;
   protected readonly formatDate = formatIsoDate;
   protected readonly formatInstantDate = formatBusinessDate;
   protected readonly formatDateTime = formatBusinessDateTime;

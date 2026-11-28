@@ -11,6 +11,7 @@ import {
   LotInRequest,
   Movement,
   OutputRequest,
+  OutputType,
   OutputResult,
   StockProductOption,
   WriteOffResult,
@@ -18,7 +19,12 @@ import {
 
 export const LOTS_URL = '/api/v1/inventory/lots';
 export const OUTPUTS_URL = '/api/v1/inventory/outputs';
+export const OUTPUT_TYPES_URL = '/api/v1/inventory/output-types';
 export const WRITE_OFF_URL = '/api/v1/inventory/expired/write-off';
+/** PUT, PATCH …/active y DELETE de un tipo de salida. */
+export function outputTypeUrl(id: number): string {
+  return `${OUTPUT_TYPES_URL}/${id}`;
+}
 export const PRODUCTS_URL = '/api/v1/products';
 export const INVENTORY_URL = '/api/v1/inventory';
 export const SUMMARY_URL = '/api/v1/inventory/summary';
@@ -99,5 +105,28 @@ export class InventoryService {
   /** HU-05 CA3: deja en 0 los lotes vencidos (un movimiento por lote). */
   writeOffExpired(): Promise<WriteOffResult> {
     return firstValueFrom(this.#http.post<WriteOffResult>(WRITE_OFF_URL, null));
+  }
+
+  /** HU-25 CA1/CA2: tipos de salida por nombre; `activeOnly` deja solo los que ofrece "Registrar salida". */
+  outputTypes(activeOnly = false): Promise<readonly OutputType[]> {
+    const params = activeOnly ? new HttpParams().set('active', true) : new HttpParams();
+    return firstValueFrom(this.#http.get<OutputType[]>(OUTPUT_TYPES_URL, { params }));
+  }
+
+  createOutputType(name: string): Promise<OutputType> {
+    return firstValueFrom(this.#http.post<OutputType>(OUTPUT_TYPES_URL, { name }));
+  }
+
+  renameOutputType(id: number, name: string): Promise<OutputType> {
+    return firstValueFrom(this.#http.put<OutputType>(outputTypeUrl(id), { name }));
+  }
+
+  setOutputTypeActive(id: number, active: boolean): Promise<OutputType> {
+    return firstValueFrom(this.#http.patch<OutputType>(`${outputTypeUrl(id)}/active`, { active }));
+  }
+
+  /** Con movimientos el backend responde 409: solo se desactiva. */
+  async deleteOutputType(id: number): Promise<void> {
+    await firstValueFrom(this.#http.delete<void>(outputTypeUrl(id)));
   }
 }

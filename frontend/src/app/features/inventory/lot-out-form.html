@@ -24,8 +24,9 @@
     <div class="field">
       <label for="lo-type">Tipo *</label>
       <select id="lo-type" [formField]="outForm.type" [attr.aria-invalid]="!!errorOf(outForm.type)">
-        @for (type of types; track type.value) {
-          <option [value]="type.value">{{ type.label }}</option>
+        <option value="">Elige un tipo</option>
+        @for (type of types(); track type.id) {
+          <option [value]="type.id">{{ type.name }}</option>
         }
       </select>
       @if (errorOf(outForm.type); as error) {

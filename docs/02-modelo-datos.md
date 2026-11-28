@@ -58,7 +58,10 @@ erDiagram
 | version | bigint | `@Version` |
 
 ### stock_movement
-`id`, `product_id`, `lot_id` (nullable solo en eventos agregados), `type` (`LOT_IN`, `SALE`, `ORDER_CANCEL_RETURN`, `WASTE_OUT`, `DAMAGED_OUT`, `INTERNAL_USE_OUT`, `ADJUSTMENT_OUT`, `EXPIRED_WRITE_OFF`), `quantity` integer con signo, `note`, `order_id` nullable, `user_id`, `created_at`.
+`id`, `product_id`, `lot_id` (nullable solo en eventos agregados), `type` (`LOT_IN`, `SALE`, `ORDER_CANCEL_RETURN`, `WASTE_OUT`, `DAMAGED_OUT`, `INTERNAL_USE_OUT`, `ADJUSTMENT_OUT`, `MANUAL_OUT`, `EXPIRED_WRITE_OFF`), `output_type_id` (FK → `output_type`, nullable, con índice), `quantity` integer con signo, `note`, `order_id` nullable, `user_id`, `created_at`. Las salidas manuales nuevas se guardan como `MANUAL_OUT` con su `output_type_id`; los cuatro tipos `*_OUT` anteriores solo existen en movimientos históricos, que conservan su `type` y a los que la migración V9 les completó `output_type_id` (D58).
+
+### output_type
+`id`, `name` varchar(40) (único sin distinguir mayúsculas), `active` boolean. Sembrada con Merma, Producto dañado, Consumo interno y Ajuste (HU-25, D53). Un tipo con movimientos no se elimina, solo se desactiva.
 
 ### dining_table
 `id`, `number` integer único, `qr_token` varchar(64) único (HMAC), `pin` char(4), `active` boolean, `token_rotated_at`.

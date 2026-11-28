@@ -9,5 +9,7 @@ public enum MovementType {
     DAMAGED_OUT,
     INTERNAL_USE_OUT,
     ADJUSTMENT_OUT,
+    /** Salida manual con tipo configurable (D58); los cuatro anteriores quedan solo en el histórico. */
+    MANUAL_OUT,
     EXPIRED_WRITE_OFF
 }
