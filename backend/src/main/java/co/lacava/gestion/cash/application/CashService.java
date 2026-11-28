@@ -166,12 +166,18 @@ public class CashService {
                 .subtract(zeroIfNull(movements.sumBySessionAndType(session.getId(), CashMovementType.OUT)));
     }
 
-    /**
-     * Suma de las facturas en efectivo del turno (CA2). Unico punto que HU-17 completa cuando exista {@code bill}
-     * (D44): hasta entonces no hay facturas y vale 0.
-     */
+    /** Suma de las facturas en efectivo del turno (CA2 de HU-16, D44/D46). */
     BigDecimal cashBillsTotal(CashSession session) {
-        return ZERO;
+        return zeroIfNull(sessions.sumCashBills(session.getId()));
+    }
+
+    /**
+     * Bloquea el turno abierto y devuelve su id (cobro de HU-17, D46); sin turno → 409. Serializa los cobros entre
+     * sí y con el cierre del turno.
+     */
+    @Transactional
+    public long lockOpenSessionId() {
+        return openSessionForUpdate().getId();
     }
 
     private CashSession openSessionForUpdate() {

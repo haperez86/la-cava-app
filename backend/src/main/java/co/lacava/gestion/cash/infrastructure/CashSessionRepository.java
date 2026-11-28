@@ -1,5 +1,6 @@
 package co.lacava.gestion.cash.infrastructure;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
@@ -23,4 +24,11 @@ public interface CashSessionRepository extends JpaRepository<CashSession, Long> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from CashSession s where s.status = :status")
     Optional<CashSession> findForUpdateByStatus(@Param("status") CashSessionStatus status);
+
+    /** Suma de las facturas en efectivo del turno (CA2 de HU-16, D46); datáfono y transferencia no cuentan. */
+    @Query(nativeQuery = true, value = """
+            SELECT COALESCE(SUM(total), 0) FROM bill
+             WHERE cash_session_id = :sessionId AND payment_method = 'CASH'
+            """)
+    BigDecimal sumCashBills(@Param("sessionId") Long sessionId);
 }

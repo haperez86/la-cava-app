@@ -1,6 +1,7 @@
 package co.lacava.gestion.orders.application;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -269,6 +270,33 @@ public class OrderService {
         orders.saveAndFlush(order);
         events.publishEvent(changed(order));
         return views.of(order);
+    }
+
+    /**
+     * Cobro (D46): bloquea y devuelve los pedidos abiertos de la mesa (vacío si no tiene). Los mantiene bloqueados
+     * hasta el commit de la transacción del cobro. Solo lo llama {@code BillingService.pay}, con el turno de caja
+     * ya bloqueado.
+     */
+    @Transactional
+    public List<OrderView> lockOpenOrders(long tableId) {
+        return views.of(orders.findForUpdateByTableAndStatus(tableId, OrderStatus.OPEN));
+    }
+
+    /**
+     * Cobro (D46): pasa a CLOSED (por {@link OrderStateMachine}) exactamente los pedidos ya bloqueados y facturados
+     * por {@link #lockOpenOrders}, los enlaza con la factura y publica order-changed por pedido (se entrega solo si
+     * la transacción se confirma). Un pedido creado después del bloqueo no se toca y queda abierto. Solo lo llama
+     * {@code BillingService.pay}, en la misma transacción y con el turno de caja bloqueado.
+     */
+    @Transactional
+    public void closeOrders(List<Long> orderIds, long billId) {
+        Instant now = clock.instant();
+        for (CustomerOrder order : orders.findAllById(orderIds)) {
+            OrderStateMachine.transition(order, OrderStatus.CLOSED, now, null);
+            order.assignBill(billId);
+            orders.saveAndFlush(order);
+            events.publishEvent(changed(order));
+        }
     }
 
     /** {@code order-changed} (HU-13): llega a los conectados solo si la transacción se confirma. */

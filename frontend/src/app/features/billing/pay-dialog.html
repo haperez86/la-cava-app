@@ -1,0 +1,101 @@
+<div class="modal-back" (click)="onClose()">
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="pay-title"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="modal-head">
+      <h3 id="pay-title">Cobrar mesa {{ account().tableNumber }}</h3>
+      <button type="button" class="close" aria-label="Cerrar" [disabled]="submitting()" (click)="onClose()">×</button>
+    </div>
+
+    <div class="total-line">
+      <span>Total a pagar</span><span data-testid="pay-total">{{ account().total | cop }}</span>
+    </div>
+
+    <form (submit)="onSubmit(); $event.preventDefault()" novalidate>
+      <div class="field">
+        <label for="pay-method">Medio de pago</label>
+        <select id="pay-method" [formField]="payForm.method">
+          @for (m of methods; track m) {
+            <option [value]="m">{{ methodLabels[m] }}</option>
+          }
+        </select>
+      </div>
+
+      @if (isCash()) {
+        <div class="field">
+          <label for="pay-received">Valor recibido *</label>
+          <input
+            id="pay-received"
+            type="number"
+            inputmode="decimal"
+            [formField]="payForm.received"
+            [attr.aria-invalid]="!!errorOf(payForm.received)"
+          />
+          @if (errorOf(payForm.received); as error) {
+            <p class="field-error" data-testid="error-received">{{ error }}</p>
+          }
+        </div>
+        <div class="notice" data-testid="pay-change">Vueltas: {{ change() | cop }}</div>
+      }
+
+      @if (isCard()) {
+        <div class="field">
+          <label for="pay-approval">Número de aprobación del datáfono *</label>
+          <input
+            id="pay-approval"
+            placeholder="Ej. 845921"
+            [formField]="payForm.approvalCode"
+            [attr.aria-invalid]="!!errorOf(payForm.approvalCode)"
+          />
+          @if (errorOf(payForm.approvalCode); as error) {
+            <p class="field-error" data-testid="error-approval">{{ error }}</p>
+          }
+        </div>
+      }
+
+      <div class="form2">
+        <div class="field">
+          <label for="pay-name">Nombre del cliente (opcional)</label>
+          <input id="pay-name" placeholder="Nombre o razón social" [formField]="payForm.customerName" />
+          @if (errorOf(payForm.customerName); as error) {
+            <p class="field-error">{{ error }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="pay-doc">Documento / NIT (opcional)</label>
+          <input id="pay-doc" placeholder="CC o NIT" [formField]="payForm.customerDoc" />
+          @if (errorOf(payForm.customerDoc); as error) {
+            <p class="field-error">{{ error }}</p>
+          }
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="pay-email">Correo electrónico (opcional)</label>
+        <input
+          id="pay-email"
+          type="email"
+          placeholder="cliente@correo.com"
+          [formField]="payForm.customerEmail"
+          [attr.aria-invalid]="!!errorOf(payForm.customerEmail)"
+        />
+        @if (errorOf(payForm.customerEmail); as error) {
+          <p class="field-error" data-testid="error-email">{{ error }}</p>
+        }
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn" [disabled]="submitting()" (click)="onClose()">Cancelar</button>
+        <button type="submit" class="btn primary" data-testid="confirm-pay" [disabled]="submitting()">
+          {{ submitting() ? 'Cobrando…' : 'Confirmar pago' }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -138,6 +138,12 @@
   </section>
 </div>
 
+<app-open-accounts
+  [shiftOpen]="!!session()"
+  (changed)="load(true)"
+  (openShiftRequested)="focusOpening()"
+/>
+
 @if (session(); as s) {
   <app-cash-count [session]="s" (saved)="session.set($event)" (closeRequested)="closing.set($event)" />
 }

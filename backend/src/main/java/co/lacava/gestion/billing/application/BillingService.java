@@ -1,0 +1,214 @@
+package co.lacava.gestion.billing.application;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import co.lacava.gestion.billing.domain.Bill;
+import co.lacava.gestion.billing.domain.BillLine;
+import co.lacava.gestion.billing.domain.PaymentMethod;
+import co.lacava.gestion.billing.infrastructure.BillLineRepository;
+import co.lacava.gestion.billing.infrastructure.BillRepository;
+import co.lacava.gestion.cash.application.CashService;
+import co.lacava.gestion.orders.application.OrderItemView;
+import co.lacava.gestion.orders.application.OrderService;
+import co.lacava.gestion.orders.application.OrderView;
+import co.lacava.gestion.orders.application.OrderViews;
+import co.lacava.gestion.orders.domain.OrderStatus;
+import co.lacava.gestion.orders.infrastructure.CustomerOrderRepository;
+import co.lacava.gestion.shared.error.BusinessException;
+import co.lacava.gestion.shared.error.FieldError;
+import co.lacava.gestion.shared.error.Problems;
+import co.lacava.gestion.users.domain.AppUser;
+import co.lacava.gestion.users.infrastructure.AppUserRepository;
+
+/** Cuentas por cobrar y cobro de la cuenta completa de una mesa (LCV-HU-17, D14, D46). */
+@Service
+public class BillingService {
+
+    public static final String NO_ORDERS = "La mesa no tiene pedidos abiertos para cobrar.";
+    public static final String RECEIVED_REQUIRED = "Indica el valor recibido.";
+    public static final String RECEIVED_BELOW_TOTAL = "El valor recibido es menor que el total.";
+    public static final String AMOUNT_DECIMALS = "El valor admite máximo 2 decimales.";
+    public static final String AMOUNT_TOO_LARGE = "El valor es demasiado grande.";
+    public static final String APPROVAL_REQUIRED = "Indica el código de aprobación del datáfono.";
+    public static final String APPROVAL_TOO_LONG = "El código de aprobación admite máximo 30 caracteres.";
+    public static final String NAME_TOO_LONG = "El nombre admite máximo 80 caracteres.";
+    public static final String DOC_TOO_LONG = "El documento admite máximo 30 caracteres.";
+    public static final String EMAIL_INVALID = "El correo no es válido.";
+
+    private static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999999.99");
+    private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+
+    private final CustomerOrderRepository orders;
+    private final OrderViews views;
+    private final OrderService orderService;
+    private final CashService cash;
+    private final BillRepository bills;
+    private final BillLineRepository billLines;
+    private final AppUserRepository users;
+    private final Clock clock;
+    private final ZoneId businessZone;
+
+    public BillingService(CustomerOrderRepository orders, OrderViews views, OrderService orderService,
+            CashService cash, BillRepository bills, BillLineRepository billLines, AppUserRepository users,
+            Clock clock, ZoneId businessZone) {
+        this.orders = orders;
+        this.views = views;
+        this.orderService = orderService;
+        this.cash = cash;
+        this.bills = bills;
+        this.billLines = billLines;
+        this.users = users;
+        this.clock = clock;
+        this.businessZone = businessZone;
+    }
+
+    /** Mesas con cuenta abierta (CA2): ítems consolidados, total y pedidos aún no entregados; por número de mesa. */
+    @Transactional(readOnly = true)
+    public List<OpenAccountView> openAccounts() {
+        List<OrderView> open = views.of(orders.findByStatusInOrderByCreatedAtAscIdAsc(OrderStatus.OPEN));
+        Map<Long, List<OrderView>> byTable = new LinkedHashMap<>();
+        for (OrderView order : open) {
+            byTable.computeIfAbsent(order.tableId(), id -> new ArrayList<>()).add(order);
+        }
+        return byTable.entrySet().stream()
+                .map(e -> account(e.getKey(), e.getValue()))
+                .sorted((a, b) -> Integer.compare(a.tableNumber(), b.tableNumber()))
+                .toList();
+    }
+
+    /**
+     * Cobra la cuenta completa de la mesa en una sola transacción (CA4): bloquea el turno y los pedidos abiertos,
+     * crea la factura con líneas consolidadas, pasa los pedidos a {@code CLOSED} y publica {@code order-changed}
+     * después del commit. Sin turno → 409; mesa sin pedidos abiertos (o ya cobrada por otro) → 409; datos de pago
+     * inválidos → 422 en el campo.
+     */
+    @Transactional
+    public BillView pay(long tableId, PayCommand command, long cashierId) {
+        long sessionId = cash.lockOpenSessionId();
+        List<OrderView> open = orderService.lockOpenOrders(tableId);
+        if (open.isEmpty()) {
+            throw BusinessException.conflict(NO_ORDERS);
+        }
+        List<AccountLine> lines = consolidate(open);
+        BigDecimal total = lines.stream().map(AccountLine::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        Payment payment = validate(command, total);
+
+        Instant now = clock.instant();
+        Bill bill = bills.saveAndFlush(new Bill(billNumber(now), tableId, sessionId, cashierId,
+                command.paymentMethod(), payment.approvalCode(), payment.received(), payment.change(), total,
+                payment.customerName(), payment.customerDoc(), payment.customerEmail(), now));
+        orderService.closeOrders(open.stream().map(OrderView::id).toList(), bill.getId());
+        billLines.saveAll(lines.stream()
+                .map(l -> new BillLine(bill.getId(), l.productId(), l.productName(), l.unitPrice(), l.quantity(),
+                        l.subtotal()))
+                .toList());
+
+        AppUser cashier = users.findById(cashierId)
+                .orElseThrow(() -> BusinessException.unauthorized("El usuario de la sesión no existe."));
+        return new BillView(bill.getId(), bill.getNumber(), tableId, open.getFirst().tableNumber(),
+                bill.getPaymentMethod(), bill.getApprovalCode(), bill.getReceivedAmount(), bill.getChangeAmount(),
+                total, bill.getCustomerName(), bill.getCustomerDoc(), bill.getCustomerEmail(),
+                cashier.getFullName(), now, lines);
+    }
+
+    private OpenAccountView account(Long tableId, List<OrderView> tableOrders) {
+        List<AccountLine> lines = consolidate(tableOrders);
+        BigDecimal total = lines.stream().map(AccountLine::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        int undelivered = (int) tableOrders.stream().filter(o -> o.status() != OrderStatus.DELIVERED).count();
+        return new OpenAccountView(tableId, tableOrders.getFirst().tableNumber(), lines, total, tableOrders.size(),
+                undelivered);
+    }
+
+    /** Ítems de todos los pedidos sumados por producto y precio unitario, en el orden en que aparecen. */
+    static List<AccountLine> consolidate(List<OrderView> tableOrders) {
+        Map<String, AccountLine> merged = new LinkedHashMap<>();
+        for (OrderView order : tableOrders) {
+            for (OrderItemView item : order.items()) {
+                merged.merge(item.productId() + "|" + item.unitPrice().toPlainString(),
+                        new AccountLine(item.productId(), item.productName(), item.unitPrice(), item.quantity(),
+                                item.subtotal()),
+                        (a, b) -> new AccountLine(a.productId(), a.productName(), a.unitPrice(),
+                                a.quantity() + b.quantity(), a.subtotal().add(b.subtotal())));
+            }
+        }
+        return List.copyOf(merged.values());
+    }
+
+    /** {@code LC-<año en Bogotá>-<consecutivo de 5 dígitos>} (docs/02; el año sale del {@code Clock}). */
+    private String billNumber(Instant now) {
+        int year = now.atZone(businessZone).getYear();
+        return "LC-%d-%05d".formatted(year, bills.nextNumber());
+    }
+
+    private record Payment(String approvalCode, BigDecimal received, BigDecimal change, String customerName,
+            String customerDoc, String customerEmail) {
+    }
+
+    /** Validaciones de pago (CA3, D46): 422 con el error en el campo. */
+    private static Payment validate(PayCommand command, BigDecimal total) {
+        List<FieldError> errors = new ArrayList<>();
+        PaymentMethod method = command.paymentMethod();
+        String approval = null;
+        BigDecimal received = null;
+        BigDecimal change = null;
+        if (method == PaymentMethod.CASH) {
+            BigDecimal raw = command.receivedAmount();
+            if (raw == null) {
+                errors.add(new FieldError("receivedAmount", RECEIVED_REQUIRED));
+            } else if (raw.stripTrailingZeros().scale() > 2) {
+                errors.add(new FieldError("receivedAmount", AMOUNT_DECIMALS));
+            } else if (raw.setScale(2, RoundingMode.UNNECESSARY).compareTo(MAX_AMOUNT) > 0) {
+                errors.add(new FieldError("receivedAmount", AMOUNT_TOO_LARGE));
+            } else if (raw.setScale(2, RoundingMode.UNNECESSARY).compareTo(total) < 0) {
+                errors.add(new FieldError("receivedAmount", RECEIVED_BELOW_TOTAL));
+            } else {
+                received = raw.setScale(2, RoundingMode.UNNECESSARY);
+                change = received.subtract(total);
+            }
+        } else if (method == PaymentMethod.CARD) {
+            approval = blankToNull(command.approvalCode());
+            if (approval == null) {
+                errors.add(new FieldError("approvalCode", APPROVAL_REQUIRED));
+            } else if (approval.length() > 30) {
+                errors.add(new FieldError("approvalCode", APPROVAL_TOO_LONG));
+            }
+        }
+        String name = blankToNull(command.customerName());
+        String doc = blankToNull(command.customerDoc());
+        String email = blankToNull(command.customerEmail());
+        if (name != null && name.length() > 80) {
+            errors.add(new FieldError("customerName", NAME_TOO_LONG));
+        }
+        if (doc != null && doc.length() > 30) {
+            errors.add(new FieldError("customerDoc", DOC_TOO_LONG));
+        }
+        if (email != null && (email.length() > 120 || !EMAIL.matcher(email).matches())) {
+            errors.add(new FieldError("customerEmail", EMAIL_INVALID));
+        }
+        if (!errors.isEmpty()) {
+            throw new BusinessException(HttpStatus.UNPROCESSABLE_CONTENT, Problems.VALIDATION,
+                    Map.of("errors", errors));
+        }
+        return new Payment(approval, received, change, name, doc, email);
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+}

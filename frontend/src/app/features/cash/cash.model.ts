@@ -32,7 +32,7 @@ export interface CashSession {
   readonly openedByName: string;
   readonly closedAt: string | null;
   readonly closedByName: string | null;
-  /** Facturas en efectivo del turno (0 hasta HU-17). */
+  /** Facturas en efectivo del turno (HU-17, D46). */
   readonly cashSales: number;
   readonly cashIn: number;
   readonly cashOut: number;

@@ -98,6 +98,11 @@ public class CustomerOrder {
         }
     }
 
+    /** Al cobrar: enlaza el pedido con su factura (D46). El estado CLOSED va por la máquina de estados. */
+    public void assignBill(Long billId) {
+        this.billId = billId;
+    }
+
     public Long getId() {
         return id;
     }

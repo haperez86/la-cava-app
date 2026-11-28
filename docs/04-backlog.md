@@ -139,11 +139,12 @@ Cada criterio de aceptación (CA) debe quedar cubierto por al menos una prueba a
 - **CA2** El efectivo esperado cuenta solo las facturas en efectivo **del turno**.
 - **Desviaciones:** alcance según D44 y D45. Copiado y adaptado de Proto `28ca582` sin conciliación de datáfono/transferencias. Las facturas en efectivo del turno valen 0 detrás de `CashService.cashBillsTotal`, que completa HU-17 (CA2 se prueba del todo allí). Validaciones con 400; una salida mayor que el esperado → 422 (D45). Sin `@Version` en `cash_session`: bloqueo pesimista e índice único parcial. La caja arranca cerrada en el perfil `local`.
 
-### LCV-HU-17 · Cobrar cuenta de mesa ⬜
+### LCV-HU-17 · Cobrar cuenta de mesa ✅
 - **CA1** Sin caja abierta → no puedo cobrar y se me ofrece ir a abrirla.
 - **CA2** La cuenta muestra los ítems consolidados, el total y la advertencia "N sin entregar" si aplica.
 - **CA3** Efectivo con recibido < total → error; datáfono sin aprobación → error.
 - **CA4** Al cobrar se crea la factura `LC-AAAA-00001` con sus líneas, todos los pedidos abiertos de la mesa pasan a `CLOSED` y la mesa queda Disponible, todo en una transacción.
+- **Desviaciones:** alcance según D46. Validaciones de pago → 422 con `errors[]` (`paymentMethod` ausente → 400). El cobro bloquea primero el turno y luego los pedidos (serializa cobros entre sí y con el cierre de turno) y cierra solo los pedidos facturados: uno creado durante el cobro queda abierto para el siguiente (corrección de la revisión, con prueba de la carrera). `cash` suma las facturas en efectivo con una consulta nativa, sin depender del paquete `billing`; CA2 de HU-16 queda probado. Pendiente: facturas de ejemplo del perfil `local` (se hacen en HU-18).
 
 ### LCV-HU-18 · Factura 80 mm y reimpresión ⬜
 - **CA1** Tras cobrar veo "Pago registrado" con "Imprimir factura" (iframe oculto, sin ventana emergente).

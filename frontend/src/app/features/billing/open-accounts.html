@@ -1,0 +1,67 @@
+<section class="card" aria-labelledby="open-accounts-title">
+  <div class="section-title">
+    <h3 id="open-accounts-title">Cuentas por cobrar</h3>
+    <span class="pill busy" data-testid="accounts-count">{{ accounts().length }} abierta(s)</span>
+  </div>
+
+  @if (!shiftOpen()) {
+    <p class="notice" role="status" data-testid="shift-required">
+      ⚠ {{ shiftRequired }}
+      <button type="button" class="link" data-testid="go-open-shift" (click)="openShiftRequested.emit()">
+        Abrir caja
+      </button>
+    </p>
+  }
+
+  @if (loadError()) {
+    <p class="form-error" role="alert" data-testid="accounts-error">{{ loadError() }}</p>
+  }
+
+  @if (loading()) {
+    <p class="muted">Cargando cuentas…</p>
+  } @else {
+    <div class="account-grid">
+      @for (a of accounts(); track a.tableId) {
+        <article class="account" data-testid="account-card">
+          <div class="account-head">
+            <h4>Mesa {{ a.tableNumber }}</h4>
+            <span class="pill busy">Cuenta abierta</span>
+            @if (a.undeliveredOrders > 0) {
+              <span class="pill busy" data-testid="undelivered">{{ undeliveredText(a.undeliveredOrders) }}</span>
+            }
+          </div>
+          <p class="muted sub">{{ a.orderCount }} pedido(s)</p>
+          @for (line of a.items; track line.productId + '-' + line.unitPrice) {
+            <div class="order-row" data-testid="account-line">
+              <span>{{ line.quantity }} × {{ line.productName }}</span>
+              <strong>{{ line.subtotal | cop }}</strong>
+            </div>
+          }
+          <div class="total-line">
+            <span>Total</span><span data-testid="account-total">{{ a.total | cop }}</span>
+          </div>
+          <button
+            type="button"
+            class="btn primary"
+            data-testid="pay-account"
+            [disabled]="!shiftOpen()"
+            (click)="paying.set(a)"
+          >
+            Cobrar cuenta
+          </button>
+        </article>
+      } @empty {
+        <p class="muted" data-testid="no-accounts">{{ emptyText }}</p>
+      }
+    </div>
+  }
+</section>
+
+@if (paying(); as account) {
+  <app-pay-dialog
+    [account]="account"
+    (paid)="onPaid($event)"
+    (stale)="onStale()"
+    (closed)="paying.set(null)"
+  />
+}

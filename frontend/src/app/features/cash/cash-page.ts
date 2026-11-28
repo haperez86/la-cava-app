@@ -1,9 +1,11 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormField, form, submit, validate } from '@angular/forms/signals';
 import { problemMessage } from '../../core/http/problem';
+import { refreshOnOrderChange, refreshOnReconnect } from '../../core/notifications/sse-client';
 import { ToastService } from '../../core/notifications/toast.service';
 import { formatBusinessDateTime } from '../../shared/dates/business-date';
 import { CopCurrencyPipe, formatCop } from '../../shared/pipes/cop-currency.pipe';
+import { OpenAccounts } from '../billing/open-accounts';
 import { ConfirmDialog } from '../inventory/confirm-dialog';
 import { CashCount } from './cash-count';
 import { CashMovementForm } from './cash-movement-form';
@@ -25,11 +27,11 @@ export function closeMessage(session: CashSession): string {
 
 /**
  * Caja `/caja` (ADMIN y CASHIER, D44): apertura del turno con su base, movimientos con concepto, resumen con el
- * efectivo esperado, conteo por denominación y cierre. El cobro de cuentas llega con HU-17.
+ * efectivo esperado, conteo por denominación y cierre. Con HU-17 suma las cuentas por cobrar (D46).
  */
 @Component({
   selector: 'app-cash-page',
-  imports: [FormField, CashMovementForm, CashCount, ConfirmDialog, CopCurrencyPipe],
+  imports: [FormField, CashMovementForm, CashCount, ConfirmDialog, CopCurrencyPipe, OpenAccounts],
   templateUrl: './cash-page.html',
   styleUrl: './cash-page.scss',
 })
@@ -72,10 +74,21 @@ export class CashPage {
 
   constructor() {
     void this.load();
+    // D46: un cobro (propio o de otro usuario) cambia el efectivo esperado del turno.
+    refreshOnOrderChange(() => void this.load(true));
+    refreshOnReconnect(() => void this.load(true));
   }
 
-  protected async load(): Promise<void> {
-    this.loading.set(true);
+  /** CA1 de HU-17: lleva al formulario de apertura desde el aviso de "caja cerrada". */
+  protected focusOpening(): void {
+    document.getElementById('cash-opening')?.focus();
+  }
+
+  /** `silent`: refresco en segundo plano (SSE) sin el estado "Cargando…". */
+  protected async load(silent = false): Promise<void> {
+    if (!silent) {
+      this.loading.set(true);
+    }
     this.loadError.set('');
     try {
       this.session.set(await this.#service.current());

@@ -6,7 +6,9 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
 import { Role } from '../../core/auth/role';
 import { storeTestSession } from '../../core/auth/testing';
+import { fakeSseClient } from '../../core/notifications/testing';
 import { ToastService } from '../../core/notifications/toast.service';
+import { OPEN_ACCOUNTS_URL } from '../billing/billing.service';
 import { CashCount, CashMovement, CashSession } from './cash.model';
 import {
   CASH_CLOSE_URL,
@@ -111,10 +113,13 @@ describe('CashPage (LCV-HU-16)', () => {
   let root: HTMLElement;
   let toast: ToastService;
 
-  async function create(current: CashSession | null): Promise<void> {
+  async function create(current: CashSession | null, accounts: unknown[] = []): Promise<void> {
     fixture = TestBed.createComponent(CashPage);
     root = fixture.nativeElement as HTMLElement;
     http.expectOne(CASH_CURRENT_URL).flush(current, current ? { status: 200, statusText: 'OK' } : { status: 204, statusText: 'No Content' });
+    await settle();
+    await fixture.whenStable();
+    http.expectOne(OPEN_ACCOUNTS_URL).flush(accounts);
     await settle();
     await fixture.whenStable();
   }
@@ -136,7 +141,7 @@ describe('CashPage (LCV-HU-16)', () => {
   }
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), fakeSseClient().provider] });
     http = TestBed.inject(HttpTestingController);
     toast = TestBed.inject(ToastService);
   });
@@ -150,6 +155,17 @@ describe('CashPage (LCV-HU-16)', () => {
     expect($('#cash-opening')).not.toBeNull();
     expect(text('[data-testid="no-shift"]')).toBe(NO_OPEN_SHIFT);
     expect($('app-cash-count')).toBeNull();
+  });
+
+  it('HU-17 CA1 without a shift the accounts section offers "Abrir caja" and it focuses the opening field', async () => {
+    await create(null, [{ tableId: 1, tableNumber: 1, items: [], total: 1000, orderCount: 1, undeliveredOrders: 0 }]);
+    document.body.appendChild(root);
+
+    expect($('[data-testid="shift-required"]')).not.toBeNull();
+    await click('[data-testid="go-open-shift"]');
+
+    expect(document.activeElement).toBe($('#cash-opening'));
+    root.remove();
   });
 
   it('CA1 opens the shift with the base: POST /cash/sessions and the page shows it as open', async () => {
@@ -396,7 +412,7 @@ describe('/caja route (LCV-HU-16)', () => {
   beforeEach(() => {
     localStorage.clear();
     TestBed.configureTestingModule({
-      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting(), fakeSseClient().provider],
     });
     http = TestBed.inject(HttpTestingController);
   });
