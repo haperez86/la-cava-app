@@ -106,25 +106,29 @@ Cada criterio de aceptación (CA) debe quedar cubierto por al menos una prueba a
 
 ## Épica 5 · Preparación y tiempo real
 
-### LCV-HU-12 · Tablero de preparación ⬜
+### LCV-HU-12 · Tablero de preparación ✅
 - **CA1** Veo los pedidos `PENDING`, `IN_PREPARATION` y `READY` con mesa, mesero, ítems, observaciones y hora.
 - **CA2** "Iniciar preparación" y "Listo · avisar a <mesero>" cambian el estado.
 - **CA3** "Imprimir comanda" genera la tirilla de 80 mm.
+- **Desviaciones:** alcance según D40. `ready` solo cambia el estado; el aviso persistido al mesero llega con HU-13/HU-14. El tablero se refresca a mano y después de cada acción hasta HU-15. `OrderResponse` suma `startedAt` y `readyAt`. Pendiente menor: en tablet la columna "Listos" baja a una segunda fila (2 columnas); evaluar 3 columnas desde tablet.
 
-### LCV-HU-13 · Canal SSE ⬜
+### LCV-HU-13 · Canal SSE ✅
 - **CA1** Con un ticket válido me conecto a `/notifications/stream`; un ticket vencido o reutilizado → 401.
 - **CA2** Recibo `heartbeat` cada 25 s; si se cae la conexión, el cliente reconecta con backoff y refresca los datos.
 - **CA3** Los eventos se emiten solo **después del commit** de la transacción que los origina.
+- **Desviaciones:** alcance según D41. Único evento real: `order-changed` (crear, iniciar, listo, cancelar); la tabla `notification`, `unread` y el evento `notification` llegan con HU-14. Heartbeat configurable con `app.sse.heartbeat-ms`. El cliente reconecta solo ante error de `EventSource` (sin watchdog de heartbeat). Pendientes: validar un stream real por el proxy de D23 (8091/4291) con las variables de entorno cargadas; confirmar que proxy y logs de acceso no registren la query `?ticket=`; el ticket se busca por hash, no en tiempo constante (256 bits y un solo uso, no explotable).
 
-### LCV-HU-14 · Aviso al mesero de pedido listo ⬜
+### LCV-HU-14 · Aviso al mesero de pedido listo ✅
 - **CA1** Cuando Preparación marca listo, el mesero del pedido recibe al instante el toast "Pedido #N listo · Mesa M", la vibración, el contador en la campana y el ítem en "Listos para recoger". Los demás meseros no lo reciben.
 - **CA2** Si estaba desconectado, al volver ve sus avisos no leídos.
 - **CA3** "Recogido y entregado" pasa el pedido a `DELIVERED` y marca leídos sus avisos.
 - **CA4** "Reenviar aviso" genera un aviso nuevo.
+- **Desviaciones:** alcance según D42. Se implementó `GET /orders/mine` (estaba en docs/03 y faltaba). `notify-again` → 204 y `POST /notifications/{id}/read` → 200, ambos sin cuerpo. La campana solo se muestra al mesero (HU-15 la extiende a Preparación); enlaza a `/mesas` sin desplazarse a "Listos para recoger". Toast y vibración para cualquier evento `notification`. Pendientes menores: orden de imports y constantes en `OrderService`; prueba explícita con dos meseros conectados a la vez.
 
-### LCV-HU-15 · Aviso a Preparación y refresco automático ⬜
+### LCV-HU-15 · Aviso a Preparación y refresco automático ✅
 - **CA1** Al crear un pedido, los usuarios de Preparación conectados reciben "Nuevo pedido #N · Mesa M" y el tablero se actualiza solo.
 - **CA2** Mesas, caja y tablero se actualizan ante eventos `order-changed` sin recargar la página.
+- **Desviaciones:** alcance según D43. La caja aún no existe: su refresco por `order-changed` se hace en HU-16/HU-17 con `refreshOnOrderChange`. Los `ORDER_CREATED` se marcan leídos también mientras el tablero sigue abierto. Ráfagas agrupadas a 300 ms. Pendiente menor: sin prueba de reintento si falla el `POST /notifications/{id}/read` del tablero.
 
 ---
 

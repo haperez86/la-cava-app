@@ -1,10 +1,12 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, DestroyRef, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { ROLE_LABELS } from '../auth/role';
 import { HealthService } from '../http/health.service';
+import { NotificationService } from '../notifications/notification.service';
+import { SseClient } from '../notifications/sse-client';
 import { BrandLogo } from '../../shared/brand/brand-logo';
 import { Icon } from '../../shared/icons/icon';
 import { NavItem, navItemsFor, navLabel } from './nav-items';
@@ -29,6 +31,17 @@ export class Shell {
       .map((w) => w[0].toUpperCase())
       .join(''),
   );
+  /** HU-14: campana con los avisos no leídos (mesero, D42, y Preparación, D43). */
+  protected readonly isWaiter = computed(() => this.#auth.role() === 'WAITER');
+  /** HU-15 (D43): Preparación también ve la campana; lleva al tablero. */
+  protected readonly hasBell = computed(() => this.#auth.role() === 'WAITER' || this.#auth.role() === 'KITCHEN');
+  protected readonly bellLink = computed(() => (this.isWaiter() ? '/mesas' : '/preparacion'));
+  protected readonly bellFragment = computed(() => (this.isWaiter() ? 'listos' : undefined));
+  protected readonly unreadCount = inject(NotificationService).count;
+  protected readonly bellLabel = computed(() => {
+    const n = this.unreadCount();
+    return n === 0 ? 'Avisos: ninguno sin leer' : `Avisos: ${n} sin leer`;
+  });
   protected readonly items = computed(() =>
     navItemsFor(this.#auth.role()).map((item) => ({ ...item, label: navLabel(item, this.#auth.role()) })),
   );
@@ -48,6 +61,10 @@ export class Shell {
 
   constructor() {
     this.health.check();
+    // HU-13: el canal SSE vive mientras el usuario está dentro de la aplicación.
+    const sse = inject(SseClient);
+    sse.start();
+    inject(DestroyRef).onDestroy(() => sse.stop());
   }
 
   protected logout(): void {

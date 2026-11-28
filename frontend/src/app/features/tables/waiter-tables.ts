@@ -2,11 +2,13 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { Component, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../../core/auth/auth.service';
 import { problemMessage } from '../../core/http/problem';
+import { refreshOnOrderChange, refreshOnReconnect } from '../../core/notifications/sse-client';
 import { ToastService } from '../../core/notifications/toast.service';
 import { Icon } from '../../shared/icons/icon';
 import { Order } from '../orders/order.model';
 import { OrderDialog, RESCAN_TABLE } from '../orders/order-dialog';
 import { LoadedTable, QrScanDialog } from './qr-scan-dialog';
+import { ReadyOrders } from './ready-orders';
 import { TableAccountOrders } from './table-account-orders';
 import { TableLegend } from './table-legend';
 import { TableStatusCard } from './table-status-card';
@@ -33,7 +35,7 @@ export function passExpired(passExpiresAt: string | null | undefined, now = Date
  */
 @Component({
   selector: 'app-waiter-tables',
-  imports: [CdkTrapFocus, Icon, OrderDialog, QrScanDialog, TableAccountOrders, TableLegend, TableStatusCard],
+  imports: [CdkTrapFocus, Icon, OrderDialog, QrScanDialog, ReadyOrders, TableAccountOrders, TableLegend, TableStatusCard],
   templateUrl: './waiter-tables.html',
   styleUrl: './waiter-tables.scss',
   host: { '(document:keydown.escape)': 'onEscape()' },
@@ -65,6 +67,10 @@ export class WaiterTables {
 
   constructor() {
     void this.load();
+    // HU-13 CA2: tras una caída del canal SSE los datos pueden estar viejos.
+    refreshOnReconnect(() => void this.load());
+    // HU-15 CA2: se actualiza solo ante `order-changed`, sin recargar la página.
+    refreshOnOrderChange(() => void this.load());
   }
 
   protected openScanner(): void {
@@ -125,6 +131,11 @@ export class WaiterTables {
       return { ...loaded, table: { ...loaded.table, account: { orders, total } } };
     });
     // HU-09: el estado de la mesa en la grilla cambia con el nuevo pedido.
+    void this.load();
+  }
+
+  /** LCV-HU-14 CA3: un pedido entregado cambia la etapa de su mesa en la grilla. */
+  protected onDelivered(): void {
     void this.load();
   }
 
