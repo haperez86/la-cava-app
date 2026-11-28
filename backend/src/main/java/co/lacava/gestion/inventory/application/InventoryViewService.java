@@ -108,6 +108,12 @@ public class InventoryViewService {
                 products.findActiveSeasonNames());
     }
 
+    /** Productos activos con lotes vencidos: el mismo conjunto del filtro {@code HAS_EXPIRED} (D34, D48). */
+    @Transactional(readOnly = true)
+    public long productsWithExpired() {
+        return products.count(active().and(InventoryStateFilter.HAS_EXPIRED.toSpecification(inventory.today())));
+    }
+
     /**
      * Movimientos recientes (CA4), del más nuevo al más viejo, con filtro por producto y por fechas
      * {@code from}/{@code to} inclusivas en la zona de negocio. {@code from > to}: 400 en {@code from}.

@@ -110,8 +110,14 @@ HU-16 (D44), turno de caja. `CashSessionResponse`: `{id, status: "OPEN"|"CLOSED"
 | Método | Ruta | Rol | Descripción |
 |---|---|---|---|
 | GET | `/reports/dashboard` | A, C | Indicadores del día; para A también el producto top del mes y las alertas |
-| GET | `/reports/monthly?month=YYYY-MM` | A | Indicadores, top productos, medios de pago y detalle de cuentas |
-| GET | `/reports/monthly.xlsx?month=YYYY-MM` | A | Excel con hojas Resumen, Top productos y Detalle |
+| GET | `/reports/monthly?month=YYYY-MM` (o `from`/`to`) | A | Indicadores, top productos, medios de pago y detalle de cuentas |
+| GET | `/reports/monthly.xlsx?month=YYYY-MM` (o `from`/`to`) | A | Excel con hojas Resumen, Top productos y Detalle |
+
+`GET /reports/dashboard` (D48; "hoy" y "mes" con el `Clock` en hora de Bogotá) → 200 con `{salesToday:{total, bills}, activeOrders:{count, ready}, occupiedTables:{occupied, total}, receivable:{total, tables}, admin?}`. `admin` solo viaja para A (para C la clave no existe): `{topProduct:{productId, name, units, value}|null, outOfStock, expiring, expired}`, con `topProduct` null si el mes no tiene ventas y `outOfStock` y `expiring` iguales a los de `GET /inventory/summary` y `expired` = productos con lotes vencidos (los de `GET /inventory?state=HAS_EXPIRED`, no unidades). M y P → 403. El frontend enlaza las alertas a `/inventario?state=OUT|EXPIRING|HAS_EXPIRED`.
+
+`GET /reports/monthly` (D49; solo A) acepta `month=YYYY-MM` o el rango libre `from`/`to` (`YYYY-MM-DD` en hora de Bogotá, inclusivos; si vienen, reemplazan a `month`); sin parámetros = mes en curso según el `Clock`. 400 si `month` no es `YYYY-MM`, si falta uno de `from`/`to`, si `from` > `to` o si el rango pasa de 366 días. M, C y P → 403. Responde 200 con `{period:{month|null, from, to}, orders, consumption, collected, receivable, topProducts:[{productId, name, units, value}], paymentMethods:[{paymentMethod, bills, total}], bills:[{number, createdAt, tableNumber, cashierName, paymentMethod, total}]}`: `orders` = pedidos creados en el periodo que no están `CANCELLED`; `consumption` = su suma; `collected` = suma de las facturas emitidas en el periodo; `receivable` = suma de esos pedidos aún abiertos (`PENDING` a `DELIVERED`); `topProducts` = ítems de esos pedidos por producto, orden unidades, valor y nombre, máximo 10; `paymentMethods` = siempre los tres medios (`CASH`, `TRANSFER`, `CARD`), con cero si no hubo; `bills` = facturas del periodo de la más reciente a la más antigua (la reimpresión usa `GET /billing/bills/{number}`).
+
+`GET /reports/monthly.xlsx` (mismos parámetros, errores y rol) → 200 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` con `Content-Disposition: attachment; filename="informe-la-cava-YYYY-MM.xlsx"` (rango libre: `informe-la-cava-DESDE_HASTA.xlsx`) y las hojas "Resumen" (indicadores y medios de pago), "Top productos" y "Detalle"; los montos son celdas numéricas con formato de pesos.
 
 ## Usuarios
 `GET /users`, `POST /users`, `PATCH /users/{id}/active`, `POST /users/{id}/password` — solo A. `GET /users/waiters` (A, C): meseros activos para asignar pedidos.

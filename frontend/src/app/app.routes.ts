@@ -20,7 +20,7 @@ export const routes: Routes = [
         path: 'dashboard',
         title: 'Dashboard · La Cava',
         data: { roles: ['ADMIN', 'CASHIER'] },
-        loadComponent: () => import('./features/home/home').then((m) => m.Home),
+        loadComponent: () => import('./features/dashboard/dashboard-page').then((m) => m.DashboardPage),
       },
       {
         path: 'mesas',
@@ -57,6 +57,12 @@ export const routes: Routes = [
         title: 'Inventario · La Cava',
         data: { roles: ['ADMIN'] },
         loadComponent: () => import('./features/inventory/inventory-page').then((m) => m.InventoryPage),
+      },
+      {
+        path: 'informes',
+        title: 'Informes · La Cava',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/reports/reports-page').then((m) => m.ReportsPage),
       },
     ],
   },

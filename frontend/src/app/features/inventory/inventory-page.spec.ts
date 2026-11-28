@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { ToastService } from '../../core/notifications/toast.service';
 import { businessToday } from '../../shared/dates/business-date';
 import { INVENTORY_PAGE_SIZE, InventoryPage, NO_EXPIRED_LOTS, SEARCH_DEBOUNCE_MS, WRITE_OFF_CONFIRM } from './inventory-page';
@@ -106,7 +107,7 @@ describe('InventoryPage', () => {
   beforeEach(async () => {
     TestBed.configureTestingModule({
       imports: [InventoryPage],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(InventoryPage);
