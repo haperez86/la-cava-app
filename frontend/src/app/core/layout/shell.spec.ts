@@ -94,8 +94,8 @@ describe('Shell', () => {
   });
 
   it.each<[Role, string, string[]]>([
-    ['ADMIN', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Comandas', 'Menú', 'Inventario']],
-    ['CASHIER', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos']],
+    ['ADMIN', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Caja', 'Comandas', 'Menú', 'Inventario']],
+    ['CASHIER', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Caja']],
     ['WAITER', '/mesas', ['Mis mesas']],
     ['KITCHEN', '/preparacion', ['Comandas']],
   ])('CA3 %s sees only its own options', async (role, url, expected) => {
@@ -110,7 +110,7 @@ describe('Shell', () => {
     const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
     for (const selector of ['.nav a', '.mobile-nav a']) {
       const links = Array.from(root.querySelectorAll(selector));
-      expect(links.length).toBe(6);
+      expect(links.length).toBe(7);
       for (const a of links) {
         expect(a.querySelector('.ico svg path')).not.toBeNull();
         expect(a.querySelector('.ico')?.textContent?.trim()).toBe('');

@@ -1,0 +1,37 @@
+<section class="card" aria-labelledby="issued-bills-title">
+  <div class="section-title">
+    <h3 id="issued-bills-title">Facturas emitidas hoy</h3>
+    <span class="pill" data-testid="bills-count">{{ bills().length }} factura(s)</span>
+  </div>
+
+  @if (loadError()) {
+    <p class="form-error" role="alert" data-testid="bills-error">{{ loadError() }}</p>
+  }
+
+  @if (loading()) {
+    <p class="muted">Cargando facturas…</p>
+  } @else {
+    @for (b of bills(); track b.number) {
+      <div class="bill-row" data-testid="bill-row">
+        <span class="bill-info">
+          <strong data-testid="bill-number">{{ b.number }}</strong>
+          <small class="muted block">
+            {{ formatTime(b.createdAt) }} · Mesa {{ b.tableNumber }} · {{ methodLabels[b.paymentMethod] }}
+          </small>
+        </span>
+        <strong class="bill-total">{{ b.total | cop }}</strong>
+        <button
+          type="button"
+          class="btn small"
+          data-testid="reprint-bill"
+          [disabled]="printing() === b.number"
+          (click)="reprint(b.number)"
+        >
+          Reimprimir
+        </button>
+      </div>
+    } @empty {
+      <p class="muted" data-testid="no-bills">{{ emptyText }}</p>
+    }
+  }
+</section>

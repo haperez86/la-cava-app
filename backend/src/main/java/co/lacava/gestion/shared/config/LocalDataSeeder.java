@@ -20,6 +20,10 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import co.lacava.gestion.billing.application.BillingService;
+import co.lacava.gestion.billing.application.PayCommand;
+import co.lacava.gestion.billing.domain.PaymentMethod;
+import co.lacava.gestion.cash.application.CashService;
 import co.lacava.gestion.inventory.application.InventoryService;
 import co.lacava.gestion.menu.application.ProductData;
 import co.lacava.gestion.menu.application.ProductService;
@@ -29,6 +33,7 @@ import co.lacava.gestion.orders.application.OrderService;
 import co.lacava.gestion.shared.error.BusinessException;
 import co.lacava.gestion.shared.error.InvalidFieldsException;
 import co.lacava.gestion.tables.application.TableService;
+import co.lacava.gestion.tables.application.TableStatus;
 import co.lacava.gestion.tables.application.TableView;
 import co.lacava.gestion.users.application.UserService;
 import co.lacava.gestion.users.domain.AppUser;
@@ -56,17 +61,22 @@ class LocalDataSeeder implements ApplicationRunner {
     private final InventoryService inventory;
     private final TableService tables;
     private final OrderService orders;
+    private final CashService cash;
+    private final BillingService billing;
     private final ZoneId businessZone;
     private final TransactionTemplate transaction;
     private final String datasourceUrl;
 
     LocalDataSeeder(UserService users, ProductService products, InventoryService inventory, TableService tables,
-            OrderService orders, ZoneId businessZone, TransactionTemplate transaction, @Value("${spring.datasource.url:}") String datasourceUrl) {
+            OrderService orders, CashService cash, BillingService billing, ZoneId businessZone,
+            TransactionTemplate transaction, @Value("${spring.datasource.url:}") String datasourceUrl) {
         this.users = users;
         this.products = products;
         this.inventory = inventory;
         this.tables = tables;
         this.orders = orders;
+        this.cash = cash;
+        this.billing = billing;
         this.businessZone = businessZone;
         this.transaction = transaction;
         this.datasourceUrl = datasourceUrl;
@@ -87,6 +97,56 @@ class LocalDataSeeder implements ApplicationRunner {
         seedProducts();
         seedTables();
         seedOrders();
+        seedBills();
+    }
+
+    /**
+     * Turno de caja abierto y tres facturas del día (docs/02, D47), creadas con {@link OrderService} y
+     * {@link BillingService#pay} como un cobro real (efectivo, datáfono y transferencia) en las mesas libres 1, 3 y 4.
+     * Solo si aún no hay ninguna factura; si ya hay un turno abierto lo reutiliza.
+     */
+    private void seedBills() {
+        if (billing.hasAny()) {
+            return;
+        }
+        Long adminId = users.findByUsername("admin").map(AppUser::getId).orElse(null);
+        Long cashierId = users.findByUsername("camila").map(AppUser::getId).orElse(null);
+        if (adminId == null || cashierId == null) {
+            return;
+        }
+        Map<Integer, TableView> tableByNumber = tables.list().stream()
+                .collect(Collectors.toMap(TableView::number, t -> t, (a, b) -> a));
+        try {
+            if (cash.current().isEmpty()) {
+                cash.open(BigDecimal.valueOf(200000), cashierId);
+            }
+            seedBill(tableByNumber.get(1), "laura", cashierId, adminId,
+                    new PayCommand(PaymentMethod.CASH, BigDecimal.valueOf(100000), null, "Ana Pérez", "1032456789",
+                            null),
+                    item("Tabla La Cava", 1, null), item("Copa de vino tinto", 2, null));
+            seedBill(tableByNumber.get(3), "andres", cashierId, adminId,
+                    new PayCommand(PaymentMethod.CARD, null, "845921", null, null, null),
+                    item("Cóctel de frutos rojos", 2, null), item("Agua", 1, null));
+            seedBill(tableByNumber.get(4), "laura", cashierId, adminId,
+                    new PayCommand(PaymentMethod.TRANSFER, null, null, "Restaurante Los Andes", "900123456-7",
+                            "compras@losandes.co"),
+                    item("Vino botella", 1, null), item("Postre de la casa", 2, null));
+        } catch (BusinessException | InvalidFieldsException e) {
+            // Los datos de ejemplo nunca deben impedir el arranque local.
+            log.warn("No se crean las facturas de ejemplo: {}", e.getMessage());
+        }
+    }
+
+    private void seedBill(TableView table, String waiter, long cashierId, long adminId, PayCommand payment,
+            NewOrder.Item... lines) {
+        Long waiterId = users.findByUsername(waiter).map(AppUser::getId).orElse(null);
+        if (table == null || table.status() != TableStatus.FREE || waiterId == null
+                || Arrays.asList(lines).contains(null)) {
+            log.warn("No se crea una factura de ejemplo: falta la mesa libre, el mesero o un producto.");
+            return;
+        }
+        orders.create(new NewOrder(table.id(), waiterId, List.of(lines), null, null), adminId, Role.ADMIN);
+        billing.pay(table.id(), payment, cashierId);
     }
 
     /**

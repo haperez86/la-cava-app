@@ -1,0 +1,44 @@
+<div class="modal-back" (click)="closed.emit()">
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="paid-title"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="modal-head">
+      <h3 id="paid-title">Pago registrado</h3>
+      <button type="button" class="close" aria-label="Cerrar" (click)="closed.emit()">×</button>
+    </div>
+
+    <p class="muted" data-testid="paid-number">Factura {{ bill().number }} · Mesa {{ bill().tableNumber }}</p>
+    <div class="order-row">
+      <span>Medio de pago</span><strong data-testid="paid-method">{{ methodLabels[bill().paymentMethod] }}</strong>
+    </div>
+    @if (bill().paymentMethod === 'CASH' && bill().receivedAmount !== null) {
+      <div class="order-row">
+        <span>Recibido</span><strong data-testid="paid-received">{{ bill().receivedAmount | cop }}</strong>
+      </div>
+      <div class="order-row">
+        <span>Vueltas</span><strong data-testid="paid-change">{{ bill().changeAmount | cop }}</strong>
+      </div>
+    }
+    @if (bill().approvalCode) {
+      <div class="order-row">
+        <span>Aprobación</span><strong data-testid="paid-approval">{{ bill().approvalCode }}</strong>
+      </div>
+    }
+    <div class="total-line">
+      <span>Total</span><span data-testid="paid-total">{{ bill().total | cop }}</span>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn" data-testid="paid-close" (click)="closed.emit()">Cerrar</button>
+      <button type="button" class="btn primary" data-testid="print-bill" [disabled]="printing()" (click)="print()">
+        Imprimir factura
+      </button>
+    </div>
+  </div>
+</div>

@@ -4,7 +4,10 @@ import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -21,6 +24,15 @@ public interface CustomerOrderRepository
     /** Pedidos de un mesero en los estados indicados, del más antiguo al más reciente (HU-14). */
     List<CustomerOrder> findByWaiterIdAndStatusInOrderByCreatedAtAscIdAsc(Long waiterId,
             Collection<OrderStatus> statuses);
+
+    /** Pedidos de la mesa en los estados indicados, bloqueados hasta el commit (cobro, D46). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from CustomerOrder o where o.tableId = :tableId and o.status in :statuses order by o.createdAt, o.id")
+    List<CustomerOrder> findForUpdateByTableAndStatus(@Param("tableId") Long tableId,
+            @Param("statuses") Collection<OrderStatus> statuses);
+
+    /** Pedidos cerrados con una factura, del más antiguo al más reciente (detalle de la factura, D47). */
+    List<CustomerOrder> findByBillIdOrderByCreatedAtAscIdAsc(Long billId);
 
     /** Pedidos de la mesa en los estados indicados, del más antiguo al más reciente. */
     List<CustomerOrder> findByTableIdAndStatusInOrderByCreatedAtAscIdAsc(Long tableId,

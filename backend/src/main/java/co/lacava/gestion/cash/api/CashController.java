@@ -1,0 +1,114 @@
+package co.lacava.gestion.cash.api;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import co.lacava.gestion.cash.application.CashCountInput;
+import co.lacava.gestion.cash.application.CashMovementView;
+import co.lacava.gestion.cash.application.CashService;
+import co.lacava.gestion.cash.application.CashSessionView;
+import co.lacava.gestion.cash.domain.CashMovementType;
+import co.lacava.gestion.shared.security.CurrentUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+/** LCV-HU-16: turno de caja, movimientos, arqueo y cierre (D44). */
+@RestController
+@RequestMapping("/api/v1/cash")
+@Tag(name = "Caja")
+class CashController {
+
+    private final CashService cashService;
+
+    CashController(CashService cashService) {
+        this.cashService = cashService;
+    }
+
+    @GetMapping("/current")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER')")
+    @Operation(summary = "Turno abierto con su resumen, o 204 si la caja está cerrada")
+    ResponseEntity<CashSessionView> current() {
+        return cashService.current()
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @PostMapping("/sessions")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER')")
+    @Operation(summary = "Abre un turno de caja con su base inicial; 409 si ya hay uno abierto")
+    CashSessionView open(@Valid @RequestBody OpenSessionRequest request, @AuthenticationPrincipal Jwt jwt) {
+        return cashService.open(request.openingAmount(), CurrentUser.id(jwt));
+    }
+
+    @PostMapping("/current/movements")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER')")
+    @Operation(summary = "Registra una entrada o salida de efectivo del turno abierto; 409 sin turno")
+    CashMovementView addMovement(@Valid @RequestBody MovementRequest request, @AuthenticationPrincipal Jwt jwt) {
+        return cashService.addMovement(request.type(), request.amount(), request.reason(), CurrentUser.id(jwt));
+    }
+
+    @PutMapping("/current/count")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER')")
+    @Operation(summary = "Guarda el conteo por denominación y devuelve contado, esperado, diferencia y resultado")
+    CashSessionView saveCount(@Valid @RequestBody CountRequest request) {
+        return cashService.saveCount(request.counts().stream()
+                .map(count -> new CashCountInput(count.denomination(), count.quantity()))
+                .toList());
+    }
+
+    @PostMapping("/current/close")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER')")
+    @Operation(summary = "Cierra el turno con el último conteo guardado; 409 si no hay conteo")
+    CashSessionView close(@AuthenticationPrincipal Jwt jwt) {
+        return cashService.close(CurrentUser.id(jwt));
+    }
+
+    record OpenSessionRequest(
+            @NotNull(message = "La base inicial es obligatoria.")
+            @DecimalMin(value = "0", message = "La base inicial no puede ser negativa.")
+            @Digits(integer = 12, fraction = 2, message = "La base inicial admite máximo 12 enteros y 2 decimales.")
+            BigDecimal openingAmount) {
+    }
+
+    record MovementRequest(
+            @NotNull(message = "Selecciona el tipo de movimiento.") CashMovementType type,
+            @NotNull(message = "El valor es obligatorio.")
+            @Positive(message = "El valor debe ser mayor que cero.")
+            @Digits(integer = 12, fraction = 2, message = "El valor admite máximo 12 enteros y 2 decimales.")
+            BigDecimal amount,
+            @NotBlank(message = "Indica el concepto del movimiento.")
+            @Size(max = 120, message = "El concepto admite máximo 120 caracteres.")
+            String reason) {
+    }
+
+    record CountRequest(
+            @NotNull(message = "El conteo es obligatorio.")
+            List<@NotNull(message = "La línea del conteo es obligatoria.") @Valid CountInput> counts) {
+    }
+
+    record CountInput(int denomination, int quantity) {
+    }
+}

@@ -43,6 +43,13 @@ app:
     # HMAC de los códigos QR de las mesas (D35); mínimo 32 bytes
     secret: ${QR_SECRET:}
   business-zone: America/Bogota
+  business:
+    # Encabezado de la factura en tirilla (D47); valores de la demo
+    name: ${BUSINESS_NAME:LA CAVA}
+    tagline: ${BUSINESS_TAGLINE:Copas y Tablas}
+    nit: ${BUSINESS_NIT:900.000.000-0 (demo)}
+    address: ${BUSINESS_ADDRESS:Dirección del local}
+    phone: ${BUSINESS_PHONE:Teléfono del local}
   auth:
     # P1: tras 5 fallos seguidos por usuario, bloqueo de 15 min (en memoria, D9)
     max-failed-attempts: 5

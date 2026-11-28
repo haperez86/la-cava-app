@@ -1,0 +1,48 @@
+:host {
+  display: block;
+  margin-top: 16px;
+}
+
+.section-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+
+  h3 {
+    font-family: var(--font-title);
+    font-weight: 600;
+    font-size: 17px;
+    margin: 0;
+  }
+}
+
+// Celular primero: el botón baja a su propia fila si no cabe.
+.bill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bill-info {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.block {
+  display: block;
+}
+
+.bill-total {
+  white-space: nowrap;
+}
+
+.btn {
+  min-height: 42px;
+}
