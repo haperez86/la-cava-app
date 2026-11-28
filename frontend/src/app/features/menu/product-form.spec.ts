@@ -79,6 +79,11 @@ describe('ProductForm', () => {
     select.dispatchEvent(new Event('input'));
   }
 
+  function toggle(section: 'season' | 'lot'): void {
+    root.querySelector<HTMLButtonElement>(`[data-testid="toggle-${section}"]`)!.click();
+    fixture.detectChanges();
+  }
+
   async function save(): Promise<void> {
     root.querySelector<HTMLButtonElement>('[data-testid="save-product"]')!.click();
     await settle();
@@ -94,7 +99,6 @@ describe('ProductForm', () => {
     pick('pf-category', '1');
     type('pf-price', '38000');
     type('pf-min', '4');
-    type('pf-icon', '🧀');
     type('pf-desc', 'Quesos madurados');
   }
 
@@ -113,7 +117,6 @@ describe('ProductForm', () => {
       categoryId: 1,
       price: 38000,
       description: 'Quesos madurados',
-      icon: '🧀',
       minStock: 4,
       seasonName: null,
       seasonUntil: null,
@@ -132,6 +135,7 @@ describe('ProductForm', () => {
     expect(root.querySelector('[data-testid="initial-lot"]')).toBeNull();
 
     type('pf-price', '24000');
+    toggle('season');
     type('pf-season', 'Navidad');
     type('pf-until', '2099-12-31');
     await save();
@@ -190,6 +194,7 @@ describe('ProductForm', () => {
   it('rejects a decimal initial lot quantity with a clear message and does not submit', async () => {
     await render();
     fillRequired();
+    toggle('lot');
     type('pf-qty', '2.5');
     type('pf-exp', dayFromToday(30));
     await save();
@@ -256,12 +261,12 @@ describe('ProductForm', () => {
     expect(errorText('price')).toBe(PRICE_REQUIRED);
   });
 
-  it('enforces the docs/02 max lengths at their boundaries (name 60, description 120, icon 16, season 40)', async () => {
+  it('enforces the docs/02 max lengths at their boundaries (name 60, description 120, season 40)', async () => {
     await render();
     fillRequired();
     type('pf-name', 'n'.repeat(61));
     type('pf-desc', 'd'.repeat(121));
-    type('pf-icon', 'i'.repeat(17));
+    toggle('season');
     type('pf-season', 's'.repeat(41));
     type('pf-until', '2099-01-06');
     await save();
@@ -269,19 +274,16 @@ describe('ProductForm', () => {
     http.expectNone(PRODUCTS_URL);
     expect(errorText('name')).toBe('Máximo 60 caracteres.');
     expect(errorText('description')).toBe('Máximo 120 caracteres.');
-    expect(errorText('icon')).toBe('Máximo 16 caracteres.');
     expect(errorText('seasonName')).toBe('Máximo 40 caracteres.');
 
     type('pf-name', 'n'.repeat(60));
     type('pf-desc', 'd'.repeat(120));
-    type('pf-icon', 'i'.repeat(16));
     type('pf-season', 's'.repeat(40));
     await save();
 
     const req = http.expectOne(PRODUCTS_URL);
     expect(req.request.body.name).toHaveLength(60);
     expect(req.request.body.description).toHaveLength(120);
-    expect(req.request.body.icon).toHaveLength(16);
     expect(req.request.body.seasonName).toHaveLength(40);
     req.flush(EXISTING, { status: 201, statusText: 'Created' });
     await settle();
@@ -290,6 +292,7 @@ describe('ProductForm', () => {
   it('CA2 is invalid with a season name and no "disponible hasta" date', async () => {
     await render();
     fillRequired();
+    toggle('season');
     type('pf-season', 'Navidad');
     await save();
 
@@ -308,6 +311,7 @@ describe('ProductForm', () => {
   it('CA4 is invalid with a quantity and no expiry date', async () => {
     await render();
     fillRequired();
+    toggle('lot');
     type('pf-qty', '10');
     await save();
 
@@ -318,6 +322,7 @@ describe('ProductForm', () => {
   it('CA4 is invalid with an expiry date before today (America/Bogota)', async () => {
     await render();
     fillRequired();
+    toggle('lot');
     type('pf-qty', '10');
     type('pf-exp', dayFromToday(-1));
     await save();
@@ -329,6 +334,7 @@ describe('ProductForm', () => {
   it('CA4 sends initialLot with a quantity and an expiry date of today or later', async () => {
     await render();
     fillRequired();
+    toggle('lot');
     type('pf-qty', '10');
     type('pf-exp', businessToday());
     await save();
@@ -337,6 +343,94 @@ describe('ProductForm', () => {
     expect(req.request.body.initialLot).toEqual({ quantity: 10, expiresOn: businessToday() });
     req.flush(EXISTING, { status: 201, statusText: 'Created' });
     await settle();
+  });
+
+  it('HU-23 CA1 does not show the icon field and does not send icon when creating', async () => {
+    await render();
+    expect(root.querySelector('#pf-icon')).toBeNull();
+    expect(root.textContent).not.toContain('Ícono');
+    fillRequired();
+    await save();
+    const req = http.expectOne(PRODUCTS_URL);
+    expect('icon' in req.request.body).toBe(false);
+    req.flush(EXISTING, { status: 201, statusText: 'Created' });
+    await settle();
+  });
+
+  it('HU-23 CA1 editing a product without icon does not invent one (no icon key)', async () => {
+    await render({ ...EXISTING, icon: null });
+    await save();
+    const req = http.expectOne(`${PRODUCTS_URL}/7`);
+    expect('icon' in req.request.body).toBe(false);
+    req.flush(EXISTING);
+    await settle();
+  });
+
+  it('HU-23 CA2 Lote inicial and Temporada are collapsible sections, closed by default, without "(opcional)"', async () => {
+    await render();
+    const season = root.querySelector<HTMLButtonElement>('[data-testid="toggle-season"]')!;
+    const lot = root.querySelector<HTMLButtonElement>('[data-testid="toggle-lot"]')!;
+    expect(season.textContent).toContain('Temporada');
+    expect(lot.textContent).toContain('Lote inicial');
+    expect(root.textContent).not.toContain('(opcional)');
+    expect(season.getAttribute('aria-expanded')).toBe('false');
+    expect(lot.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector<HTMLElement>('#pf-season-panel')!.hidden).toBe(true);
+    expect(root.querySelector<HTMLElement>('#pf-lot-panel')!.hidden).toBe(true);
+    expect(root.querySelector(`#${season.getAttribute('aria-controls')}`)).not.toBeNull();
+    expect(root.querySelector(`#${lot.getAttribute('aria-controls')}`)).not.toBeNull();
+
+    toggle('season');
+    toggle('lot');
+    expect(season.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector<HTMLElement>('#pf-season-panel')!.hidden).toBe(false);
+    expect(root.querySelector<HTMLElement>('#pf-lot-panel')!.hidden).toBe(false);
+  });
+
+  it('HU-23 CA2 a collapsed section with data shows it in the toggle title', async () => {
+    await render();
+    toggle('lot');
+    type('pf-qty', '12');
+    type('pf-exp', '2026-12-31');
+    toggle('lot');
+    toggle('season');
+    type('pf-season', 'Navidad');
+    type('pf-until', '2099-01-06');
+    toggle('season');
+    const text = (t: string) => root.querySelector(`[data-testid="toggle-${t}"]`)!.textContent!.replace(/\s+/g, ' ');
+    expect(root.querySelector('[data-testid="toggle-lot"]')!.getAttribute('aria-expanded')).toBe('false');
+    expect(text('lot')).toContain('Lote inicial · 12 u., vence 2026-12-31');
+    expect(text('season')).toContain('Temporada · Navidad hasta 2099-01-06');
+  });
+
+  it('HU-23 CA1 editing a product WITH icon sends icon: product.icon in the PUT', async () => {
+    await render(EXISTING);
+    await save();
+    const req = http.expectOne(`${PRODUCTS_URL}/7`);
+    expect(req.request.body.icon).toBe(EXISTING.icon);
+    req.flush(EXISTING);
+    await settle();
+  });
+
+  it('HU-23 CA2 editing a product with a season opens the Temporada section', async () => {
+    await render({ ...EXISTING, seasonName: 'Navidad', seasonUntil: '2099-12-31' });
+    expect(root.querySelector('[data-testid="toggle-season"]')!.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector<HTMLInputElement>('#pf-season')!.value).toBe('Navidad');
+  });
+
+  it('HU-23 CA3 a server error on a collapsed section opens it so the error is visible', async () => {
+    await render();
+    fillRequired();
+    await save();
+    const req = http.expectOne(PRODUCTS_URL);
+    req.flush(
+      { status: 400, errors: [{ field: 'seasonUntil', message: SEASON_UNTIL_REQUIRED }] },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await settle();
+    await fixture.whenStable();
+    expect(root.querySelector('[data-testid="toggle-season"]')!.getAttribute('aria-expanded')).toBe('true');
+    expect(errorText('seasonUntil')).toBe(SEASON_UNTIL_REQUIRED);
   });
 
   it('CA3 editing preselects the product category in the list and lets the admin change it', async () => {

@@ -189,10 +189,11 @@ Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Dec
 - **CA3** En "Nuevo producto" y "Editar producto" la categoría se elige de una lista con las categorías existentes.
 - **Desviaciones:** alcance según D57. El producto envía `categoryId` (inexistente → 422) y se retiró `findOrCreate`; sin migración nueva. Diálogo "Categorías" en Menú (ruta solo A). La carrera de borrado con productos nuevos se captura como 409. Pendientes no bloqueantes: mover `ConfirmDialog` y el parcial `modal` de `features/inventory` a `shared/` (refactor aparte, varios consumidores); spec propio para `category-dialog`; prueba que fuerce la carrera de `DataIntegrityViolation`.
 
-### LCV-HU-23 · Formulario de producto según la demo ⬜
+### LCV-HU-23 · Formulario de producto según la demo ✅
 - **CA1** Se retira el campo "Ícono o emoji"; el producto muestra el ícono por defecto como en la demo.
 - **CA2** "Lote inicial" y "Temporada" dejan de marcarse "(opcional)" y se muestran como secciones desplegables.
 - **CA3** Con cantidad inicial > 0 la fecha de vencimiento es obligatoria y no puede estar en el pasado; con temporada, "Disponible hasta" es obligatoria.
+- **Desviaciones:** solo frontend; el contrato no cambia (`icon` sigue opcional). Al editar se reenvía el ícono existente para que `ProductService` no lo borre. Secciones desplegables con botón `aria-expanded` y panel `[hidden]`; el título muestra lo cargado (p. ej. "Lote inicial · 12 u., vence …") para que nada se envíe sin verse. CA3 ya existía en frontend y backend. Pendiente menor: sin prueba del foco al primer campo con error.
 
 ### LCV-HU-24 · Volver a la vista completa del inventario ⬜
 - **CA1** Tras filtrar con una tarjeta de indicador, "Ver todos" (o un segundo clic en la tarjeta activa) quita el filtro y la tabla vuelve a su estado inicial.

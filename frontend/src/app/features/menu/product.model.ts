@@ -38,7 +38,7 @@ export interface ProductRequest {
   readonly categoryId: number;
   readonly price: number;
   readonly description: string;
-  readonly icon: string;
+  readonly icon?: string;
   readonly minStock: number;
   readonly seasonName: string | null;
   readonly seasonUntil: string | null;
