@@ -5,6 +5,9 @@
     <p class="muted">Existencias por producto, lotes, temporadas y fechas de vencimiento</p>
   </div>
   <div class="head-actions">
+    <button type="button" class="btn" data-testid="export-movements-csv" [disabled]="exportingCsv()" (click)="exportMovements()">
+      {{ exportingCsv() ? 'Exportando…' : 'Exportar movimientos (CSV)' }}
+    </button>
     <button type="button" class="btn" data-testid="open-output-types" (click)="openTypes()">Tipos de salida</button>
     <button type="button" class="btn" data-testid="write-off-expired" [disabled]="writingOff()" (click)="askWriteOff()">
       Dar de baja vencidos

@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ToastService } from '../../core/notifications/toast.service';
 import { businessToday } from '../../shared/dates/business-date';
+import { EXPORT_URL } from '../reports/reports.service';
 import { INVENTORY_PAGE_SIZE, InventoryPage, NO_EXPIRED_LOTS, SEARCH_DEBOUNCE_MS, WRITE_OFF_CONFIRM } from './inventory-page';
 import { InventoryRow, InventorySummary, Lot, Movement, OutputResult } from './inventory.model';
 import {
@@ -759,5 +760,33 @@ describe('InventoryPage', () => {
     await fixture.whenStable();
 
     expect(toastsOf()).toEqual([['error', 'No tienes permiso.']]);
+  });
+
+  it('HU-26 CA1 "Exportar movimientos (CSV)" downloads the current month movements', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn().mockReturnValue('blob:csv'), revokeObjectURL: vi.fn() }));
+    let downloaded = '';
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloaded = this.download;
+    });
+    expect(button('export-movements-csv').textContent?.trim()).toBe('Exportar movimientos (CSV)');
+
+    button('export-movements-csv').click();
+    await settle();
+    const request = http.expectOne((r) => r.url === `${EXPORT_URL}/movements.csv`);
+    expect(request.request.params.get('month')).toBe(businessToday().slice(0, 7));
+    request.flush(new Blob(['x']), { headers: { 'Content-Disposition': 'attachment; filename="movimientos-la-cava-a_b.csv"' } });
+    await settle();
+
+    expect(downloaded).toBe('movimientos-la-cava-a_b.csv');
+  });
+
+  it('HU-26 a failing movements export shows a toast', async () => {
+    button('export-movements-csv').click();
+    await settle();
+    http.expectOne((r) => r.url === `${EXPORT_URL}/movements.csv`).flush(new Blob(['x']), { status: 500, statusText: 'x' });
+    await settle();
+    await fixture.whenStable();
+
+    expect(toastsOf()).toEqual([['error', 'No se pudo exportar el CSV.']]);
   });
 });

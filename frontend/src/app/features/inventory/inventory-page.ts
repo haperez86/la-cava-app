@@ -3,8 +3,10 @@ import { Component, computed, DestroyRef, inject, signal, viewChild } from '@ang
 import { ActivatedRoute, Router } from '@angular/router';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
-import { formatIsoDate } from '../../shared/dates/business-date';
+import { businessToday, formatIsoDate } from '../../shared/dates/business-date';
+import { downloadBlob } from '../../shared/files/download-file';
 import { DEFAULT_PAGE_SIZE, Pagination } from '../../shared/pagination/pagination';
+import { ReportsService } from '../reports/reports.service';
 import { ConfirmDialog } from './confirm-dialog';
 import {
   CategoryOption,
@@ -26,6 +28,7 @@ import { LotOutForm } from './lot-out-form';
 import { OutputTypeDialog } from './output-type-dialog';
 
 export const WRITE_OFF_CONFIRM = 'Se dejarán en 0 todos los lotes vencidos. ¿Continuar?';
+export const CSV_ERROR = 'No se pudo exportar el CSV.';
 export const NO_EXPIRED_LOTS = 'No hay lotes vencidos.';
 export const INVENTORY_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 /** Espera de la búsqueda por texto antes de pedir la tabla (CA3). */
@@ -73,6 +76,7 @@ type OpenDialog = 'none' | 'entry' | 'output' | 'writeOff' | 'types';
 })
 export class InventoryPage {
   readonly #inventory = inject(InventoryService);
+  readonly #reports = inject(ReportsService);
   readonly #toast = inject(ToastService);
   readonly #router = inject(Router);
   readonly #route = inject(ActivatedRoute);
@@ -80,6 +84,7 @@ export class InventoryPage {
   protected readonly writeOffConfirm = WRITE_OFF_CONFIRM;
   protected readonly open = signal<OpenDialog>('none');
   protected readonly writingOff = signal(false);
+  protected readonly exportingCsv = signal(false);
   /** Se incrementa tras cada cambio de existencias; cada incremento recarga contadores y tabla. */
   readonly reloadTick = signal(0);
 
@@ -217,6 +222,23 @@ export class InventoryPage {
 
   protected closeTypes(): void {
     this.open.set('none');
+  }
+
+  /** HU-26 CA1: CSV de los movimientos del mes en curso (el rango libre se elige en Informes). */
+  protected async exportMovements(): Promise<void> {
+    this.exportingCsv.set(true);
+    try {
+      const { blob, filename } = await this.#reports.csv('movements', {
+        month: businessToday().slice(0, 7),
+        from: '',
+        to: '',
+      });
+      downloadBlob(blob, filename);
+    } catch (e) {
+      this.#toast.error(problemMessage(e, CSV_ERROR));
+    } finally {
+      this.exportingCsv.set(false);
+    }
   }
 
   protected askWriteOff(): void {

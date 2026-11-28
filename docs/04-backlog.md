@@ -205,10 +205,11 @@ Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Dec
 - **CA3** Migración que crea la tabla con los tipos actuales y conserva los movimientos existentes.
 - **Desviaciones:** alcance según D58. `V9__create_output_type.sql` es aditiva: siembra los 4 tipos, agrega `stock_movement.output_type_id`, completa los históricos sin cambiar su `type` y recrea el `CHECK` con `MANUAL_OUT` (verificador independiente por riesgo de datos: aprobado; `OutputTypeMigrationTest` migra V8→V9 en un esquema aparte). `consume` solo acepta `SALE` y `MANUAL_OUT`. Diálogo "Tipos de salida" en Inventario; el formulario usa `?active=true` y envía `outputTypeId`. Pendientes no bloqueantes: la prueba "Cancelar no llama a la API" es débil; faltan pruebas del 422 al registrar con tipo inactivo y del cierre del diálogo; quitar `btn small` sin estilo; el `erDiagram` de 02 no muestra `output_type`.
 
-### LCV-HU-26 · Exportaciones CSV ⬜
+### LCV-HU-26 · Exportaciones CSV ✅
 - **CA1** Exportar ventas, inventario y movimientos en CSV, copiando y adaptando Proto (`reports-page.html:9-15`, `movements-page.html:68`).
 - **CA2** Exportar el informe de caja (turno, movimientos, arqueo y conciliación por medio) en CSV.
 - **CA3** Solo el Administrador; los archivos se abren bien en Excel (UTF-8 con BOM, separador consistente).
+- **Desviaciones:** alcance según D60. `CsvWriter` copiado de Proto a `shared/csv` (BOM, `;`, CRLF, escapado y prefijo `'` contra fórmulas solo en texto; montos con punto y 2 decimales), con `CsvWriterTest`. `GET /reports/export/{sales|inventory|movements|cash}.csv` solo A; aceptan `month` o `from`/`to` (mismo tope de 366 días que D49). Ventas: una fila por factura, sin detalle por ítem. Caja: una fila por turno del periodo; un turno abierto usa el esperado en vivo. En Inventario, "Exportar movimientos (CSV)" exporta el mes en curso (el rango libre se elige en Informes). Pendientes no bloqueantes: inventario y movimientos se leen completos en memoria; `ReportsService.csv` podría moverse a `core/`/`shared/` (hoy Inventario lo importa de `features/reports`).
 
 ### LCV-HU-27 · Campana del mesero con pedidos por recoger ✅
 - **CA1** Al tocar la campana se listan los pedidos listos para recoger con número de pedido y mesa.
