@@ -172,6 +172,48 @@ describe('InventoryPage', () => {
     expect(button(`stat-filter-${key}`).getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('LCV-HU-24 CA1 a second click on the active card clears the filter', async () => {
+    button('stat-filter-out').click();
+    http.expectOne((r) => r.url === INVENTORY_URL).flush(pageOf([]));
+    await settle();
+    await fixture.whenStable();
+    button('stat-filter-out').click();
+    const request = http.expectOne((r) => r.url === INVENTORY_URL);
+    expect(request.request.params.has('state')).toBe(false);
+    expect(request.request.params.get('page')).toBe('0');
+    request.flush(pageOf(ROWS));
+    await settle();
+    await fixture.whenStable();
+    expect(root.querySelector<HTMLSelectElement>('#inv-state')!.value).toBe('');
+    expect(button('stat-filter-out').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('LCV-HU-24 CA1 "Ver todos" appears only with filters and resets every filter', async () => {
+    expect(root.querySelector('[data-testid="clear-filters"]')).toBeNull();
+    const cat = root.querySelector<HTMLSelectElement>('#inv-category')!;
+    cat.value = '7';
+    cat.dispatchEvent(new Event('change'));
+    http.expectOne((r) => r.url === INVENTORY_URL).flush(pageOf([]));
+    await settle();
+    await fixture.whenStable();
+    button('stat-filter-low').click();
+    http.expectOne((r) => r.url === INVENTORY_URL).flush(pageOf([]));
+    await settle();
+    await fixture.whenStable();
+    expect(button('clear-filters').textContent?.trim()).toBe('Ver todos');
+    button('clear-filters').click();
+    const request = http.expectOne((r) => r.url === INVENTORY_URL);
+    expect(request.request.params.has('state')).toBe(false);
+    expect(request.request.params.has('categoryId')).toBe(false);
+    expect(request.request.params.get('page')).toBe('0');
+    request.flush(pageOf(ROWS));
+    await settle();
+    await fixture.whenStable();
+    expect(root.querySelector<HTMLSelectElement>('#inv-state')!.value).toBe('');
+    expect(root.querySelector<HTMLSelectElement>('#inv-category')!.value).toBe('');
+    expect(root.querySelector('[data-testid="clear-filters"]')).toBeNull();
+  });
+
   it('CA1 the counter write-off button opens the same confirmation', async () => {
     button('write-off-expired-card').click();
     await fixture.whenStable();

@@ -195,8 +195,9 @@ Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Dec
 - **CA3** Con cantidad inicial > 0 la fecha de vencimiento es obligatoria y no puede estar en el pasado; con temporada, "Disponible hasta" es obligatoria.
 - **Desviaciones:** solo frontend; el contrato no cambia (`icon` sigue opcional). Al editar se reenvía el ícono existente para que `ProductService` no lo borre. Secciones desplegables con botón `aria-expanded` y panel `[hidden]`; el título muestra lo cargado (p. ej. "Lote inicial · 12 u., vence …") para que nada se envíe sin verse. CA3 ya existía en frontend y backend. Pendiente menor: sin prueba del foco al primer campo con error.
 
-### LCV-HU-24 · Volver a la vista completa del inventario ⬜
+### LCV-HU-24 · Volver a la vista completa del inventario ✅
 - **CA1** Tras filtrar con una tarjeta de indicador, "Ver todos" (o un segundo clic en la tarjeta activa) quita el filtro y la tabla vuelve a su estado inicial.
+- **Desviaciones:** solo frontend. Segundo clic en la tarjeta activa y botón "Ver todos" (visible con cualquier filtro) reinician estado, búsqueda, categoría, temporada y página; si se llegó con `?state=` se quita de la URL (`replaceUrl`). Pendientes no bloqueantes: al cambiar de tarjeta o de estado tras llegar con `?state=`, el parámetro viejo sigue en la URL hasta limpiar; sin prueba de que "Ver todos" borre la búsqueda.
 
 ### LCV-HU-25 · Tipos de salida configurables ⬜
 - **CA1** El Administrador crea, edita, activa/desactiva y elimina tipos de salida de inventario (D53).

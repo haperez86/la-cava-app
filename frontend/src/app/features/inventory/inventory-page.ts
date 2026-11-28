@@ -1,6 +1,6 @@
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, DestroyRef, inject, signal, viewChild } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { formatIsoDate } from '../../shared/dates/business-date';
@@ -73,6 +73,8 @@ type OpenDialog = 'none' | 'entry' | 'output' | 'writeOff';
 export class InventoryPage {
   readonly #inventory = inject(InventoryService);
   readonly #toast = inject(ToastService);
+  readonly #router = inject(Router);
+  readonly #route = inject(ActivatedRoute);
 
   protected readonly writeOffConfirm = WRITE_OFF_CONFIRM;
   protected readonly open = signal<OpenDialog>('none');
@@ -92,10 +94,14 @@ export class InventoryPage {
   protected readonly categoryId = signal<number | null>(null);
   /** Filtro inicial desde `?state=` (enlaces del dashboard, D48); un valor desconocido se ignora. */
   protected readonly state = signal<InventoryStateFilter | null>(
-    initialState(inject(ActivatedRoute).snapshot.queryParamMap.get('state')),
+    initialState(this.#route.snapshot.queryParamMap.get('state')),
   );
   protected readonly season = signal<string | null>(null);
   protected readonly page = signal(0);
+  /** Hay algún filtro activo (estado, búsqueda, categoría o temporada): muestra "Ver todos". */
+  protected readonly hasFilters = computed(
+    () => this.state() !== null || this.q().trim() !== '' || this.categoryId() !== null || this.season() !== null,
+  );
   protected readonly rows = signal<readonly InventoryRow[]>([]);
   protected readonly totalElements = signal(0);
   protected readonly loading = signal(false);
@@ -127,8 +133,31 @@ export class InventoryPage {
 
   /** CA1: un contador aplica su filtro de estado y vuelve a la primera página. */
   protected applyStat(filter: InventoryStateFilter): void {
+    if (this.state() === filter) {
+      this.clearFilters();
+      return;
+    }
     this.state.set(filter);
     this.page.set(0);
+    void this.load();
+  }
+
+  /** HU-24 CA1: "Ver todos" o un segundo clic en la tarjeta activa vuelve al estado inicial. */
+  protected clearFilters(): void {
+    clearTimeout(this.#searchTimer);
+    this.q.set('');
+    this.categoryId.set(null);
+    this.state.set(null);
+    this.season.set(null);
+    this.page.set(0);
+    if (this.#route.snapshot.queryParamMap.has('state')) {
+      void this.#router.navigate([], {
+        relativeTo: this.#route,
+        queryParams: { state: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    }
     void this.load();
   }
 
