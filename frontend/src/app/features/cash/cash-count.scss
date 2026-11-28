@@ -67,6 +67,65 @@ table {
   }
 }
 
+.recon {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.recon-title {
+  font-family: var(--font-title);
+  font-weight: 600;
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+
+// Celular primero: campo, cifras y botón en una columna.
+.recon-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+
+  .field {
+    margin: 0;
+  }
+
+  .field input {
+    width: 100%;
+  }
+}
+
+.recon-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+
+  dt {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  dd {
+    margin: 2px 0 0;
+    font-weight: 700;
+
+    &.is-exact {
+      color: var(--ok);
+    }
+
+    &.is-short {
+      color: var(--red);
+    }
+
+    &.is-over {
+      color: var(--busy);
+    }
+  }
+}
+
 .actions {
   display: flex;
   flex-direction: column;
@@ -80,6 +139,11 @@ table {
 
 
 @media (min-width: #{bp.$bp-mobile-max + 1}) {
+  .recon-row {
+    grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto;
+    align-items: end;
+  }
+
   .section-title {
     flex-direction: row;
     justify-content: space-between;

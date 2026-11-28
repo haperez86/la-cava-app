@@ -148,7 +148,7 @@ class BillingIntegrationTest extends IntegrationTest {
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errors[0].field").value("approvalCode"))
                 .andExpect(jsonPath("$.errors[0].message").value(BillingService.APPROVAL_TOO_LONG));
-        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER", "customerDoc", "1".repeat(21)))
+        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER", "transferReference", "TRF-1", "customerDoc", "1".repeat(21)))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errors[0].field").value("customerDoc"))
                 .andExpect(jsonPath("$.errors[0].message").value(BillingService.DOC_TOO_LONG));
@@ -185,7 +185,7 @@ class BillingIntegrationTest extends IntegrationTest {
         as("camila", post(pay(table)), Map.of("paymentMethod", "CARD"))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errors[0].field").value("approvalCode"));
-        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER", "customerEmail", "no-es-correo"))
+        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER", "transferReference", "TRF-1", "customerEmail", "no-es-correo"))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errors[0].field").value("customerEmail"));
         as("camila", post(pay(table)), new HashMap<String, Object>())
@@ -253,7 +253,7 @@ class BillingIntegrationTest extends IntegrationTest {
         clock.fixAt(Instant.parse("2027-01-01T06:00:00Z"));
         long table3 = createTable(3);
         createOrder(table3, wine, 1);
-        as("admin", post(pay(table3)), Map.of("paymentMethod", "TRANSFER"))
+        as("admin", post(pay(table3)), Map.of("paymentMethod", "TRANSFER", "transferReference", "TRF-3"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.number").value("LC-2027-00003"));
     }
@@ -364,7 +364,8 @@ class BillingIntegrationTest extends IntegrationTest {
         as("camila", post(pay(t1)), cash(40000)).andExpect(status().isCreated());
         as("camila", post(pay(t2)), Map.of("paymentMethod", "CARD", "approvalCode", "99"))
                 .andExpect(status().isCreated());
-        as("camila", post(pay(t3)), Map.of("paymentMethod", "TRANSFER")).andExpect(status().isCreated());
+        as("camila", post(pay(t3)), Map.of("paymentMethod", "TRANSFER", "transferReference", "TRF-9"))
+                .andExpect(status().isCreated());
 
         as("camila", get(CASH + "/current"), null)
                 .andExpect(status().isOk())
@@ -486,6 +487,49 @@ class BillingIntegrationTest extends IntegrationTest {
             as(user, post(pay(table)), cash(18000)).andExpect(status().isForbidden());
         }
         assertThat(count("SELECT count(*) FROM bill")).isZero();
+    }
+
+    @Test
+    @DisplayName("HU-32 CA1 por transferencia la referencia es obligatoria (422 en transferReference) y queda en la factura")
+    void hu32Ca1TransferReferenceRequiredAndStored() throws Exception {
+        long table = createTable(1);
+        open(100000);
+        createOrder(table, wine, 1);
+
+        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errors[0].field").value("transferReference"))
+                .andExpect(jsonPath("$.errors[0].message").value(BillingService.TRANSFER_REFERENCE_REQUIRED));
+        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER", "transferReference", "   "))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errors[0].field").value("transferReference"));
+        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER", "transferReference", "T".repeat(41)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errors[0].field").value("transferReference"))
+                .andExpect(jsonPath("$.errors[0].message").value(BillingService.TRANSFER_REFERENCE_TOO_LONG));
+        assertThat(count("SELECT count(*) FROM bill")).isZero();
+
+        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER", "transferReference", "  TRF-20261231-77 "))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.paymentMethod").value("TRANSFER"))
+                .andExpect(jsonPath("$.transferReference").value("TRF-20261231-77"));
+        assertThat(jdbcTemplate.queryForObject("SELECT transfer_reference FROM bill", String.class))
+                .isEqualTo("TRF-20261231-77");
+        as("camila", get(BILLING + "/bills/LC-2026-00001"), null)
+                .andExpect(jsonPath("$.transferReference").value("TRF-20261231-77"));
+    }
+
+    @Test
+    @DisplayName("HU-32 CA1 la referencia solo aplica a transferencias: con efectivo o datáfono se ignora")
+    void hu32Ca1ReferenceIgnoredForOtherMethods() throws Exception {
+        long table = createTable(1);
+        open(100000);
+        createOrder(table, wine, 1);
+
+        as("camila", post(pay(table)), Map.of("paymentMethod", "CARD", "approvalCode", "A-1",
+                "transferReference", "TRF-X"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.transferReference").value(nullValue()));
     }
 
     // ---------- helpers ----------

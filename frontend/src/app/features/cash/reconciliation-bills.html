@@ -1,0 +1,48 @@
+<section class="bills" aria-labelledby="recon-bills-title" data-testid="reconciliation-bills">
+  <div class="head">
+    <h4 id="recon-bills-title">Facturas del turno · {{ label() }}</h4>
+    <button type="button" class="btn small" data-testid="recon-bills-close" (click)="closed.emit()">Cerrar listado</button>
+  </div>
+
+  @if (loadError()) {
+    <p class="form-error" role="alert" data-testid="recon-bills-error">{{ loadError() }}</p>
+  }
+
+  @if (loading()) {
+    <p class="muted">Cargando facturas…</p>
+  } @else if (data(); as d) {
+    @if (d.totalElements === 0) {
+      <p class="muted" data-testid="recon-bills-empty">{{ emptyText }}</p>
+    } @else {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Factura</th>
+              <th scope="col">Hora</th>
+              <th scope="col">Mesa</th>
+              <th scope="col">{{ method() === 'CARD' ? 'Aprobación' : 'Referencia' }}</th>
+              <th scope="col" class="num">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (b of d.content; track b.number) {
+              <tr data-testid="recon-bill-row">
+                <td>
+                  <strong>{{ b.number }}</strong>
+                </td>
+                <td>{{ formatTime(b.createdAt) }}</td>
+                <td>Mesa {{ b.tableNumber }}</td>
+                <td data-testid="recon-bill-detail">{{ detailOf(b) }}</td>
+                <td class="num">
+                  <strong>{{ b.total | cop }}</strong>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <app-pagination [page]="page()" [size]="pageSize" [totalElements]="d.totalElements" (pageChange)="page.set($event)" />
+    }
+  }
+</section>

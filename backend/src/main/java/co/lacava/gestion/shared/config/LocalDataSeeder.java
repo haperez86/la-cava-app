@@ -125,15 +125,15 @@ class LocalDataSeeder implements ApplicationRunner {
                 cash.open(BigDecimal.valueOf(200000), adminId);
             }
             seedBill(tableByNumber.get(1), "laura", cashierId, adminId,
-                    new PayCommand(PaymentMethod.CASH, BigDecimal.valueOf(100000), null, "Ana Pérez", "1032456789",
-                            null),
+                    new PayCommand(PaymentMethod.CASH, BigDecimal.valueOf(100000), null, null, "Ana Pérez",
+                            "1032456789", null),
                     item("Tabla La Cava", 1, null), item("Copa de vino tinto", 2, null));
             seedBill(tableByNumber.get(3), "andres", cashierId, adminId,
-                    new PayCommand(PaymentMethod.CARD, null, "845921", null, null, null),
+                    new PayCommand(PaymentMethod.CARD, null, "845921", null, null, null, null),
                     item("Cóctel de frutos rojos", 2, null), item("Agua", 1, null));
             seedBill(tableByNumber.get(4), "laura", cashierId, adminId,
-                    new PayCommand(PaymentMethod.TRANSFER, null, null, "Restaurante Los Andes", "900123456-7",
-                            "compras@losandes.co"),
+                    new PayCommand(PaymentMethod.TRANSFER, null, null, "TRF-20261128-0457",
+                            "Restaurante Los Andes", "900123456-7", "compras@losandes.co"),
                     item("Vino botella", 1, null), item("Postre de la casa", 2, null));
         } catch (BusinessException | InvalidFieldsException e) {
             // Los datos de ejemplo nunca deben impedir el arranque local.

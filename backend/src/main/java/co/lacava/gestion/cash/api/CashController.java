@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
@@ -17,10 +18,12 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,7 +31,10 @@ import co.lacava.gestion.cash.application.CashCountInput;
 import co.lacava.gestion.cash.application.CashMovementView;
 import co.lacava.gestion.cash.application.CashService;
 import co.lacava.gestion.cash.application.CashSessionView;
+import co.lacava.gestion.cash.application.ReconciliationBillView;
 import co.lacava.gestion.cash.domain.CashMovementType;
+import co.lacava.gestion.cash.domain.ReconciledMethod;
+import co.lacava.gestion.shared.api.PageResponse;
 import co.lacava.gestion.shared.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -75,11 +81,22 @@ class CashController {
 
     @PutMapping("/current/count")
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Guarda el conteo por denominación y devuelve contado, esperado, diferencia y resultado")
+    @Operation(summary = "Guarda el conteo por denominación y lo reportado por datáfono y transferencias; devuelve "
+            + "contado, esperado, diferencias y estado por medio")
     CashSessionView saveCount(@Valid @RequestBody CountRequest request) {
         return cashService.saveCount(request.counts().stream()
                 .map(count -> new CashCountInput(count.denomination(), count.quantity()))
-                .toList());
+                .toList(), request.cardReported(), request.transferReported());
+    }
+
+    @GetMapping("/sessions/{id}/reconciliations/{method}/bills")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Facturas del turno por medio (TRANSFER o CARD), la más reciente primero, para revisarlas")
+    PageResponse<ReconciliationBillView> reconciliationBills(@PathVariable long id,
+            @PathVariable ReconciledMethod method, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return PageResponse.of(cashService.reconciliationBills(id, method, Math.max(page, 0),
+                Math.min(Math.max(size, 1), 100)), bill -> bill);
     }
 
     @PostMapping("/current/close")
@@ -109,7 +126,13 @@ class CashController {
 
     record CountRequest(
             @NotNull(message = "El conteo es obligatorio.")
-            List<@NotNull(message = "La línea del conteo es obligatoria.") @Valid CountInput> counts) {
+            List<@NotNull(message = "La línea del conteo es obligatoria.") @Valid CountInput> counts,
+            @PositiveOrZero(message = "El total reportado por datáfono no puede ser negativo.")
+            @Digits(integer = 12, fraction = 2, message = "El total reportado admite máximo 12 enteros y 2 decimales.")
+            BigDecimal cardReported,
+            @PositiveOrZero(message = "El total reportado por transferencias no puede ser negativo.")
+            @Digits(integer = 12, fraction = 2, message = "El total reportado admite máximo 12 enteros y 2 decimales.")
+            BigDecimal transferReported) {
     }
 
     record CountInput(int denomination,

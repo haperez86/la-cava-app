@@ -164,6 +164,54 @@
   </section>
 </div>
 
+@if (!session() && lastClosed(); as c) {
+  <section class="card closed-recon" aria-labelledby="closed-recon-title" data-testid="closed-reconciliations">
+    <div class="section-title"><h3 id="closed-recon-title">Datáfono y transferencias del turno</h3></div>
+    @for (r of c.reconciliations; track r.paymentMethod) {
+      <div class="order-row" [attr.data-testid]="'closed-recon-' + r.paymentMethod">
+        <span>
+          <strong>{{ r.label }}</strong>
+          <small class="muted block">
+            Esperado {{ r.expected | cop }} · Reportado {{ r.reported === null ? '—' : (r.reported | cop) }} ·
+            Diferencia {{ r.difference === null ? '—' : (r.difference | cop) }}
+          </small>
+        </span>
+        <span class="recon-actions">
+          <span
+            class="pill"
+            data-testid="closed-recon-status"
+            [class.danger]="r.result === 'SHORT'"
+            [class.busy]="r.result === 'OVER'"
+            [class.ready]="r.result === 'PENDING'"
+          >
+            {{ statusLabels[r.result] }}
+          </span>
+          @if (r.result === 'SHORT' || r.result === 'OVER') {
+            <span class="txt-amber" data-testid="closed-recon-review">Por revisar</span>
+          }
+          <button
+            type="button"
+            class="btn small"
+            [attr.data-testid]="'closed-view-bills-' + r.paymentMethod"
+            [disabled]="r.billsCount === 0"
+            (click)="toggleBills(r.paymentMethod)"
+          >
+            {{ viewingBills() === r.paymentMethod ? 'Ocultar facturas' : 'Ver facturas' }}
+          </button>
+        </span>
+      </div>
+    }
+    @if (viewingBills(); as method) {
+      <app-reconciliation-bills
+        [sessionId]="c.id"
+        [method]="method"
+        [label]="labelOf(c, method)"
+        (closed)="viewingBills.set(null)"
+      />
+    }
+  </section>
+}
+
 @if (session(); as s) {
   <app-cash-count
     [session]="s"
@@ -181,13 +229,6 @@
   />
 }
 
-@if (closing()) {
-  <app-confirm-dialog
-    heading="Cerrar turno de caja"
-    [message]="closeText()"
-    confirmLabel="Confirmar cierre"
-    [busy]="closeBusy()"
-    (confirmed)="confirmClose()"
-    (cancelled)="closing.set(null)"
-  />
+@if (closing(); as c) {
+  <app-close-dialog [session]="c" [busy]="closeBusy()" (confirmed)="confirmClose()" (cancelled)="closing.set(null)" />
 }

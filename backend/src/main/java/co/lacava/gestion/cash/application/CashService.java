@@ -3,12 +3,16 @@ package co.lacava.gestion.cash.application;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,12 +20,16 @@ import org.springframework.transaction.annotation.Transactional;
 import co.lacava.gestion.cash.domain.CashCount;
 import co.lacava.gestion.cash.domain.CashMovement;
 import co.lacava.gestion.cash.domain.CashMovementType;
+import co.lacava.gestion.cash.domain.CashReconciliation;
 import co.lacava.gestion.cash.domain.CashResult;
 import co.lacava.gestion.cash.domain.CashSession;
 import co.lacava.gestion.cash.domain.CashSessionStatus;
+import co.lacava.gestion.cash.domain.ReconciledMethod;
 import co.lacava.gestion.cash.infrastructure.CashCountRepository;
 import co.lacava.gestion.cash.infrastructure.CashMovementRepository;
+import co.lacava.gestion.cash.infrastructure.CashReconciliationRepository;
 import co.lacava.gestion.cash.infrastructure.CashSessionRepository;
+import co.lacava.gestion.cash.infrastructure.CashSessionRepository.MethodTotalsRow;
 import co.lacava.gestion.shared.error.BusinessException;
 import co.lacava.gestion.users.domain.AppUser;
 import co.lacava.gestion.users.infrastructure.AppUserRepository;
@@ -37,6 +45,10 @@ public class CashService {
     public static final String INVALID_DENOMINATION = "El arqueo incluye una denominación no válida.";
     public static final String DUPLICATE_DENOMINATION = "El arqueo tiene denominaciones repetidas.";
     public static final String NEGATIVE_QUANTITY = "La cantidad contada no puede ser negativa.";
+    public static final String NEGATIVE_REPORTED = "El total reportado no puede ser negativo.";
+    public static final String REPORTED_TOO_LARGE = "El total reportado supera el máximo permitido.";
+    public static final String RECONCILIATION_REQUIRED = "Registra el total reportado de %s antes de cerrar el turno.";
+    public static final String SESSION_NOT_FOUND = "El turno no existe.";
 
     /** Denominaciones del arqueo en pesos (las mismas de Proto). */
     public static final List<Integer> DENOMINATIONS = List.of(
@@ -44,18 +56,37 @@ public class CashService {
 
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     private static final BigDecimal MAX_CASH = new BigDecimal("999999999999");
+    /** Medio sin facturas en el turno. */
+    private static final MethodTotalsRow NO_BILLS = new MethodTotalsRow() {
+        @Override
+        public String getPaymentMethod() {
+            return null;
+        }
+
+        @Override
+        public BigDecimal getTotal() {
+            return ZERO;
+        }
+
+        @Override
+        public long getBillsCount() {
+            return 0;
+        }
+    };
 
     private final CashSessionRepository sessions;
     private final CashMovementRepository movements;
     private final CashCountRepository counts;
+    private final CashReconciliationRepository reconciliations;
     private final AppUserRepository users;
     private final Clock clock;
 
     public CashService(CashSessionRepository sessions, CashMovementRepository movements, CashCountRepository counts,
-            AppUserRepository users, Clock clock) {
+            CashReconciliationRepository reconciliations, AppUserRepository users, Clock clock) {
         this.sessions = sessions;
         this.movements = movements;
         this.counts = counts;
+        this.reconciliations = reconciliations;
         this.users = users;
         this.clock = clock;
     }
@@ -110,10 +141,17 @@ public class CashService {
         return CashMovementView.from(movement);
     }
 
-    /** Guarda (o reemplaza) el conteo por denominación del turno abierto y devuelve contado, esperado y diferencia. */
+    /**
+     * Guarda (o reemplaza) el conteo por denominación del turno abierto junto con lo reportado por datáfono y
+     * transferencias (D55; {@code null} = pendiente, borra lo guardado) y devuelve contado, esperado y diferencias.
+     */
     @Transactional
-    public CashSessionView saveCount(List<CashCountInput> inputs) {
+    public CashSessionView saveCount(List<CashCountInput> inputs, BigDecimal cardReported,
+            BigDecimal transferReported) {
         CashSession session = openSessionForUpdate();
+        Map<ReconciledMethod, BigDecimal> reported = new EnumMap<>(ReconciledMethod.class);
+        reported.put(ReconciledMethod.CARD, checkReported(cardReported));
+        reported.put(ReconciledMethod.TRANSFER, checkReported(transferReported));
         Map<Integer, Integer> quantities = new HashMap<>();
         for (CashCountInput input : inputs) {
             if (input == null || !DENOMINATIONS.contains(input.denomination())) {
@@ -136,13 +174,19 @@ public class CashService {
         counts.saveAll(DENOMINATIONS.stream()
                 .map(d -> new CashCount(session.getId(), d, quantities.getOrDefault(d, 0)))
                 .toList());
+        Map<ReconciledMethod, MethodTotalsRow> totals = billTotals(session.getId());
+        Map<ReconciledMethod, CashReconciliation> saved = savedReconciliations(session.getId());
+        for (ReconciledMethod method : ReconciledMethod.values()) {
+            saveReconciliation(saved, session.getId(), method, reported.get(method), totals);
+        }
         // El delete limpia el contexto de persistencia: se vuelve a leer el turno (ya bloqueado) para armar la vista.
         return view(openSessionForUpdate());
     }
 
     /**
-     * Cierra el turno con el último conteo guardado; sin conteo responde 409. La diferencia no bloquea el cierre:
-     * se guarda con esperado y contado.
+     * Cierra el turno con el último conteo guardado; sin conteo responde 409, y también si un medio con facturas en
+     * el turno no tiene reportado (CA3 de HU-32). Las diferencias no bloquean: se recalculan y quedan guardadas por
+     * turno y medio, y la del efectivo con esperado y contado.
      */
     @Transactional
     public CashSessionView close(long userId) {
@@ -150,6 +194,28 @@ public class CashService {
         List<CashCount> savedCounts = counts.findForSession(session.getId());
         if (savedCounts.isEmpty()) {
             throw BusinessException.conflict(COUNT_REQUIRED);
+        }
+        Map<ReconciledMethod, CashReconciliation> saved = savedReconciliations(session.getId());
+        Map<ReconciledMethod, MethodTotalsRow> totals = billTotals(session.getId());
+        // Un medio sin facturas no necesita reporte (cierra con 0); uno con facturas y sin reportado bloquea.
+        List<String> missing = new ArrayList<>();
+        for (ReconciledMethod method : ReconciledMethod.values()) {
+            if (!saved.containsKey(method) && totals.getOrDefault(method, NO_BILLS).getBillsCount() > 0) {
+                missing.add(method.getLabel());
+            }
+        }
+        if (!missing.isEmpty()) {
+            throw BusinessException.conflict(RECONCILIATION_REQUIRED.formatted(String.join(" y ", missing)));
+        }
+        for (ReconciledMethod method : ReconciledMethod.values()) {
+            MethodTotalsRow live = totals.getOrDefault(method, NO_BILLS);
+            CashReconciliation row = saved.get(method);
+            if (row == null) {
+                reconciliations.save(new CashReconciliation(session.getId(), method, live.getTotal(), ZERO,
+                        (int) live.getBillsCount()));
+            } else {
+                row.reconcile(live.getTotal(), row.getReported(), (int) live.getBillsCount());
+            }
         }
         session.close(user(userId), clock.instant(), expectedCash(session), counted(savedCounts));
         return view(session);
@@ -211,7 +277,90 @@ public class CashService {
                 session.getOpenedAt(), session.getOpenedBy().getFullName(), session.getClosedAt(),
                 session.getClosedBy() == null ? null : session.getClosedBy().getFullName(),
                 cashBillsTotal(session), cashIn, cashOut, expected, counted, difference, result,
-                savedCounts.stream().map(CashCountView::from).toList(), movementViews);
+                savedCounts.stream().map(CashCountView::from).toList(), movementViews,
+                reconciliationViews(session, closed));
+    }
+
+    /**
+     * Conciliación de datáfono y transferencias (D55). Con el turno cerrado se muestran los valores guardados;
+     * abierto, el esperado sale de las facturas actuales y el reportado es el último guardado.
+     */
+    private List<CashSessionView.Reconciliation> reconciliationViews(CashSession session, boolean closed) {
+        Map<ReconciledMethod, MethodTotalsRow> totals = billTotals(session.getId());
+        Map<ReconciledMethod, CashReconciliation> saved = savedReconciliations(session.getId());
+        List<CashSessionView.Reconciliation> views = new ArrayList<>();
+        for (ReconciledMethod method : ReconciledMethod.values()) {
+            CashReconciliation row = saved.get(method);
+            MethodTotalsRow live = totals.getOrDefault(method, NO_BILLS);
+            BigDecimal expected = closed && row != null ? row.getExpected() : live.getTotal();
+            long billsCount = closed && row != null ? row.getBillsCount() : live.getBillsCount();
+            // Sin reportado guardado, un medio sin facturas cuenta como 0 reportado; con facturas queda pendiente.
+            BigDecimal reported = row != null ? row.getReported() : (live.getBillsCount() == 0 ? ZERO : null);
+            BigDecimal difference = reported == null ? null : reported.subtract(expected);
+            views.add(new CashSessionView.Reconciliation(method, method.getLabel(), expected, reported, difference,
+                    CashResult.ofReconciliation(reported, expected), billsCount));
+        }
+        return views;
+    }
+
+    /** Facturas del turno de un medio, de la más reciente a la más antigua, paginadas (CA4 de HU-32). */
+    @Transactional(readOnly = true)
+    public Page<ReconciliationBillView> reconciliationBills(long sessionId, ReconciledMethod method, int page,
+            int size) {
+        if (!sessions.existsById(sessionId)) {
+            throw BusinessException.notFound(SESSION_NOT_FOUND);
+        }
+        return sessions.billsByMethod(sessionId, method.name(), PageRequest.of(page, size))
+                .map(b -> new ReconciliationBillView(b.getNumber(), b.getCreatedAt(), b.getTableNumber(),
+                        b.getTotal(), b.getApprovalCode(), b.getTransferReference()));
+    }
+
+    private void saveReconciliation(Map<ReconciledMethod, CashReconciliation> saved, long sessionId,
+            ReconciledMethod method, BigDecimal reported, Map<ReconciledMethod, MethodTotalsRow> totals) {
+        MethodTotalsRow live = totals.getOrDefault(method, NO_BILLS);
+        CashReconciliation row = saved.get(method);
+        if (reported == null) {
+            // Vacío: vuelve a quedar pendiente y el cierre lo seguirá exigiendo si hay facturas.
+            if (row != null) {
+                reconciliations.delete(row);
+                saved.remove(method);
+            }
+            return;
+        }
+        if (row == null) {
+            reconciliations.save(new CashReconciliation(sessionId, method, live.getTotal(), reported,
+                    (int) live.getBillsCount()));
+        } else {
+            row.reconcile(live.getTotal(), reported, (int) live.getBillsCount());
+        }
+    }
+
+    private Map<ReconciledMethod, CashReconciliation> savedReconciliations(long sessionId) {
+        Map<ReconciledMethod, CashReconciliation> saved = new EnumMap<>(ReconciledMethod.class);
+        reconciliations.findForSession(sessionId).forEach(row -> saved.put(row.getPaymentMethod(), row));
+        return saved;
+    }
+
+    private Map<ReconciledMethod, MethodTotalsRow> billTotals(long sessionId) {
+        Map<ReconciledMethod, MethodTotalsRow> totals = new EnumMap<>(ReconciledMethod.class);
+        sessions.totalsByReconciledMethod(sessionId)
+                .forEach(row -> totals.put(ReconciledMethod.valueOf(row.getPaymentMethod()), row));
+        return totals;
+    }
+
+    /** Total reportado válido y con 2 decimales, o {@code null} si se dejó vacío (pendiente). */
+    private static BigDecimal checkReported(BigDecimal reported) {
+        if (reported == null) {
+            return null;
+        }
+        BigDecimal value = reported.setScale(2, RoundingMode.HALF_UP);
+        if (value.signum() < 0) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, NEGATIVE_REPORTED);
+        }
+        if (value.compareTo(MAX_CASH) > 0) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, REPORTED_TOO_LARGE);
+        }
+        return value;
     }
 
     private static BigDecimal counted(List<CashCount> savedCounts) {

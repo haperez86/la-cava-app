@@ -31,6 +31,8 @@ export interface PayRequest {
   readonly paymentMethod: PaymentMethod;
   readonly receivedAmount?: number;
   readonly approvalCode?: string;
+  /** Referencia bancaria: obligatoria con `TRANSFER` (HU-32, D55). */
+  readonly transferReference?: string;
   readonly customerName?: string;
   readonly customerDoc?: string;
   readonly customerEmail?: string;
@@ -64,6 +66,8 @@ export interface Bill {
   readonly tableNumber: number;
   readonly paymentMethod: PaymentMethod;
   readonly approvalCode: string | null;
+  /** Referencia bancaria de una factura por transferencia (HU-32); ausente en facturas anteriores. */
+  readonly transferReference?: string | null;
   readonly receivedAmount: number | null;
   readonly changeAmount: number | null;
   readonly total: number;

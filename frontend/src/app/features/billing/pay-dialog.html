@@ -59,6 +59,22 @@
         </div>
       }
 
+      @if (isTransfer()) {
+        <div class="field">
+          <label for="pay-reference">Referencia de la transferencia *</label>
+          <input
+            id="pay-reference"
+            placeholder="Ej. TRF-20261128-0457"
+            autocomplete="off"
+            [formField]="payForm.transferReference"
+            [attr.aria-invalid]="!!errorOf(payForm.transferReference)"
+          />
+          @if (errorOf(payForm.transferReference); as error) {
+            <p class="field-error" data-testid="error-reference">{{ error }}</p>
+          }
+        </div>
+      }
+
       <div class="form2">
         <div class="field">
           <label for="pay-name">Nombre del cliente (opcional)</label>

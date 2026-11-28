@@ -34,6 +34,7 @@ const SESSION = {
   result: null,
   counts: [],
   movements: [],
+  reconciliations: [],
 } as CashSession;
 
 function account(tableId: number, tableNumber: number, total: number): OpenAccount {

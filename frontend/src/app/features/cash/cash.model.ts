@@ -23,6 +23,38 @@ export interface CashCountInput {
   readonly quantity: number;
 }
 
+/** Medios que se concilian en el arqueo (HU-32, D55). */
+export type ReconciledMethod = 'TRANSFER' | 'CARD';
+/** Estado de una conciliación: el resultado del efectivo más `PENDING` (sin reportado). */
+export type ReconciliationStatus = CashResult | 'PENDING';
+
+/** Conciliación de un medio: esperado = facturas del turno; `reported` y `difference` son null si está pendiente. */
+export interface Reconciliation {
+  readonly paymentMethod: ReconciledMethod;
+  readonly label: string;
+  readonly expected: number;
+  readonly reported: number | null;
+  readonly difference: number | null;
+  readonly result: ReconciliationStatus;
+  readonly billsCount: number;
+}
+
+/** Cuerpo opcional del conteo con lo reportado por el datáfono y por el banco; null = pendiente. */
+export interface ReportedTotals {
+  readonly cardReported: number | null;
+  readonly transferReported: number | null;
+}
+
+/** Factura del turno de un medio, para revisarla una por una (CA4 de HU-32). */
+export interface ReconciliationBill {
+  readonly number: string;
+  readonly createdAt: string;
+  readonly tableNumber: number;
+  readonly total: number;
+  readonly approvalCode: string | null;
+  readonly transferReference: string | null;
+}
+
 /** GET /cash/current y respuestas de apertura, conteo y cierre (docs/03-api.md, D44). */
 export interface CashSession {
   readonly id: number;
@@ -42,6 +74,8 @@ export interface CashSession {
   readonly result: CashResult | null;
   readonly counts: readonly CashCount[];
   readonly movements: readonly CashMovement[];
+  /** Datáfono y transferencias (HU-32, D55), transferencias primero. */
+  readonly reconciliations: readonly Reconciliation[];
 }
 
 export interface CashMovementRequest {
@@ -60,6 +94,18 @@ export const CASH_RESULT_LABELS: Record<CashResult, string> = {
   SHORT: 'Faltante',
   OVER: 'Sobrante',
 };
+
+export const RECONCILIATION_STATUS_LABELS: Record<ReconciliationStatus, string> = {
+  PENDING: 'Pendiente',
+  EXACT: 'Exacto',
+  SHORT: 'Faltante',
+  OVER: 'Sobrante',
+};
+
+/** Estado de una conciliación: misma regla que `CashResult.ofReconciliation` del backend. */
+export function reconciliationStatusOf(reported: number | null, expected: number): ReconciliationStatus {
+  return reported === null ? 'PENDING' : resultOf(reported - expected);
+}
 
 /** Resultado de una diferencia (contado - esperado): misma regla que `CashResult.of` del backend. */
 export function resultOf(difference: number): CashResult {

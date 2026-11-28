@@ -5,24 +5,25 @@ import { refreshOnOrderChange, refreshOnReconnect } from '../../core/notificatio
 import { ToastService } from '../../core/notifications/toast.service';
 import { formatBusinessDateTime } from '../../shared/dates/business-date';
 import { CopCurrencyPipe, formatCop } from '../../shared/pipes/cop-currency.pipe';
-import { ConfirmDialog } from '../inventory/confirm-dialog';
 import { CashCount, blockNegativeKeys } from './cash-count';
 import { CashMovementForm } from './cash-movement-form';
-import { CASH_RESULT_LABELS, CashMovement, CashResult, CashSession, resultOf } from './cash.model';
+import { CloseDialog, closeMessage } from './close-dialog';
+import { ReconciliationBills } from './reconciliation-bills';
+import {
+  CASH_RESULT_LABELS,
+  CashMovement,
+  CashResult,
+  CashSession,
+  ReconciledMethod,
+  RECONCILIATION_STATUS_LABELS,
+  resultOf,
+} from './cash.model';
 import { CashService } from './cash.service';
 
 export const OPENING_INVALID = 'La base inicial debe ser mayor que cero.';
 export const NO_OPEN_SHIFT = 'No hay un turno de caja abierto.';
 
-/** Mensaje de la confirmación de cierre: esperado, contado, diferencia y resultado del conteo guardado. */
-export function closeMessage(session: CashSession): string {
-  const result = session.result ? CASH_RESULT_LABELS[session.result] : '';
-  return (
-    `Efectivo esperado: ${formatCop(session.expectedCash)}. ` +
-    `Efectivo contado: ${formatCop(session.countedCash)}. ` +
-    `Diferencia: ${formatCop(session.difference)} (${result}).`
-  );
-}
+export { closeMessage };
 
 /**
  * Arqueo de caja `/arqueo` (HU-33, D52, D56; solo el Administrador): un solo bloque de tarjetas arriba (estado, base,
@@ -31,7 +32,7 @@ export function closeMessage(session: CashSession): string {
  */
 @Component({
   selector: 'app-arqueo-page',
-  imports: [FormField, CashMovementForm, CashCount, ConfirmDialog, CopCurrencyPipe],
+  imports: [FormField, CashMovementForm, CashCount, CloseDialog, ReconciliationBills, CopCurrencyPipe],
   templateUrl: './arqueo-page.html',
   styleUrl: './arqueo-page.scss',
 })
@@ -55,6 +56,9 @@ export class ArqueoPage {
   /** Turno con el conteo ya guardado que espera la confirmación del cierre. */
   protected readonly closing = signal<CashSession | null>(null);
   protected readonly closeBusy = signal(false);
+  protected readonly statusLabels = RECONCILIATION_STATUS_LABELS;
+  /** Medio del turno cerrado cuyo listado de facturas está abierto (CA4 de HU-32). */
+  protected readonly viewingBills = signal<ReconciledMethod | null>(null);
 
   /** Total contado en vivo que reporta el conteo; alimenta las tarjetas de arriba. */
   protected readonly liveCounted = signal(0);
@@ -95,10 +99,6 @@ export class ArqueoPage {
   });
   /** El formulario de apertura se ve sin turno, salvo recién cerrado hasta pulsar "Abrir nuevo turno". */
   protected readonly showOpeningForm = computed(() => !this.lastClosed() || this.reopening());
-  protected readonly closeText = computed(() => {
-    const session = this.closing();
-    return session ? closeMessage(session) : '';
-  });
 
   constructor() {
     void this.load();
@@ -122,7 +122,16 @@ export class ArqueoPage {
     }
   }
 
+  protected toggleBills(method: ReconciledMethod): void {
+    this.viewingBills.update((current) => (current === method ? null : method));
+  }
+
+  protected labelOf(session: CashSession, method: ReconciledMethod): string {
+    return session.reconciliations.find((r) => r.paymentMethod === method)?.label ?? '';
+  }
+
   protected startNewShift(): void {
+    this.viewingBills.set(null);
     this.reopening.set(true);
     setTimeout(() => document.getElementById('cash-opening')?.focus());
   }

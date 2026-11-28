@@ -15,6 +15,8 @@ import {
   EMAIL_INVALID,
   RECEIVED_BELOW_TOTAL,
   RECEIVED_DECIMALS,
+  TRANSFER_REFERENCE_MAX_LENGTH,
+  TRANSFER_REFERENCE_REQUIRED,
   changeOf,
 } from './pay-dialog';
 
@@ -387,6 +389,75 @@ describe('OpenAccounts (LCV-HU-17)', () => {
     expect(text('[data-testid="paid-approval"]')).toBe('A-99');
     expect($('[data-testid="paid-received"]')).toBeNull();
     expect($('[data-testid="paid-change"]')).toBeNull();
+  });
+
+  it('HU-32 CA1 the transfer reference field only appears with Transferencia and is required before sending', async () => {
+    await openDialog();
+    expect($('#pay-reference')).toBeNull();
+
+    await select('#pay-method', 'TRANSFER');
+    expect($('#pay-reference')).not.toBeNull();
+    expect($('#pay-received')).toBeNull();
+
+    await click('[data-testid="confirm-pay"]');
+    expect(text('[data-testid="error-reference"]')).toBe(TRANSFER_REFERENCE_REQUIRED);
+    http.expectNone(payUrl(7));
+
+    await type('#pay-reference', '   ');
+    await click('[data-testid="confirm-pay"]');
+    expect(text('[data-testid="error-reference"]')).toBe(TRANSFER_REFERENCE_REQUIRED);
+    http.expectNone(payUrl(7));
+
+    await type('#pay-reference', 'T'.repeat(TRANSFER_REFERENCE_MAX_LENGTH + 1));
+    await click('[data-testid="confirm-pay"]');
+    expect(text('[data-testid="error-reference"]')).toContain(String(TRANSFER_REFERENCE_MAX_LENGTH));
+    http.expectNone(payUrl(7));
+
+    await select('#pay-method', 'CASH');
+    expect($('#pay-reference')).toBeNull();
+  });
+
+  it('HU-32 CA1 paying by transfer sends the trimmed reference and the receipt shows it', async () => {
+    await openDialog();
+    await select('#pay-method', 'TRANSFER');
+
+    await type('#pay-reference', '  TRF-20261128-0457 ');
+    await click('[data-testid="confirm-pay"]');
+    const request = http.expectOne(payUrl(7));
+    expect(request.request.body).toEqual({ paymentMethod: 'TRANSFER', transferReference: 'TRF-20261128-0457' });
+    request.flush({
+      ...BILL,
+      paymentMethod: 'TRANSFER',
+      receivedAmount: null,
+      changeAmount: null,
+      transferReference: 'TRF-20261128-0457',
+    });
+    await flush();
+    http.expectOne(OPEN_ACCOUNTS_URL).flush([]);
+    await flush();
+
+    expect(text('[data-testid="paid-reference"]')).toBe('TRF-20261128-0457');
+  });
+
+  it('HU-32 CA1 a 422 on transferReference is shown under the field', async () => {
+    await openDialog();
+    await select('#pay-method', 'TRANSFER');
+    await type('#pay-reference', 'TRF-1');
+
+    await click('[data-testid="confirm-pay"]');
+    http.expectOne(payUrl(7)).flush(
+      { status: 422, errors: [{ field: 'transferReference', message: 'Indica la referencia de la transferencia.' }] },
+      { status: 422, statusText: 'Unprocessable Content' },
+    );
+    await flush();
+
+    expect(text('[data-testid="error-reference"]')).toBe('Indica la referencia de la transferencia.');
+  });
+
+  it('HU-32 CA1 the 80 mm ticket prints the transfer reference only when the bill has one', () => {
+    const withReference = billHtml({ ...BILL, paymentMethod: 'TRANSFER', transferReference: 'TRF-<1>' });
+    expect(withReference).toContain('Referencia transferencia: TRF-&lt;1&gt;');
+    expect(billHtml(BILL)).not.toContain('Referencia transferencia');
   });
 
   it('HU-18 CA1 a printing failure shows an error toast', async () => {

@@ -1,10 +1,14 @@
 package co.lacava.gestion.cash.infrastructure;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -31,4 +35,50 @@ public interface CashSessionRepository extends JpaRepository<CashSession, Long> 
              WHERE cash_session_id = :sessionId AND payment_method = 'CASH'
             """)
     BigDecimal sumCashBills(@Param("sessionId") Long sessionId);
+
+    /** Total y cantidad de facturas del turno por medio conciliable (D55); los medios sin facturas no aparecen. */
+    @Query(nativeQuery = true, value = """
+            SELECT payment_method AS paymentMethod, COALESCE(SUM(total), 0) AS total, COUNT(*) AS billsCount
+              FROM bill
+             WHERE cash_session_id = :sessionId AND payment_method IN ('TRANSFER', 'CARD')
+             GROUP BY payment_method
+            """)
+    List<MethodTotalsRow> totalsByReconciledMethod(@Param("sessionId") Long sessionId);
+
+    /** Facturas del turno de un medio, la más reciente primero (CA4 de HU-32); consulta nativa: cash no usa billing. */
+    @Query(nativeQuery = true, value = """
+            SELECT b.number AS number, b.created_at AS createdAt, t.number AS tableNumber, b.total AS total,
+                   b.approval_code AS approvalCode, b.transfer_reference AS transferReference
+              FROM bill b JOIN dining_table t ON t.id = b.table_id
+             WHERE b.cash_session_id = :sessionId AND b.payment_method = :method
+             ORDER BY b.created_at DESC, b.id DESC
+            """, countQuery = """
+            SELECT count(*) FROM bill WHERE cash_session_id = :sessionId AND payment_method = :method
+            """)
+    Page<BillRow> billsByMethod(@Param("sessionId") Long sessionId, @Param("method") String method,
+            Pageable pageable);
+
+    interface MethodTotalsRow {
+
+        String getPaymentMethod();
+
+        BigDecimal getTotal();
+
+        long getBillsCount();
+    }
+
+    interface BillRow {
+
+        String getNumber();
+
+        Instant getCreatedAt();
+
+        int getTableNumber();
+
+        BigDecimal getTotal();
+
+        String getApprovalCode();
+
+        String getTransferReference();
+    }
 }

@@ -41,6 +41,7 @@ function session(overrides: Partial<CashSession> = {}): CashSession {
     result: null,
     counts: [],
     movements: [],
+    reconciliations: [],
     ...overrides,
   };
 }
@@ -389,9 +390,9 @@ describe('ArqueoPage (LCV-HU-16, HU-33)', () => {
     await settle();
     await fixture.whenStable();
 
-    expect($('app-confirm-dialog')).not.toBeNull();
-    expect(text('app-confirm-dialog')).toContain('Efectivo esperado: $ 100.000');
-    expect(text('app-confirm-dialog')).toContain('Cuadre exacto');
+    expect($('app-close-dialog')).not.toBeNull();
+    expect(text('app-close-dialog')).toContain('Efectivo esperado: $ 100.000');
+    expect(text('app-close-dialog')).toContain('Cuadre exacto');
 
     await click('[data-testid="confirm-accept"]');
     http.expectOne(CASH_CLOSE_URL).flush(
@@ -416,7 +417,7 @@ describe('ArqueoPage (LCV-HU-16, HU-33)', () => {
 
     await click('[data-testid="confirm-cancel"]');
 
-    expect($('app-confirm-dialog')).toBeNull();
+    expect($('app-close-dialog')).toBeNull();
     expect(text('[data-testid="cash-status"]')).toBe('Abierto');
   });
 

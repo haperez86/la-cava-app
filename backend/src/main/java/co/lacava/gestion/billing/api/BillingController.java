@@ -58,7 +58,7 @@ class BillingController {
     BillView pay(@PathVariable long tableId, @Valid @RequestBody PayRequest request,
             @AuthenticationPrincipal Jwt jwt) {
         return billing.pay(tableId, new PayCommand(request.paymentMethod(), request.receivedAmount(),
-                request.approvalCode(), request.customerName(), request.customerDoc(), request.customerEmail()),
+                request.approvalCode(), request.transferReference(), request.customerName(), request.customerDoc(), request.customerEmail()),
                 CurrentUser.id(jwt));
     }
 
@@ -82,6 +82,7 @@ class BillingController {
             @NotNull(message = "Selecciona el medio de pago.") PaymentMethod paymentMethod,
             BigDecimal receivedAmount,
             String approvalCode,
+            String transferReference,
             String customerName,
             String customerDoc,
             String customerEmail) {

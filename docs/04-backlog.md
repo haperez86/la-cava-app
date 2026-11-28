@@ -236,11 +236,12 @@ Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Dec
 - **CA3** El resumen "Total contado / Efectivo esperado / Diferencia / Resultado" se muestra en la parte superior de la página, como en Proto.
 - **Desviaciones:** alcance según D54. Base `@Positive` en DTO y servicio ("La base inicial debe ser mayor que cero."); cantidad del conteo `@Min(0)` en DTO además del servicio. En Signal Forms se usa el validador `min()` (el atributo `min=` con `[formField]` da NG8022) y los campos bloquean `- + e . ,`. El resumen del arqueo sube a "Resultado del arqueo" y se actualiza en vivo (`countedChange`). Pendientes no bloqueantes: dos bloques de tarjetas y "Efectivo esperado" repetido (se resuelve en HU-33); `blockNegativeKeys` bloquea atajos con Ctrl/Meta; destello inicial de "Faltante" (`liveCounted` arranca en 0); prueba directa del servicio con cantidad negativa.
 
-### LCV-HU-32 · Conciliación de datáfono y transferencias ⬜
+### LCV-HU-32 · Conciliación de datáfono y transferencias ✅
 - **CA1** Al cobrar por transferencia la referencia bancaria es obligatoria y queda en la factura (D55).
 - **CA2** En el arqueo el Administrador digita lo reportado por datáfono y por transferencias; se muestra esperado (facturas del turno por medio), reportado, diferencia y estado (Pendiente, Exacto, Faltante, Sobrante).
 - **CA3** El cierre se bloquea si un medio con facturas en el turno no tiene reportado; las diferencias no bloquean y quedan guardadas por turno y medio.
 - **CA4** Listado de facturas del turno por medio para revisarlas una por una.
+- **Desviaciones:** alcance según D55, copiado y adaptado de Proto; verificador independiente (migración y contrato de cobro): aprobado. `V11__create_cash_reconciliation.sql` agrega `bill.transfer_reference` (sin CHECK, para no invalidar facturas previas; la obligatoriedad la impone el servicio) y la tabla `cash_reconciliation` (PK turno+medio). El esperado sale de las facturas del turno con consulta nativa (`cash` no depende de `billing`) y se recalcula al cerrar bajo el bloqueo del turno. Cierre sin reportado de un medio con facturas → **409** (no 422 como Proto), igual que `COUNT_REQUIRED`. Un medio sin facturas ni reportado se muestra "Exacto" y se guarda en 0. Diálogo de cierre propio (`CloseDialog`). Pendientes no bloqueantes: prueba del medio inválido (CASH) en el listado y del cierre con medio en 0; líneas de más de 120 caracteres en billing.
 - Copiar y adaptar de Proto: `V7__create_cash_reconciliation.sql`, `CashReconciliation`, `CashResult.ofReconciliation`, `CashService.close`. Partir en encargo backend y frontend.
 
 ### LCV-HU-33 · Caja y Arqueo según la demo ✅

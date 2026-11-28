@@ -95,6 +95,9 @@ Los avisos de `ORDER_CREATED` van a cada usuario activo con rol `KITCHEN`.
 ### cash_session, cash_movement, cash_count
 Igual que en Proto: un solo turno `OPEN` (índice único parcial), base, apertura y cierre, esperado/contado/diferencia, movimientos `IN`/`OUT` con concepto y conteo por denominación.
 
+### cash_reconciliation (HU-32, D55)
+Conciliación de datáfono y transferencias por turno (V11). PK `(cash_session_id, payment_method)` con `payment_method` en `TRANSFER`, `CARD`; `expected` = suma de las facturas del turno por ese medio, `reported` = lo que digita el Administrador (datáfono: cierre de lote; transferencias: extracto del banco), `difference` = `reported − expected` (CHECK), `bills_count`; todos `NUMERIC(14,2)` salvo el conteo. No hay fila mientras el reportado está pendiente. Al guardar el arqueo se crea o actualiza (o se borra si se deja vacío); al cerrar se recalcula el esperado y los medios sin facturas ni reportado cierran con 0. El estado (Pendiente, Exacto, Faltante, Sobrante) se calcula y no se guarda.
+
 ### bill (factura)
 | Columna | Tipo | Reglas |
 |---|---|---|
@@ -104,7 +107,8 @@ Igual que en Proto: un solo turno `OPEN` (índice único parcial), base, apertur
 | cash_session_id | FK | |
 | cashier_id | FK → app_user | |
 | payment_method | `CASH`, `TRANSFER`, `CARD` | |
-| approval_code | varchar(30) | obligatorio si `CARD` |
+| approval_code | varchar(40) | obligatorio si `CARD` (V10 lo ensancha a 40) |
+| transfer_reference | varchar(40) | referencia bancaria; la exige el servicio de cobro si `TRANSFER` (V11, HU-32, D55); sin CHECK para no invalidar facturas previas |
 | received_amount, change_amount | numeric(14,2) | solo `CASH` |
 | total | numeric(14,2) | |
 | customer_name, customer_doc, customer_email | varchar | opcionales |

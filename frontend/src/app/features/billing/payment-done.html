@@ -30,6 +30,11 @@
         <span>Aprobación</span><strong data-testid="paid-approval">{{ bill().approvalCode }}</strong>
       </div>
     }
+    @if (bill().transferReference) {
+      <div class="order-row">
+        <span>Referencia</span><strong data-testid="paid-reference">{{ bill().transferReference }}</strong>
+      </div>
+    }
     <div class="total-line">
       <span>Total</span><span data-testid="paid-total">{{ bill().total | cop }}</span>
     </div>
