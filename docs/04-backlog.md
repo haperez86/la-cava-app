@@ -209,9 +209,10 @@ Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Dec
 - **CA2** Exportar el informe de caja (turno, movimientos, arqueo y conciliación por medio) en CSV.
 - **CA3** Solo el Administrador; los archivos se abren bien en Excel (UTF-8 con BOM, separador consistente).
 
-### LCV-HU-27 · Campana del mesero con pedidos por recoger ⬜
+### LCV-HU-27 · Campana del mesero con pedidos por recoger ✅
 - **CA1** Al tocar la campana se listan los pedidos listos para recoger con número de pedido y mesa.
 - **CA2** Desde la lista se marca "Entregado" y el contador de la campana se actualiza.
+- **Desviaciones:** solo frontend, con los endpoints existentes. La campana del mesero abre una hoja (móvil) o desplegable (escritorio) con los avisos `ORDER_READY` sin leer, deduplicados por pedido; el contador es el tamaño de esa lista. "Entregado" pasa por `NotificationService.deliverOrder` (core, sin depender de `features/orders`). Capas `--z-mobile-nav`/`--z-sheet` en `shell.scss`; la topbar sube de capa solo con la hoja abierta (corrección de la revisión: con z-index fijo tapaba los modales). Ya no navega a `/mesas#listos`. Sin verificación visual en navegador.
 
 ### LCV-HU-28 · Avisos en Preparación ⬜
 - **CA1** Al tocar el aviso (o la campana) en el tablero de Preparación se ve el mensaje completo de la notificación.
@@ -244,4 +245,10 @@ Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Dec
 - **CA4** Tras cerrar, el turno se ve "Cerrado" con su resultado y el botón "Abrir nuevo turno".
 - **CA5** Formulario de movimiento en orden Tipo, Concepto, Valor; en el cobro, aprobación de datáfono hasta 40 caracteres y documento/NIT hasta 20.
 - **CA6** El conteo se guarda con "Guardar conteo"; "Limpiar conteo" pide confirmación (D56).
+
+### LCV-HU-34 · Menú móvil con "Más" como en Proto ⬜
+- **CA1** En celular (≤ 700 px) la barra inferior muestra como máximo 4 accesos del rol y un botón "Más"; el resto se abre en una hoja inferior con fondo oscurecido (D59).
+- **CA2** Si el rol tiene 5 accesos o menos, se muestran todos y no aparece "Más".
+- **CA3** La hoja se cierra al elegir una opción, al tocar el fondo o con Escape; el botón "Más" usa `aria-expanded` y `aria-controls`.
+- **CA4** En tablet y escritorio la navegación no cambia (barra lateral).
 

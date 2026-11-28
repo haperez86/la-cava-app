@@ -1,0 +1,54 @@
+<button
+  #trigger
+  type="button"
+  class="bell"
+  data-testid="bell"
+  aria-haspopup="dialog"
+  aria-controls="waiter-bell-panel"
+  [attr.aria-expanded]="open()"
+  [attr.aria-label]="label()"
+  (click)="toggle()"
+>
+  <app-icon name="bell" [size]="20" />
+  @if (count() > 0) {
+    <span class="bell-count" data-testid="bell-count">{{ count() }}</span>
+  }
+</button>
+
+@if (open()) {
+  <button type="button" class="backdrop" tabindex="-1" aria-hidden="true" data-testid="bell-backdrop" (click)="close()"></button>
+  <section
+    #panel
+    id="waiter-bell-panel"
+    class="panel"
+    role="dialog"
+    tabindex="-1"
+    aria-labelledby="waiter-bell-title"
+    data-testid="bell-panel"
+  >
+    <h3 id="waiter-bell-title">{{ title }}</h3>
+    @if (ready().length === 0) {
+      <p class="empty muted" data-testid="bell-empty">{{ emptyText }}</p>
+    } @else {
+      <ul class="list">
+        @for (n of ready(); track n.orderId) {
+          <li class="item" data-testid="bell-item">
+            <span class="info">
+              <b data-testid="bell-order">Pedido #{{ n.orderId }}</b>
+              <span class="pill ready" data-testid="bell-table">Mesa {{ n.tableNumber }}</span>
+            </span>
+            <button
+              type="button"
+              class="btn primary small"
+              data-testid="bell-deliver"
+              [disabled]="isBusy(n.orderId)"
+              (click)="deliver(n.orderId)"
+            >
+              Entregado
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+}

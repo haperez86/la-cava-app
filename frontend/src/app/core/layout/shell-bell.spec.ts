@@ -99,4 +99,19 @@ describe('Shell bell (LCV-HU-14)', () => {
     const root = await open('ADMIN');
     expect(root.querySelector('[data-testid="bell"]')).toBeNull();
   });
+
+  it('HU-27 the topbar gets the elevation class only while the bell sheet is open', async () => {
+    const root = await open('WAITER');
+    const topbar = root.querySelector<HTMLElement>('.topbar')!;
+    const bell = root.querySelector<HTMLButtonElement>('[data-testid="bell"]')!;
+    expect(topbar.classList.contains('sheet-open')).toBe(false);
+
+    bell.click();
+    harness.detectChanges();
+    expect(topbar.classList.contains('sheet-open')).toBe(true);
+
+    bell.click();
+    harness.detectChanges();
+    expect(topbar.classList.contains('sheet-open')).toBe(false);
+  });
 });

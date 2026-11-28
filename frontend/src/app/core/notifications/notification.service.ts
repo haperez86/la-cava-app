@@ -8,6 +8,7 @@ import { ToastService } from './toast.service';
 
 export const UNREAD_URL = '/api/v1/notifications/unread';
 export const readNotificationUrl = (id: number) => `/api/v1/notifications/${id}/read`;
+export const deliverOrderUrl = (orderId: number) => `/api/v1/orders/${orderId}/deliver`;
 export const VIBRATION_PATTERN_MS: readonly number[] = [200, 100, 200];
 
 /**
@@ -40,6 +41,19 @@ export class NotificationService {
       this.#unread.set(await firstValueFrom(this.#http.get<AppNotification[]>(UNREAD_URL)));
     } catch {
       // Sin conexión: se conserva lo que ya hay; se reintenta al reconectar.
+    }
+  }
+
+  /**
+   * HU-27: "Entregado" desde la campana (`POST /orders/{id}/deliver`, el mismo de HU-14; el backend marca leídos sus
+   * avisos). Con éxito o error (p. ej. 409) se recarga `unread` para que el contador refleje el servidor; el error se
+   * propaga al llamador.
+   */
+  async deliverOrder(orderId: number): Promise<void> {
+    try {
+      await firstValueFrom(this.#http.post<unknown>(deliverOrderUrl(orderId), null));
+    } finally {
+      await this.load();
     }
   }
 

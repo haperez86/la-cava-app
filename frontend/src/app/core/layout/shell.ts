@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -10,10 +10,11 @@ import { SseClient } from '../notifications/sse-client';
 import { BrandLogo } from '../../shared/brand/brand-logo';
 import { Icon } from '../../shared/icons/icon';
 import { NavItem, navItemsFor, navLabel } from './nav-items';
+import { WaiterBell } from './waiter-bell';
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, BrandLogo],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, BrandLogo, WaiterBell],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
 })
@@ -33,10 +34,10 @@ export class Shell {
   );
   /** HU-14: campana con los avisos no leídos (mesero, D42, y Preparación, D43). */
   protected readonly isWaiter = computed(() => this.#auth.role() === 'WAITER');
-  /** HU-15 (D43): Preparación también ve la campana; lleva al tablero. */
+  /** HU-15 (D43): Preparación también ve la campana (enlace al tablero); la del mesero es `app-waiter-bell` (HU-27). */
   protected readonly hasBell = computed(() => this.#auth.role() === 'WAITER' || this.#auth.role() === 'KITCHEN');
-  protected readonly bellLink = computed(() => (this.isWaiter() ? '/mesas' : '/preparacion'));
-  protected readonly bellFragment = computed(() => (this.isWaiter() ? 'listos' : undefined));
+  /** Hoja de la campana abierta: eleva la topbar sobre la barra móvil solo entonces (no tapa los modales). */
+  protected readonly bellOpen = signal(false);
   protected readonly unreadCount = inject(NotificationService).count;
   protected readonly bellLabel = computed(() => {
     const n = this.unreadCount();

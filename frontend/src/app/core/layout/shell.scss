@@ -1,5 +1,12 @@
 @use 'styles/breakpoints' as bp;
 
+:host {
+  // Capas compartidas: la barra móvil, el telón y las hojas inferiores (campana del mesero; HU-34 "Más") usan estas.
+  --z-mobile-nav: 5;
+  --z-sheet-backdrop: 19;
+  --z-sheet: 20;
+}
+
 .app {
   display: grid;
   grid-template-columns: var(--side-width) minmax(0, 1fr);
@@ -166,6 +173,11 @@
     justify-content: flex-end;
   }
 
+  // La topbar es contexto de apilamiento: solo con la hoja de la campana abierta se eleva sobre la barra inferior.
+  .topbar.sheet-open {
+    z-index: var(--z-sheet);
+  }
+
   .crumb {
     display: none;
   }
@@ -189,7 +201,7 @@
     left: 0;
     right: 0;
     width: 100%;
-    z-index: 5;
+    z-index: var(--z-mobile-nav);
     justify-content: space-around;
     background: var(--white);
     border-top: 1px solid var(--line);
