@@ -6,6 +6,8 @@ export interface Toast {
   readonly id: number;
   readonly kind: ToastKind;
   readonly message: string;
+  /** Si existe, el toast es tocable (HU-28): al tocarlo se cierra y se ejecuta (p. ej. abrir la lista de avisos). */
+  readonly onSelect?: () => void;
 }
 
 const DEFAULT_DURATION_MS = 4500;
@@ -17,9 +19,9 @@ export class ToastService {
   readonly toasts = this.#toasts.asReadonly();
   #nextId = 1;
 
-  show(message: string, kind: ToastKind = 'info', durationMs = DEFAULT_DURATION_MS): number {
+  show(message: string, kind: ToastKind = 'info', durationMs = DEFAULT_DURATION_MS, onSelect?: () => void): number {
     const id = this.#nextId++;
-    this.#toasts.update((list) => [...list, { id, kind, message }]);
+    this.#toasts.update((list) => [...list, { id, kind, message, ...(onSelect ? { onSelect } : {}) }]);
     if (durationMs > 0) {
       setTimeout(() => this.dismiss(id), durationMs);
     }

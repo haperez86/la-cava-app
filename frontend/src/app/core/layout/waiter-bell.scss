@@ -103,6 +103,25 @@
   }
 }
 
+// HU-28: aviso de Preparación (botón de ancho completo con el mensaje completo, sin recortar).
+.notice {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  min-height: 48px;
+  border-left-color: var(--amber);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  .message {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+}
+
 .info {
   display: flex;
   align-items: center;

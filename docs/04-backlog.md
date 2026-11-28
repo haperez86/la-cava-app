@@ -214,8 +214,9 @@ Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Dec
 - **CA2** Desde la lista se marca "Entregado" y el contador de la campana se actualiza.
 - **Desviaciones:** solo frontend, con los endpoints existentes. La campana del mesero abre una hoja (móvil) o desplegable (escritorio) con los avisos `ORDER_READY` sin leer, deduplicados por pedido; el contador es el tamaño de esa lista. "Entregado" pasa por `NotificationService.deliverOrder` (core, sin depender de `features/orders`). Capas `--z-mobile-nav`/`--z-sheet` en `shell.scss`; la topbar sube de capa solo con la hoja abierta (corrección de la revisión: con z-index fijo tapaba los modales). Ya no navega a `/mesas#listos`. Sin verificación visual en navegador.
 
-### LCV-HU-28 · Avisos en Preparación ⬜
+### LCV-HU-28 · Avisos en Preparación ✅
 - **CA1** Al tocar el aviso (o la campana) en el tablero de Preparación se ve el mensaje completo de la notificación.
+- **Desviaciones:** solo frontend. `app-waiter-bell` se generaliza con `kind` (`waiter`/`kitchen`). Como el tablero marca leídos los `ORDER_CREATED` al llegar (D43), `NotificationService.recent` guarda los últimos 20 avisos de la sesión y la lista de Preparación sale de ahí (los leídos de sesiones anteriores no se ven). Tocar un aviso lo marca leído y lleva al tablero; el toast tocable dura 8 s y abre la lista. Corrección de la revisión: `unread`/`recent` se vacían al cerrar sesión o cambiar de usuario. Pendientes no bloqueantes: renombrar `waiter-bell` a `notification-bell`; prueba propia del cambio directo de usuario; el límite de 20 mezcla tipos de aviso.
 
 ### LCV-HU-29 · Cobrar cuenta desde el detalle de la mesa ⬜
 - **CA1** Administrador y Cajero ven "Cobrar cuenta" en el detalle de una mesa con cuenta abierta y abre el mismo cobro de HU-17.

@@ -31,6 +31,20 @@
   }
 }
 
+// Toast tocable (HU-28): el mensaje completo, sin recortar, es un botón que abre la lista de avisos.
+.message {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
 .close {
   background: none;
   border: 0;

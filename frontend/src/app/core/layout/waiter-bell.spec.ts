@@ -2,12 +2,13 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { AppNotification } from '../notifications/notification.model';
 import { ToastService } from '../notifications/toast.service';
 import { SseClient } from '../notifications/sse-client';
-import { UNREAD_URL, deliverOrderUrl } from '../notifications/notification.service';
-import { BELL_EMPTY, WaiterBell } from './waiter-bell';
+import { NotificationService, UNREAD_URL, deliverOrderUrl, readNotificationUrl } from '../notifications/notification.service';
+import { BELL_EMPTY, KITCHEN_EMPTY, WaiterBell } from './waiter-bell';
 
 describe('WaiterBell (LCV-HU-27)', () => {
   let http: HttpTestingController;
@@ -179,5 +180,120 @@ describe('WaiterBell (LCV-HU-27)', () => {
     press(q('bell-backdrop')!);
     expect(q('bell-panel')).toBeNull();
     expect(q('bell-backdrop')).toBeNull();
+  });
+});
+
+describe('WaiterBell kitchen (LCV-HU-28)', () => {
+  let http: HttpTestingController;
+  let stream: Subject<AppNotification>;
+  let fixture: ComponentFixture<WaiterBell>;
+  let root: HTMLElement;
+  let navigate: ReturnType<typeof vi.fn>;
+
+  const created = (id: number, orderId: number, table: number): AppNotification => ({
+    id,
+    type: 'ORDER_CREATED',
+    orderId,
+    tableNumber: table,
+    message: `Nuevo pedido #${orderId} · Mesa ${table}`,
+    createdAt: '2026-11-28T20:00:00Z',
+    readAt: null,
+  });
+
+  beforeEach(() => {
+    stream = new Subject<AppNotification>();
+    navigate = vi.fn().mockResolvedValue(true);
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: Router, useValue: { navigateByUrl: navigate } },
+        {
+          provide: SseClient,
+          useValue: {
+            start: () => undefined,
+            stop: () => undefined,
+            connected: signal(false),
+            reconnections: signal(0),
+            lastOrderChange: signal(null),
+            notification$: stream.asObservable(),
+          },
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(WaiterBell);
+    fixture.componentRef.setInput('kind', 'kitchen');
+    root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+  });
+
+  afterEach(() => http.verify());
+
+  const q = (id: string) => root.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  const qa = (id: string) => Array.from(root.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`));
+  const press = (el: HTMLElement) => {
+    el.click();
+    fixture.detectChanges();
+  };
+
+  it('CA1 touching the kitchen bell shows the full message, table and time of each notice', () => {
+    stream.next(created(1, 41, 3));
+    stream.next(created(2, 42, 7));
+    fixture.detectChanges();
+    expect(q('bell-count')?.textContent?.trim()).toBe('2');
+
+    press(q('bell')!);
+
+    expect(qa('bell-message').map((e) => e.textContent?.trim())).toEqual([
+      'Nuevo pedido #42 · Mesa 7',
+      'Nuevo pedido #41 · Mesa 3',
+    ]);
+    expect(qa('bell-table').map((e) => e.textContent?.trim())).toEqual(['Mesa 7', 'Mesa 3']);
+    expect(qa('bell-time')[0].textContent?.trim()).not.toBe('');
+  });
+
+  it('CA1 the list keeps notices the board already marked as read', () => {
+    stream.next(created(1, 41, 3));
+    TestBed.inject(NotificationService).markRead(1);
+    http.expectOne(readNotificationUrl(1)).flush(null);
+    fixture.detectChanges();
+    press(q('bell')!);
+    expect(qa('bell-message')).toHaveLength(1);
+  });
+
+  it('CA1 touching a notice marks it read, goes to the board and closes the panel', async () => {
+    stream.next(created(1, 41, 3));
+    fixture.detectChanges();
+    press(q('bell')!);
+
+    press(q('bell-notice')!);
+    const read = http.expectOne(readNotificationUrl(1));
+    expect(read.request.method).toBe('POST');
+    read.flush(null);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(navigate).toHaveBeenCalledWith('/preparacion');
+    expect(q('bell-panel')).toBeNull();
+    expect(q('bell-count')).toBeNull();
+  });
+
+  it('CA1 touching the toast of a notice opens the list with the full message', () => {
+    const toast = TestBed.inject(ToastService);
+    stream.next(created(1, 41, 3));
+    fixture.detectChanges();
+    expect(q('bell-panel')).toBeNull();
+
+    toast.toasts()[0].onSelect!();
+    fixture.detectChanges();
+
+    expect(q('bell-panel')).not.toBeNull();
+    expect(qa('bell-message')[0].textContent?.trim()).toBe('Nuevo pedido #41 · Mesa 3');
+  });
+
+  it('CA1 an empty kitchen list shows a message', () => {
+    press(q('bell')!);
+    expect(q('bell-empty')?.textContent?.trim()).toBe(KITCHEN_EMPTY);
   });
 });

@@ -1,5 +1,5 @@
 import { Component, inject } from '@angular/core';
-import { ToastService } from './toast.service';
+import { Toast, ToastService } from './toast.service';
 
 @Component({
   selector: 'app-toast-container',
@@ -7,7 +7,11 @@ import { ToastService } from './toast.service';
     <div class="toast-wrap" aria-live="polite">
       @for (toast of toasts.toasts(); track toast.id) {
         <div class="toast" [class]="toast.kind" [attr.role]="toast.kind === 'error' ? 'alert' : 'status'">
-          <span>{{ toast.message }}</span>
+          @if (toast.onSelect) {
+            <button type="button" class="message" data-testid="toast-open" (click)="select(toast)">{{ toast.message }}</button>
+          } @else {
+            <span>{{ toast.message }}</span>
+          }
           <button type="button" class="close" aria-label="Cerrar aviso" (click)="toasts.dismiss(toast.id)">×</button>
         </div>
       }
@@ -17,4 +21,9 @@ import { ToastService } from './toast.service';
 })
 export class ToastContainer {
   protected readonly toasts = inject(ToastService);
+
+  protected select(toast: Toast): void {
+    this.toasts.dismiss(toast.id);
+    toast.onSelect?.();
+  }
 }

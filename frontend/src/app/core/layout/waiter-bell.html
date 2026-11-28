@@ -26,9 +26,27 @@
     aria-labelledby="waiter-bell-title"
     data-testid="bell-panel"
   >
-    <h3 id="waiter-bell-title">{{ title }}</h3>
-    @if (ready().length === 0) {
-      <p class="empty muted" data-testid="bell-empty">{{ emptyText }}</p>
+    <h3 id="waiter-bell-title">{{ title() }}</h3>
+    @if (isKitchen()) {
+      @if (created().length === 0) {
+        <p class="empty muted" data-testid="bell-empty">{{ emptyText() }}</p>
+      } @else {
+        <ul class="list">
+          @for (n of created(); track n.id) {
+            <li>
+              <button type="button" class="item notice" data-testid="bell-notice" (click)="openNotice(n.id)">
+                <span class="message" data-testid="bell-message">{{ n.message }}</span>
+                <span class="info">
+                  <span class="pill busy" data-testid="bell-table">Mesa {{ n.tableNumber }}</span>
+                  <small class="muted" data-testid="bell-time">{{ time(n.createdAt) }}</small>
+                </span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    } @else if (ready().length === 0) {
+      <p class="empty muted" data-testid="bell-empty">{{ emptyText() }}</p>
     } @else {
       <ul class="list">
         @for (n of ready(); track n.orderId) {

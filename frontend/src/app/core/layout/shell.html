@@ -17,15 +17,8 @@
     <header class="topbar" [class.sheet-open]="bellOpen()">
       <b class="crumb">{{ title() }}</b>
       <div class="user" data-testid="user">
-        @if (isWaiter()) {
-          <app-waiter-bell [(open)]="bellOpen" />
-        } @else if (hasBell()) {
-          <a class="bell" routerLink="/preparacion" data-testid="bell" [attr.aria-label]="bellLabel()">
-            <app-icon name="bell" [size]="20" />
-            @if (unreadCount() > 0) {
-              <span class="bell-count" data-testid="bell-count">{{ unreadCount() }}</span>
-            }
-          </a>
+        @if (hasBell()) {
+          <app-waiter-bell [kind]="isWaiter() ? 'waiter' : 'kitchen'" [(open)]="bellOpen" />
         }
         <div class="avatar" aria-hidden="true">{{ initials() }}</div>
         <div class="user-info">

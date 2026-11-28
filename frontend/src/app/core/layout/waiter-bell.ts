@@ -1,4 +1,6 @@
-import { Component, ElementRef, computed, inject, model, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, model, signal, untracked, viewChild } from '@angular/core';
+import { Router } from '@angular/router';
+import { formatBusinessDateTime } from '../../shared/dates/business-date';
 import { Icon } from '../../shared/icons/icon';
 import { problemMessage } from '../http/problem';
 import { NotificationService } from '../notifications/notification.service';
@@ -6,12 +8,18 @@ import { ToastService } from '../notifications/toast.service';
 
 export const BELL_PANEL_TITLE = 'Pedidos por recoger';
 export const BELL_EMPTY = 'No tienes pedidos listos por recoger.';
+export const KITCHEN_PANEL_TITLE = 'Avisos de pedidos';
+export const KITCHEN_EMPTY = 'No hay avisos de pedidos nuevos.';
 
 /**
  * Campana del mesero (LCV-HU-27): al tocarla abre un panel (hoja inferior en móvil) con sus pedidos listos para
  * recoger (avisos `ORDER_READY` sin leer: número de pedido y mesa). "Entregado" reutiliza `POST /orders/{id}/deliver`
  * (el backend marca leídos sus avisos) y recarga `GET /notifications/unread`, así el contador baja. El contador
  * también sube por SSE porque sale del mismo servicio de avisos (HU-14).
+ *
+ * HU-28: con `kind="kitchen"` es la campana de Preparación: lista los avisos de pedido nuevo (`ORDER_CREATED`) con el
+ * mensaje completo, la hora y la mesa; tocar uno lo marca leído y lleva al tablero. Un toque a un toast de aviso
+ * abre esta misma lista.
  */
 @Component({
   selector: 'app-waiter-bell',
@@ -27,12 +35,17 @@ export class WaiterBell {
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #notifications = inject(NotificationService);
   readonly #toast = inject(ToastService);
+  readonly #router = inject(Router);
+
+  /** `waiter`: pedidos por recoger (HU-27). `kitchen`: avisos de pedido nuevo (HU-28). */
+  readonly kind = input<'waiter' | 'kitchen'>('waiter');
 
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
 
-  protected readonly title = BELL_PANEL_TITLE;
-  protected readonly emptyText = BELL_EMPTY;
+  protected readonly isKitchen = computed(() => this.kind() === 'kitchen');
+  protected readonly title = computed(() => (this.isKitchen() ? KITCHEN_PANEL_TITLE : BELL_PANEL_TITLE));
+  protected readonly emptyText = computed(() => (this.isKitchen() ? KITCHEN_EMPTY : BELL_EMPTY));
   /** Hoja abierta: el shell lo lee para elevar la topbar solo mientras está abierta (`[(open)]`). */
   readonly open = model(false);
   protected readonly busy = signal<ReadonlySet<number>>(new Set());
@@ -46,13 +59,45 @@ export class WaiterBell {
       .filter((n) => (seen.has(n.orderId) ? false : (seen.add(n.orderId), true)));
   });
 
+  /** HU-28: avisos de pedido nuevo de la sesión, también los que el tablero ya marcó leídos. */
+  protected readonly created = computed(() => this.#notifications.recent().filter((n) => n.type === 'ORDER_CREATED'));
+
   /** El contador es la lista deduplicada: un aviso reenviado no cuenta dos veces. */
-  protected readonly count = computed(() => this.ready().length);
+  protected readonly count = computed(() =>
+    this.isKitchen()
+      ? this.#notifications.unread().filter((n) => n.type === 'ORDER_CREATED').length
+      : this.ready().length,
+  );
 
   protected readonly label = computed(() => {
     const n = this.count();
     return n === 0 ? 'Avisos: ninguno sin leer' : `Avisos: ${n} sin leer`;
   });
+
+  constructor() {
+    // HU-28: un toque a un toast de aviso abre la lista (solo Preparación).
+    let seen = this.#notifications.panelRequests();
+    effect(() => {
+      const requests = this.#notifications.panelRequests();
+      if (requests !== seen) {
+        seen = requests;
+        if (untracked(() => this.isKitchen() && !this.open())) {
+          untracked(() => this.toggle());
+        }
+      }
+    });
+  }
+
+  protected time(value: string): string {
+    return formatBusinessDateTime(value);
+  }
+
+  /** HU-28: tocar un aviso lo marca leído y lleva al tablero (donde aparece el pedido). */
+  protected async openNotice(id: number): Promise<void> {
+    this.close();
+    void this.#router.navigateByUrl('/preparacion');
+    await this.#notifications.markRead(id);
+  }
 
   protected toggle(): void {
     if (this.open()) {
