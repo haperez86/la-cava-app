@@ -261,3 +261,37 @@ Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Dec
 - **CA4** En tablet y escritorio la navegación no cambia (barra lateral).
 - **Desviaciones:** alcance según D59; copiado y adaptado de Proto `core/layout/shell` con el estilo activo de La Cava y cierre con Escape. Solo el Administrador (9 accesos) usa "Más"; "Más" se marca activo si la página actual está en la hoja. Pendientes no bloqueantes: cerrar la hoja en `NavigationEnd` (botón atrás); foco al abrir la hoja y al cerrarla por fondo u opción; pruebas de Escape con la hoja cerrada y del caso negativo de "Más" activo.
 
+## Épica 10 · Cuenta abierta
+
+Origen: revisión del dueño del 2026-11-29 (`docs/07-revision-cuenta-abierta.md`). Decisiones D61 a D65. Rama `feat/lcv-e10-cuenta-abierta`, después de fusionar la Épica 9.
+
+### LCV-HU-35 · Cuenta de cliente (backend)
+- **CA1** Migración aditiva según D62: `dining_table` gana `kind`, `customer_name`, `ticket_number` (secuencia continua) y `closed_at`; las filas existentes quedan `TABLE` y no se modifica ningún dato.
+- **CA2** El Administrador, el Cajero y el Mesero abren una cuenta de cliente sin QR, con nombre obligatorio (vacío → 422 en el campo); recibe el siguiente número de ticket.
+- **CA3** El mesero crea pedidos en una cuenta de cliente sin escanear QR; sigue operando solo sus pedidos.
+- **CA4** El listado de cuentas abiertas incluye las cuentas de cliente con nombre y ticket.
+- **CA5** Al cobrar una cuenta de cliente se cierra (`closed_at`) y sale del listado; el cobro, la factura y la caja funcionan igual que hoy (D14).
+- **Riesgo:** alto (migración y contrato). Commit propio y verificador independiente.
+
+### LCV-HU-36 · El mesero marca Listo y Entregado
+- **CA1** El mesero dueño del pedido lo pasa de Pendiente a **Listo** (`PENDING → READY`) y de Listo a **Entregado** (D63); otro mesero → 403; otra transición → 409.
+- **CA2** Los pedidos nuevos no pasan por "En preparación"; los históricos con ese estado se siguen mostrando.
+- **CA3** Se retira el aviso "pedido listo" al mesero.
+- **CA4** Cancelar sigue igual: solo en Pendiente y devuelve las cantidades a sus lotes (D11).
+
+### LCV-HU-37 · Pantalla de cuentas (frontend)
+- **CA1** El mesero ve "Mis cuentas" con un botón "Abrir cuenta" que pide el nombre del cliente (obligatorio) y muestra el ticket asignado.
+- **CA2** En cada pedido el mesero tiene los botones "Listo" y "Entregado" según su estado.
+- **CA3** Las mesas fijas y el escaneo de QR no se muestran (D65).
+- **CA4** Caja lista las cuentas por nombre y ticket; los textos "Mesa" pasan a "Cuenta" donde corresponde.
+- **CA5** Usable a 390 px.
+
+### LCV-HU-38 · Tres roles y aviso al Cajero
+- **CA1** Preparación no aparece en la navegación, en el menú móvil ni en el alta de usuarios (D64).
+- **CA2** Cuando todos los pedidos de una cuenta quedan entregados, el Cajero y el Administrador reciben el aviso "Cuenta lista para cobrar · <nombre> (ticket N)" en tiempo real y en la campana.
+- **CA3** Los datos de ejemplo del perfil `local` usan cuentas de cliente y no crean usuarios de Preparación.
+
+### LCV-HU-39 · Tirilla, informes y CSV con cuenta de cliente
+- **CA1** La factura en tirilla muestra el nombre del cliente y el ticket en lugar de la mesa.
+- **CA2** Informes, facturas de hoy y exportaciones CSV muestran la cuenta (nombre y ticket); las facturas históricas siguen mostrando su mesa.
+
