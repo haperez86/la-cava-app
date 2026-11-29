@@ -1,18 +1,22 @@
 package co.lacava.gestion.shared.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.ClassPathResource;
 
-/** LCV-HU-42 CA1 y CA3 (D67): el archivo del perfil prod y los datos de ejemplo solo en local. */
+/** LCV-HU-42 CA1 y CA3 (D67) y LCV-HU-44 CA6 (D69): el archivo del perfil prod y los datos de ejemplo solo en local. */
 class ProdProfileTest {
 
     private static PropertySource<?> prod;
@@ -56,6 +60,27 @@ class ProdProfileTest {
         assertThat(value("app.first-admin.username")).isEqualTo("${ADMIN_USERNAME:}");
         assertThat(value("app.first-admin.full-name")).isEqualTo("${ADMIN_FULL_NAME:}");
         assertThat(value("app.first-admin.password")).isEqualTo("${ADMIN_PASSWORD:}");
+    }
+
+    @Test
+    @DisplayName("CA6 los datos del negocio de la tirilla salen de BUSINESS_* sin valores por defecto")
+    void businessDataIsMandatory() {
+        assertThat(value("app.business.name")).isEqualTo("${BUSINESS_NAME}");
+        assertThat(value("app.business.tagline")).isEqualTo("${BUSINESS_TAGLINE}");
+        assertThat(value("app.business.nit")).isEqualTo("${BUSINESS_NIT}");
+        assertThat(value("app.business.address")).isEqualTo("${BUSINESS_ADDRESS}");
+        assertThat(value("app.business.phone")).isEqualTo("${BUSINESS_PHONE}");
+    }
+
+    @Test
+    @DisplayName("CA6 sin las variables BUSINESS_* el perfil prod no resuelve los placeholders y la app no arranca")
+    void missingBusinessVariablesFailTheStartup() {
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addFirst(prod);
+        assertThatThrownBy(() -> env.getProperty("app.business.nit"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("BUSINESS_NIT");
+        env.getPropertySources().addFirst(new MapPropertySource("vars", Map.of("BUSINESS_NIT", "901.234.567-8")));
+        assertThat(env.getProperty("app.business.nit")).isEqualTo("901.234.567-8");
     }
 
     @Test
