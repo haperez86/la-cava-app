@@ -14,6 +14,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import co.lacava.gestion.shared.AccountLabels;
+
 /**
  * Mesa del restaurante con su token de QR (HMAC) y PIN de respaldo (D12, D35), o cuenta de cliente sin QR
  * ({@code TAB}, D61 y D62).
@@ -119,7 +121,7 @@ public class DiningTable {
 
     /** Texto de la cuenta en pantallas: "Mesa N" o "Nombre · Ticket N" (HU-38). */
     public String displayLabel() {
-        return isTab() ? customerName + " · Ticket " + ticketNumber : "Mesa " + displayNumber();
+        return AccountLabels.of(isTab(), number, customerName, ticketNumber);
     }
 
     public Long getId() {

@@ -39,6 +39,7 @@ const REPORT: MonthlyReport = {
       number: 'LC-2026-00002',
       createdAt: '2026-11-28T15:00:00Z',
       tableNumber: 4,
+      accountLabel: 'Mesa 4',
       cashierName: 'Camila Torres',
       paymentMethod: 'CARD',
       total: 200000,
@@ -47,6 +48,7 @@ const REPORT: MonthlyReport = {
       number: 'LC-2026-00001',
       createdAt: '2026-11-20T15:00:00Z',
       tableNumber: 3,
+      accountLabel: 'Ana · Ticket 7',
       cashierName: 'Camila Torres',
       paymentMethod: 'CASH',
       total: 150000,
@@ -59,6 +61,7 @@ const BILL = {
   number: 'LC-2026-00002',
   tableId: 4,
   tableNumber: 4,
+  accountLabel: 'Mesa 4',
   paymentMethod: 'CARD',
   approvalCode: 'A-1',
   receivedAmount: null,
@@ -230,6 +233,9 @@ describe('ReportsPage (LCV-HU-20)', () => {
     expect(rows[0].textContent).toContain('Datáfono');
     expect(rows[0].textContent).toContain('$ 200.000');
     expect(rows[1].querySelector('[data-testid="bill-number"]')?.textContent?.trim()).toBe('LC-2026-00001');
+    // HU-39 CA2: la cuenta de cliente se lista por nombre y ticket, no como "Mesa 0".
+    expect(rows[1].textContent).toContain('Ana · Ticket 7');
+    expect(rows[1].textContent).not.toContain('Mesa 3');
     expect(rows.every((row) => row.querySelector('[data-testid="reprint-bill"]')?.textContent?.trim() === 'Reimprimir')).toBe(
       true,
     );

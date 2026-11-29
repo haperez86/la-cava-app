@@ -24,6 +24,6 @@ public record MonthlyReportView(Period period, long orders, BigDecimal consumpti
     }
 
     public record BillRow(String number, Instant createdAt, int tableNumber, String cashierName,
-            PaymentMethod paymentMethod, BigDecimal total) {
+            PaymentMethod paymentMethod, BigDecimal total, String accountLabel) {
     }
 }

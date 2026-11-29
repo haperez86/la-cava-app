@@ -88,13 +88,13 @@ class CsvExportIntegrationTest extends IntegrationTest {
                 .andReturn();
         List<String> lines = lines(result);
 
-        assertThat(lines.get(0)).isEqualTo("﻿Factura;Fecha;Mesa;Mesero(s);Cajero;Cliente;Documento;"
+        assertThat(lines.get(0)).isEqualTo("﻿Factura;Fecha;Cuenta;Mesero(s);Cajero;Cliente;Documento;"
                 + "Medio de pago;Referencia / aprobación;Total");
         assertThat(lines).hasSize(3);
         // Hora de Bogotá, cliente con ; y comillas escapados, total con punto decimal.
         assertThat(lines.get(1)).isEqualTo(
-                "LC-T-1;15/11/2026 10:00;3;Laura Gómez;Camila Torres;\"Ana; \"\"Gómez\"\"\";;Efectivo;;30000.00");
-        assertThat(lines.get(2)).startsWith("LC-T-2;16/11/2026 10:00;3;Laura Gómez;Camila Torres;;;Transferencia;"
+                "LC-T-1;15/11/2026 10:00;Mesa 3;Laura Gómez;Camila Torres;\"Ana; \"\"Gómez\"\"\";;Efectivo;;30000.00");
+        assertThat(lines.get(2)).startsWith("LC-T-2;16/11/2026 10:00;Mesa 3;Laura Gómez;Camila Torres;;;Transferencia;"
                 + "REF-99;50000.00");
     }
 

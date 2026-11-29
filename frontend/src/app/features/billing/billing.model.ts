@@ -70,6 +70,8 @@ export interface BusinessInfo {
 export interface BillSummary {
   readonly number: string;
   readonly tableNumber: number;
+  /** HU-39: "Mesa N" o "Nombre · Ticket N" (cuenta de cliente). */
+  readonly accountLabel: string;
   readonly paymentMethod: PaymentMethod;
   readonly total: number;
   readonly cashierName: string | null;
@@ -83,6 +85,8 @@ export interface Bill {
   readonly number: string;
   readonly tableId: number;
   readonly tableNumber: number;
+  /** HU-39: "Mesa N" o "Nombre · Ticket N" (cuenta de cliente). */
+  readonly accountLabel: string;
   readonly paymentMethod: PaymentMethod;
   readonly approvalCode: string | null;
   /** Referencia bancaria de una factura por transferencia (HU-32); ausente en facturas anteriores. */

@@ -50,6 +50,8 @@ export interface ReconciliationBill {
   readonly number: string;
   readonly createdAt: string;
   readonly tableNumber: number;
+  /** HU-39: "Mesa N" o "Nombre · Ticket N". */
+  readonly accountLabel: string;
   readonly total: number;
   readonly approvalCode: string | null;
   readonly transferReference: string | null;

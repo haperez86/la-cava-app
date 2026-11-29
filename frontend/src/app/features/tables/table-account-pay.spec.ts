@@ -41,6 +41,7 @@ const BILL: Bill = {
   number: 'LC-2026-00001',
   tableId: 13,
   tableNumber: 3,
+  accountLabel: 'Mesa 3',
   paymentMethod: 'CASH',
   approvalCode: null,
   receivedAmount: 60000,

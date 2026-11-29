@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import co.lacava.gestion.billing.domain.Bill;
 import co.lacava.gestion.billing.domain.BillLine;
+import co.lacava.gestion.shared.AccountLabels;
 import co.lacava.gestion.billing.domain.PaymentMethod;
 import co.lacava.gestion.billing.infrastructure.BillLineRepository;
 import co.lacava.gestion.billing.infrastructure.BillRepository;
@@ -145,7 +146,8 @@ public class BillingService {
                 bill.getPaymentMethod(), bill.getApprovalCode(), bill.getTransferReference(), bill.getReceivedAmount(),
                 bill.getChangeAmount(), total, bill.getCustomerName(), bill.getCustomerDoc(), bill.getCustomerEmail(),
                 cashier.getFullName(), now, lines,
-                open.stream().map(OrderView::waiterName).distinct().toList(), business);
+                open.stream().map(OrderView::waiterName).distinct().toList(), business,
+                open.getFirst().accountLabel());
     }
 
     /**
@@ -165,12 +167,12 @@ public class BillingService {
                 start.atStartOfDay(businessZone).toInstant(), end.plusDays(1).atStartOfDay(businessZone).toInstant());
         Map<Long, String> cashiers = users.findAllById(found.stream().map(Bill::getCashierId).distinct().toList())
                 .stream().collect(Collectors.toMap(AppUser::getId, AppUser::getFullName));
-        Map<Long, Integer> tableNumbers = tables.findAllById(found.stream().map(Bill::getTableId).distinct().toList())
-                .stream().collect(Collectors.toMap(DiningTable::getId, DiningTable::displayNumber));
+        Map<Long, DiningTable> accounts = tables.findAllById(found.stream().map(Bill::getTableId).distinct().toList())
+                .stream().collect(Collectors.toMap(DiningTable::getId, t -> t));
         return found.stream()
-                .map(b -> new BillSummary(b.getNumber(), tableNumbers.getOrDefault(b.getTableId(), 0),
+                .map(b -> new BillSummary(b.getNumber(), numberOf(accounts.get(b.getTableId())),
                         b.getPaymentMethod(), b.getTotal(), cashiers.get(b.getCashierId()), b.getCustomerName(),
-                        b.getCreatedAt()))
+                        b.getCreatedAt(), labelOf(accounts.get(b.getTableId()))))
                 .toList();
     }
 
@@ -184,13 +186,20 @@ public class BillingService {
                         l.getSubtotal()))
                 .toList();
         String cashier = users.findById(bill.getCashierId()).map(AppUser::getFullName).orElse("");
-        int tableNumber = billed.isEmpty()
-                ? tables.findById(bill.getTableId()).map(DiningTable::displayNumber).orElse(0)
-                : billed.getFirst().tableNumber();
+        DiningTable account = tables.findById(bill.getTableId()).orElse(null);
+        int tableNumber = billed.isEmpty() ? numberOf(account) : billed.getFirst().tableNumber();
         return new BillView(bill.getId(), bill.getNumber(), bill.getTableId(), tableNumber, bill.getPaymentMethod(),
                 bill.getApprovalCode(), bill.getTransferReference(), bill.getReceivedAmount(), bill.getChangeAmount(),
                 bill.getTotal(), bill.getCustomerName(), bill.getCustomerDoc(), bill.getCustomerEmail(), cashier, bill.getCreatedAt(),
-                lines, billed.stream().map(OrderView::waiterName).distinct().toList(), business);
+                lines, billed.stream().map(OrderView::waiterName).distinct().toList(), business, labelOf(account));
+    }
+
+    private static int numberOf(DiningTable account) {
+        return account == null ? 0 : account.displayNumber();
+    }
+
+    private static String labelOf(DiningTable account) {
+        return account == null ? AccountLabels.of(false, null, null, null) : account.displayLabel();
     }
 
     /** {@code true} si ya hay alguna factura (idempotencia de los datos de ejemplo). */

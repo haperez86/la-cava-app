@@ -45,6 +45,7 @@ function bill(number: string, total: number, overrides: Partial<BillSummary> = {
   return {
     number,
     tableNumber: 3,
+    accountLabel: 'Mesa 3',
     paymentMethod: 'CASH',
     total,
     cashierName: 'Camila Torres',
@@ -163,7 +164,7 @@ describe('CashPage "Caja" (LCV-HU-33)', () => {
     expect(text('#account-title')).toBe('Mesa 3');
   });
 
-  it('CA3 "Facturas emitidas hoy" is a table with Número, Hora, Mesa, Cliente, Medio de pago, Total and Imprimir', async () => {
+  it('CA3 "Facturas emitidas hoy" is a table with Número, Hora, Cuenta, Cliente, Medio de pago, Total and Imprimir', async () => {
     await create('CASHIER', SESSION, [], [
       bill('LC-2026-00001', 112000, { customerName: 'Ana Pérez', paymentMethod: 'CARD' }),
       bill('LC-2026-00002', 50000),
@@ -171,7 +172,7 @@ describe('CashPage "Caja" (LCV-HU-33)', () => {
 
     expect(text('#issued-bills-title')).toBe('Facturas emitidas hoy');
     const headers = Array.from(root.querySelectorAll('app-issued-bills thead th')).map((th) => th.textContent?.trim());
-    expect(headers).toEqual(['Número', 'Hora', 'Mesa', 'Cliente', 'Medio de pago', 'Total', 'Imprimir']);
+    expect(headers).toEqual(['Número', 'Hora', 'Cuenta', 'Cliente', 'Medio de pago', 'Total', 'Imprimir']);
     const rows = Array.from(root.querySelectorAll('app-issued-bills tbody tr'));
     expect(rows).toHaveLength(2);
     const cells = Array.from(rows[0].querySelectorAll('td')).map((td) => td.textContent?.replace(/\s+/g, ' ').trim());

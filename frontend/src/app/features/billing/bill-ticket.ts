@@ -27,6 +27,10 @@ export function billHtml(bill: Bill): string {
       ? `<br>Recibido: ${escapeHtml(formatCop(bill.receivedAmount))}<br>Vueltas: ${escapeHtml(formatCop(bill.changeAmount ?? 0))}`
       : '';
   const email = bill.customerEmail ? `<br>Correo: ${escapeHtml(bill.customerEmail)}` : '';
+  // HU-39 CA1: una cuenta de cliente imprime "Cuenta: Nombre · Ticket N"; una mesa, "Mesa: N".
+  const accountLine = bill.tableNumber > 0
+    ? `Mesa: <b>${escapeHtml(bill.tableNumber)}</b>`
+    : `Cuenta: <b>${escapeHtml(bill.accountLabel)}</b>`;
   const waiters = bill.waiterNames.length ? bill.waiterNames.map(escapeHtml).join(', ') : '—';
   return (
     `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Factura ${escapeHtml(bill.number)}</title>` +
@@ -34,7 +38,7 @@ export function billHtml(bill: Bill): string {
     `<h1>${escapeHtml(business.name)}</h1>` +
     `<p class="c sm">${escapeHtml(business.tagline)}<br>NIT ${escapeHtml(business.nit)}<br>${escapeHtml(business.address)}<br>${escapeHtml(business.phone)}</p><hr>` +
     `<p><b>FACTURA DE VENTA</b><br>No. ${escapeHtml(bill.number)}<br>Fecha: ${escapeHtml(formatBusinessDateTime(bill.createdAt))}` +
-    `<br>Mesa: <b>${escapeHtml(bill.tableNumber)}</b><br>Mesero: ${waiters}<br>Cajero: ${escapeHtml(bill.cashierName || '—')}</p><hr>` +
+    `<br>${accountLine}<br>Mesero: ${waiters}<br>Cajero: ${escapeHtml(bill.cashierName || '—')}</p><hr>` +
     `<p>Cliente: ${escapeHtml(bill.customerName || 'Consumidor final')}<br>CC/NIT: ${escapeHtml(bill.customerDoc || '—')}${email}</p>` +
     `<table><thead><tr><th>Cant</th><th>Descripción</th><th class="r">Valor</th></tr></thead><tbody>${lines}</tbody>` +
     `<tfoot><tr class="tot"><td colspan="2">TOTAL</td><td class="r">${escapeHtml(formatCop(bill.total))}</td></tr></tfoot></table><hr>` +

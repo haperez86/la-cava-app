@@ -1,6 +1,8 @@
 package co.lacava.gestion.reports.infrastructure;
 
 import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -10,6 +12,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import co.lacava.gestion.billing.domain.PaymentMethod;
+import co.lacava.gestion.shared.AccountLabels;
 
 /**
  * Consultas agregadas de los informes (D48). Solo lectura y en SQL nativo: las sumas se hacen en la base y no se
@@ -132,13 +135,14 @@ public class ReportQueries {
     /** Facturas de {@code [from, to)}, de la más reciente a la más antigua. */
     public List<BillLine> billsDetail(Instant from, Instant to) {
         return jdbc.query("""
-                SELECT b.number, b.created_at, COALESCE(t.number, 0) AS table_number, u.full_name, b.payment_method, b.total
+                SELECT b.number, b.created_at, COALESCE(t.number, 0) AS table_number, u.full_name, b.payment_method, b.total,
+                       t.kind, t.customer_name AS account_customer, t.ticket_number
                   FROM bill b JOIN dining_table t ON t.id = b.table_id JOIN app_user u ON u.id = b.cashier_id
                  WHERE b.created_at >= ? AND b.created_at < ?
                  ORDER BY b.created_at DESC, b.id DESC
                 """, (rs, i) -> new BillLine(rs.getString("number"), rs.getTimestamp("created_at").toInstant(),
                 rs.getInt("table_number"), rs.getString("full_name"),
-                PaymentMethod.valueOf(rs.getString("payment_method")), rs.getBigDecimal("total")),
+                PaymentMethod.valueOf(rs.getString("payment_method")), rs.getBigDecimal("total"), label(rs)),
                 Timestamp.from(from), Timestamp.from(to));
     }
 
@@ -150,7 +154,8 @@ public class ReportQueries {
                           FROM customer_order o JOIN app_user w ON w.id = o.waiter_id
                          WHERE o.bill_id = b.id) AS waiters,
                        u.full_name AS cashier, b.customer_name, b.customer_doc, b.payment_method,
-                       COALESCE(b.transfer_reference, b.approval_code) AS reference, b.total
+                       COALESCE(b.transfer_reference, b.approval_code) AS reference, b.total,
+                       t.kind, t.customer_name AS account_customer, t.ticket_number
                   FROM bill b JOIN dining_table t ON t.id = b.table_id JOIN app_user u ON u.id = b.cashier_id
                  WHERE b.created_at >= ? AND b.created_at < ?
                  ORDER BY b.created_at ASC, b.id ASC
@@ -158,7 +163,13 @@ public class ReportQueries {
                 rs.getInt("table_number"), rs.getString("waiters"), rs.getString("cashier"),
                 rs.getString("customer_name"), rs.getString("customer_doc"),
                 PaymentMethod.valueOf(rs.getString("payment_method")), rs.getString("reference"),
-                rs.getBigDecimal("total")), Timestamp.from(from), Timestamp.from(to));
+                rs.getBigDecimal("total"), label(rs)), Timestamp.from(from), Timestamp.from(to));
+    }
+
+    /** "Mesa N" o "Nombre · Ticket N" de la mesa o cuenta de cliente de la factura (HU-39). */
+    private static String label(ResultSet rs) throws SQLException {
+        return AccountLabels.of("TAB".equals(rs.getString("kind")), rs.getInt("table_number"),
+                rs.getString("account_customer"), rs.getObject("ticket_number", Long.class));
     }
 
     /** Turnos abiertos en {@code [from, to)} con sus sumas (D60). */
@@ -207,7 +218,7 @@ public class ReportQueries {
 
     public record SalesRow(String number, Instant createdAt, int tableNumber, String waiters, String cashierName,
             String customerName, String customerDoc, PaymentMethod paymentMethod, String reference,
-            BigDecimal total) {
+            BigDecimal total, String accountLabel) {
     }
 
     public record CashRow(long id, String status, Instant openedAt, Instant closedAt, String openedBy,
@@ -224,7 +235,7 @@ public class ReportQueries {
     }
 
     public record BillLine(String number, Instant createdAt, int tableNumber, String cashierName,
-            PaymentMethod paymentMethod, BigDecimal total) {
+            PaymentMethod paymentMethod, BigDecimal total, String accountLabel) {
     }
 
     public record AmountCount(BigDecimal amount, long count) {
