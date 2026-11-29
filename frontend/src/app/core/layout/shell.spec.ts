@@ -96,7 +96,7 @@ describe('Shell', () => {
   it.each<[Role, string, string[]]>([
     ['ADMIN', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Caja', 'Arqueo de caja', 'Comandas', 'Menú', 'Inventario', 'Informes', 'Usuarios']],
     ['CASHIER', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Caja']],
-    ['WAITER', '/mesas', ['Mis mesas']],
+    ['WAITER', '/mesas', ['Mis cuentas']],
     ['KITCHEN', '/preparacion', ['Comandas']],
   ])('CA3 %s sees only its own options', async (role, url, expected) => {
     const harness = await open(role, url);
@@ -178,10 +178,10 @@ describe('Shell', () => {
     expect(labels(root, '.mobile-nav a')).not.toContain('Pedidos');
   });
 
-  it('the top bar title uses the same per-role label as the menu (WAITER sees "Mis mesas")', async () => {
+  it('the top bar title uses the same per-role label as the menu (WAITER sees "Mis cuentas")', async () => {
     const harness = await open('WAITER', '/mesas');
     const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
-    expect(root.querySelector('.crumb')?.textContent?.trim()).toBe('Mis mesas');
+    expect(root.querySelector('.crumb')?.textContent?.trim()).toBe('Mis cuentas');
   });
 
   it('shows the user name, role and initials, and Salir closes the session', async () => {

@@ -121,6 +121,30 @@ describe('CashPage "Caja" (LCV-HU-33)', () => {
     expect(text('[data-testid="stat-collected"]')).toContain('60.000');
   });
 
+  it('LCV-HU-37 CA4 lists customer tabs as "Nombre · Ticket N" and fixed tables as "Mesa N"', async () => {
+    await create('CASHIER', SESSION, [
+      account(7, 3, 54000),
+      { ...account(21, 0, 30000), customerName: 'Laura Gómez', ticketNumber: 5 },
+    ]);
+
+    const names = Array.from(root.querySelectorAll('[data-testid="account-name"]')).map((h) => h.textContent?.trim());
+    expect(names).toEqual(['Mesa 3', 'Laura Gómez · Ticket 5']);
+  });
+
+  it('LCV-HU-37 CA4 the account detail and the payment title use "Nombre · Ticket N" for a customer tab', async () => {
+    await create('CASHIER', SESSION, [{ ...account(21, 0, 30000), customerName: 'Laura Gómez', ticketNumber: 5 }]);
+
+    ($('[data-testid="account-detail"]') as HTMLButtonElement).click();
+    await settle();
+    const response: TableAccountResponse = { id: 21, number: 0, account: { orders: [], total: 0 } };
+    http.expectOne(tableAccountUrl(21)).flush(response);
+    await settle();
+    await fixture.whenStable();
+
+    expect(text('#account-title')).toBe('Laura Gómez · Ticket 5');
+    expect(text('[data-testid="account-dialog"] .eyebrow')).toBe('Detalle de consumo · Cuenta');
+  });
+
   it('CA2 each account has "Ver detalle completo" and "Cobrar cuenta"; the detail opens the table account', async () => {
     await create('ADMIN', SESSION, [account(7, 3, 54000)]);
 

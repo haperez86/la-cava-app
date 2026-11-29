@@ -281,17 +281,19 @@ Origen: revisión del dueño del 2026-11-29 (`docs/07-revision-cuenta-abierta.md
 - **CA4** Cancelar sigue igual: solo en Pendiente y devuelve las cantidades a sus lotes (D11).
 - **Desviaciones:** se extendió `POST /orders/{id}/ready` (A, P, M) en lugar de crear un endpoint; acepta `PENDING` e `IN_PREPARATION`; cajero → 403. `notify-again` de Preparación conserva su aviso hasta HU-38. Pendientes no bloqueantes: prueba de que Preparación marca `PENDING → READY`; prueba por API de una transición inválida desde `PENDING` (hoy cubierta en `OrderStateMachineTest`); limpiar §1 de la spec sobre Preparación en HU-38.
 
-### LCV-HU-37 · Pantalla de cuentas (frontend)
+### LCV-HU-37 · Pantalla de cuentas (frontend) ✅
 - **CA1** El mesero ve "Mis cuentas" con un botón "Abrir cuenta" que pide el nombre del cliente (obligatorio) y muestra el ticket asignado.
 - **CA2** En cada pedido el mesero tiene los botones "Listo" y "Entregado" según su estado.
 - **CA3** Las mesas fijas y el escaneo de QR no se muestran (D65).
 - **CA4** Caja lista las cuentas por nombre y ticket; los textos "Mesa" pasan a "Cuenta" donde corresponde.
 - **CA5** Usable a 390 px.
+- **Desviaciones:** la ruta `/mesas` se conserva; el mesero ve allí "Mis cuentas" (`waiter-tabs`). Los pedidos de la cuenta salen de `GET /orders/mine` filtrado por cuenta, así que los entregados desaparecen del detalle. El código de mesas y QR del mesero queda sin enrutar (D65). La campana no cambia. Pendientes no bloqueantes: probar 390 px en navegador (la prueba de CA5 solo revisa clases); pruebas de 409 al marcar "Entregado", del refresco por `order-changed` en `waiter-tabs` y del título "Cobrar cuenta · …"; el Cajero y el Administrador siguen viendo "Mesas" con mesas fijas y el selector de pedido dice "Mesa N" (pasa a HU-38).
 
 ### LCV-HU-38 · Tres roles y aviso al Cajero
 - **CA1** Preparación no aparece en la navegación, en el menú móvil ni en el alta de usuarios (D64).
 - **CA2** Cuando todos los pedidos de una cuenta quedan entregados, el Cajero y el Administrador reciben el aviso "Cuenta lista para cobrar · <nombre> (ticket N)" en tiempo real y en la campana.
 - **CA3** Los datos de ejemplo del perfil `local` usan cuentas de cliente y no crean usuarios de Preparación.
+- **CA4** El Cajero y el Administrador ven las cuentas de cliente en lugar del tablero de mesas fijas (acceso "Cuentas"), pueden abrir una cuenta y crear pedidos en ella asignando el mesero; el selector del pedido muestra "Nombre · Ticket N" (D65).
 
 ### LCV-HU-39 · Tirilla, informes y CSV con cuenta de cliente
 - **CA1** La factura en tirilla muestra el nombre del cliente y el ticket en lugar de la mesa.

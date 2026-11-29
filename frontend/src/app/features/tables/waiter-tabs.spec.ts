@@ -1,0 +1,308 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { storeTestSession } from '../../core/auth/testing';
+import { ToastService } from '../../core/notifications/toast.service';
+import { Product } from '../menu/product.model';
+import { CATEGORIES_URL, PRODUCTS_URL } from '../menu/products.service';
+import { Order, OrderStatus } from '../orders/order.model';
+import { ORDERS_URL } from '../orders/orders.service';
+import { TAB_NAME_MAX_LENGTH, TAB_NAME_REQUIRED, TAB_NAME_TOO_LONG } from './open-tab-dialog';
+import { CustomerTab } from './tables.model';
+import { TABS_URL } from './tables.service';
+import { WaiterTabs } from './waiter-tabs';
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const MINE_URL = `${ORDERS_URL}/mine`;
+
+const LAURA: CustomerTab = {
+  id: 21,
+  customerName: 'Laura Gómez',
+  ticketNumber: 5,
+  openOrders: 1,
+  total: 36000,
+  stage: 'PENDING',
+  waiterName: 'Mateo Ruiz',
+};
+const EMPTY_TAB: CustomerTab = {
+  id: 22,
+  customerName: 'Pedro',
+  ticketNumber: 6,
+  openOrders: 0,
+  total: 0,
+  stage: null,
+  waiterName: null,
+};
+
+const MALBEC: Product = {
+  id: 3,
+  name: 'Copa de Malbec',
+  categoryId: 1,
+  categoryName: 'Vinos',
+  price: 18000,
+  description: null,
+  icon: '🍷',
+  minStock: 0,
+  active: true,
+  seasonName: null,
+  seasonUntil: null,
+  available: 5,
+  state: 'ON_MENU',
+  orderable: true,
+  blockReason: null,
+};
+
+function order(id: number, status: OrderStatus, tableId = 21): Order {
+  return {
+    id,
+    tableId,
+    tableNumber: 0,
+    waiterId: 1,
+    waiterName: 'Mateo Ruiz',
+    status,
+    note: null,
+    createdAt: '2026-11-29T20:00:00Z',
+    items: [{ id: id * 10, productId: 3, productName: 'Copa de Malbec', unitPrice: 18000, quantity: 2, note: null, subtotal: 36000 }],
+    total: 36000,
+  };
+}
+
+describe('WaiterTabs "Mis cuentas" (LCV-HU-37)', () => {
+  let http: HttpTestingController;
+  let fixture: ComponentFixture<WaiterTabs>;
+  let root: HTMLElement;
+  let toastError: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    localStorage.clear();
+    storeTestSession('WAITER');
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    toastError = vi.spyOn(TestBed.inject(ToastService), 'error');
+  });
+
+  afterEach(() => {
+    http.verify();
+    localStorage.clear();
+  });
+
+  async function refresh(): Promise<void> {
+    await settle();
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  async function render(tabs: CustomerTab[] = [LAURA], mine: Order[] = []): Promise<void> {
+    fixture = TestBed.createComponent(WaiterTabs);
+    root = fixture.nativeElement as HTMLElement;
+    await fixture.whenStable();
+    http.expectOne(TABS_URL).flush(tabs);
+    http.expectOne(MINE_URL).flush(mine);
+    await refresh();
+  }
+
+  /** Atiende la recarga que sigue a una acción (lista de cuentas y pedidos propios). */
+  async function flushReload(tabs: CustomerTab[], mine: Order[]): Promise<void> {
+    await settle();
+    http.expectOne(TABS_URL).flush(tabs);
+    http.expectOne(MINE_URL).flush(mine);
+    await refresh();
+  }
+
+  const q = (testId: string) => root.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  const text = (testId: string) => q(testId)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+
+  async function click(testId: string): Promise<void> {
+    q(testId)!.click();
+    await refresh();
+  }
+
+  async function type(value: string): Promise<void> {
+    const input = root.querySelector<HTMLInputElement>('#tab-name-input')!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await refresh();
+  }
+
+  it('CA1 lists the open tabs from GET /tables/tabs with name, ticket, total and stage', async () => {
+    await render([LAURA, EMPTY_TAB]);
+
+    const cards = root.querySelectorAll('[data-testid="tab-card"]');
+    expect(cards.length).toBe(2);
+    expect(text('tab-card-name')).toBe('Laura Gómez');
+    expect(text('tab-card-ticket')).toBe('Ticket 5');
+    expect(text('tab-card-total')).toContain('36.000');
+    expect(text('tab-card-stage')).toBe('Pendiente');
+    expect(cards[1].textContent).toContain('Sin pedidos');
+    expect(root.querySelector('h2')?.textContent).toBe('Mis cuentas');
+  });
+
+  it('CA1 "Abrir cuenta" blocks an empty name and sends nothing', async () => {
+    await render([]);
+    await click('open-tab');
+
+    await click('save-tab');
+
+    expect(text('error-customerName')).toBe(TAB_NAME_REQUIRED);
+    http.expectNone(TABS_URL);
+  });
+
+  it('CA1 a name of only spaces or over 80 characters is invalid', async () => {
+    await render([]);
+    await click('open-tab');
+
+    await type('   ');
+    await click('save-tab');
+    expect(text('error-customerName')).toBe(TAB_NAME_REQUIRED);
+
+    await type('x'.repeat(TAB_NAME_MAX_LENGTH + 1));
+    await click('save-tab');
+    expect(text('error-customerName')).toBe(TAB_NAME_TOO_LONG);
+    http.expectNone(TABS_URL);
+  });
+
+  it('CA1 creating the tab sends the trimmed name and shows the assigned ticket', async () => {
+    await render([]);
+    await click('open-tab');
+    await type('  Laura Gómez ');
+
+    await click('save-tab');
+    const req = http.expectOne(TABS_URL);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ customerName: 'Laura Gómez' });
+    req.flush({ ...EMPTY_TAB, id: 30, customerName: 'Laura Gómez', ticketNumber: 7 }, { status: 201, statusText: 'Created' });
+    await flushReload([{ ...EMPTY_TAB, id: 30, customerName: 'Laura Gómez', ticketNumber: 7 }], []);
+
+    expect(text('tab-ticket')).toBe('Ticket 7');
+    expect(text('tab-name')).toBe('Laura Gómez');
+    // La cuenta nueva ya aparece en la lista.
+    expect(root.querySelectorAll('[data-testid="tab-card"]').length).toBe(1);
+  });
+
+  it('CA1 a 422 on customerName shows the error in the field', async () => {
+    await render([]);
+    await click('open-tab');
+    await type('Laura');
+
+    await click('save-tab');
+    http
+      .expectOne(TABS_URL)
+      .flush({ errors: [{ field: 'customerName', message: 'El nombre es obligatorio.' }] }, { status: 422, statusText: 'Unprocessable Entity' });
+    await refresh();
+
+    expect(text('error-customerName')).toBe('El nombre es obligatorio.');
+    expect(q('tab-created')).toBeNull();
+  });
+
+  it('CA1 other failures when opening a tab show a toast', async () => {
+    await render([]);
+    await click('open-tab');
+    await type('Laura');
+
+    await click('save-tab');
+    http.expectOne(TABS_URL).flush({ detail: 'Falla del servidor.' }, { status: 500, statusText: 'Server Error' });
+    await refresh();
+
+    expect(toastError).toHaveBeenCalledWith('Falla del servidor.');
+  });
+
+  it('CA1 from the new ticket "Agregar pedido" sends the order to the tab without a QR pass', async () => {
+    await render([]);
+    await click('open-tab');
+    await type('Laura Gómez');
+    await click('save-tab');
+    http.expectOne(TABS_URL).flush({ ...LAURA, openOrders: 0, total: 0, stage: null }, { status: 201, statusText: 'Created' });
+    await flushReload([{ ...LAURA, openOrders: 0, total: 0, stage: null }], []);
+
+    await click('tab-add-order');
+    http.expectOne((r) => r.url === PRODUCTS_URL).flush({ content: [MALBEC], page: 0, size: 100, totalElements: 1, totalPages: 1 });
+    http.expectOne(CATEGORIES_URL).flush([{ id: 1, name: 'Vinos' }]);
+    await refresh();
+    expect(text('order-eyebrow')).toBe('Laura Gómez · Ticket 5 · Mateo Ruiz');
+
+    root.querySelector<HTMLButtonElement>('[data-product-id="3"] [data-testid="plus"]')!.click();
+    await refresh();
+    await click('send-order');
+
+    const req = http.expectOne(ORDERS_URL);
+    expect(req.request.body).toEqual({ tableId: 21, items: [{ productId: 3, quantity: 1 }] });
+    req.flush(order(40, 'PENDING'));
+    await flushReload([LAURA], [order(40, 'PENDING')]);
+
+    expect(q('order-dialog')).toBeNull();
+    expect(q('tab-modal')).not.toBeNull();
+  });
+
+  it('CA2 a PENDING order has "Listo" and no "Entregado"; it calls POST /orders/{id}/ready', async () => {
+    await render([LAURA], [order(7, 'PENDING'), order(8, 'PENDING', 99)]);
+    await click('tab-card');
+
+    expect(root.querySelectorAll('[data-testid="tab-order"]').length).toBe(1);
+    expect(text('order-status')).toBe('Pendiente');
+    expect(text('mark-ready')).toBe('Listo');
+    expect(q('mark-delivered')).toBeNull();
+
+    await click('mark-ready');
+    const req = http.expectOne(`${ORDERS_URL}/7/ready`);
+    expect(req.request.method).toBe('POST');
+    req.flush(order(7, 'READY'));
+    await flushReload([LAURA], [order(7, 'READY')]);
+
+    expect(text('order-status')).toBe('Listo');
+  });
+
+  it('CA2 a historical IN_PREPARATION order also has "Listo"', async () => {
+    await render([LAURA], [order(7, 'IN_PREPARATION')]);
+    await click('tab-card');
+
+    expect(text('mark-ready')).toBe('Listo');
+    expect(q('mark-delivered')).toBeNull();
+  });
+
+  it('CA2 a READY order has "Entregado" and no "Listo"; it calls POST /orders/{id}/deliver', async () => {
+    await render([LAURA], [order(7, 'READY')]);
+    await click('tab-card');
+
+    expect(text('mark-delivered')).toBe('Entregado');
+    expect(q('mark-ready')).toBeNull();
+
+    await click('mark-delivered');
+    const req = http.expectOne(`${ORDERS_URL}/7/deliver`);
+    expect(req.request.method).toBe('POST');
+    req.flush({ ...order(7, 'READY'), status: 'DELIVERED' });
+    await flushReload([LAURA], []);
+
+    expect(root.querySelectorAll('[data-testid="tab-order"]').length).toBe(0);
+  });
+
+  it('CA2 a 409 on "Listo" shows the server message and reloads', async () => {
+    await render([LAURA], [order(7, 'PENDING')]);
+    await click('tab-card');
+
+    await click('mark-ready');
+    http.expectOne(`${ORDERS_URL}/7/ready`).flush({ detail: 'El pedido ya no está pendiente.' }, { status: 409, statusText: 'Conflict' });
+    await flushReload([LAURA], [order(7, 'READY')]);
+
+    expect(toastError).toHaveBeenCalledWith('El pedido ya no está pendiente.');
+  });
+
+  it('CA3 the waiter does not see the QR scanner or the fixed tables and never loads them', async () => {
+    await render();
+
+    expect(q('scan-qr')).toBeNull();
+    expect(q('waiter-table-list')).toBeNull();
+    expect(root.querySelector('app-qr-scan-dialog')).toBeNull();
+    expect(root.textContent).not.toContain('Escanear');
+    expect(root.textContent).not.toContain('Mesa');
+    http.expectNone('/api/v1/tables');
+  });
+
+  it('CA5 the screen is a single column of cards with a full-width "Abrir cuenta" in the 390 px layout', async () => {
+    await render([LAURA, EMPTY_TAB]);
+
+    // Sin scroll horizontal: tarjetas y botones usan min-width 0 / overflow-wrap; la estructura es una rejilla de tarjetas.
+    expect(q('tab-list')?.classList.contains('tab-grid')).toBe(true);
+    expect(q('open-tab')?.classList.contains('open-btn')).toBe(true);
+    expect(root.querySelectorAll('button.tab-card').length).toBe(2);
+  });
+});

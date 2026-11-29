@@ -62,6 +62,8 @@ export function unitsLabel(units: number): string {
 export interface OrderTable {
   readonly id: number;
   readonly number: number;
+  /** Cuenta de cliente (HU-37): "Nombre · Ticket N" en lugar de "Mesa N". */
+  readonly label?: string;
 }
 
 interface OrderLine {
@@ -119,6 +121,8 @@ export class OrderDialog implements OnInit {
   readonly table = input<OrderTable | null>(null);
   /** Comprobante `tablePass` de la mesa (modo `waiter`). */
   readonly tableCode = input('');
+  /** Cuenta de cliente (HU-37, D61): el mesero no envía `tableCode` porque no hay QR. */
+  readonly passless = input(false);
   /** Nombre de quien atiende, para el encabezado del mesero. */
   readonly waiterName = input('');
 
@@ -135,7 +139,8 @@ export class OrderDialog implements OnInit {
     if (!table) {
       return 'Servicio en mesa';
     }
-    return this.waiterName() ? `Mesa ${table.number} · ${this.waiterName()}` : `Mesa ${table.number}`;
+    const name = table.label ?? `Mesa ${table.number}`;
+    return this.waiterName() ? `${name} · ${this.waiterName()}` : name;
   });
 
   protected readonly products = signal<readonly Product[]>([]);
@@ -320,7 +325,8 @@ export class OrderDialog implements OnInit {
     const note = m.note.trim();
     return {
       tableId: table ? table.id : Number(m.tableId),
-      ...(this.picksWaiter() ? { waiterId: Number(m.waiterId) } : { tableCode: this.tableCode() }),
+      // Cuenta de cliente (HU-35): el mesero no envía pase QR.
+      ...(this.picksWaiter() ? { waiterId: Number(m.waiterId) } : this.passless() ? {} : { tableCode: this.tableCode() }),
       items,
       ...(note ? { note } : {}),
     };

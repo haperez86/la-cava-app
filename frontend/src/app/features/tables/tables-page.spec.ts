@@ -4,9 +4,9 @@ import { TestBed } from '@angular/core/testing';
 import { Role } from '../../core/auth/role';
 import { storeTestSession } from '../../core/auth/testing';
 import { TablesPage } from './tables-page';
-import { TABLES_URL } from './tables.service';
+import { TABLES_URL, TABS_URL } from './tables.service';
 
-/** HU-07 CA1: solo ADMIN ve la gestión; HU-08: el mesero ve "Mis mesas"; HU-09: el cajero ve el estado de las mesas. */
+/** HU-07 CA1: solo ADMIN ve la gestión; HU-37 (D65): el mesero ve "Mis cuentas"; HU-09: el cajero ve el estado de las mesas. */
 describe('TablesPage', () => {
   let http: HttpTestingController;
 
@@ -20,7 +20,6 @@ describe('TablesPage', () => {
   });
 
   afterEach(() => {
-    http.match('/api/v1/orders/mine'); // HU-14: "Listos para recoger" se prueba en ready-orders.spec.ts
     http.verify();
     localStorage.clear();
   });
@@ -53,7 +52,7 @@ describe('TablesPage', () => {
     expect(root.querySelector('app-tables-board')).not.toBeNull();
   });
 
-  it.each<Role>(['ADMIN', 'CASHIER', 'WAITER'])('LCV-HU-09 CA2 %s sees the tables state legend', async (role) => {
+  it.each<Role>(['ADMIN', 'CASHIER'])('LCV-HU-09 CA2 %s sees the tables state legend', async (role) => {
     storeTestSession(role);
     const fixture = TestBed.createComponent(TablesPage);
     await fixture.whenStable();
@@ -72,28 +71,33 @@ describe('TablesPage', () => {
     ]);
   });
 
-  it('HU-08 only WAITER sees "Mis mesas" with the QR scanner', async () => {
+  it('LCV-HU-37 CA3 WAITER sees "Mis cuentas" without the QR scanner or the fixed tables', async () => {
     storeTestSession('WAITER');
     const fixture = TestBed.createComponent(TablesPage);
     await fixture.whenStable();
-    http.expectOne(TABLES_URL).flush([]);
+    http.expectOne(TABS_URL).flush([]);
+    http.expectOne('/api/v1/orders/mine').flush([]);
     await fixture.whenStable();
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(root.querySelector('app-waiter-tables')).not.toBeNull();
-    expect(root.querySelector('h2')?.textContent).toBe('Mis mesas');
-    expect(root.querySelector('[data-testid="scan-qr"]')).not.toBeNull();
+    expect(root.querySelector('app-waiter-tabs')).not.toBeNull();
+    expect(root.querySelector('h2')?.textContent).toBe('Mis cuentas');
+    expect(root.querySelector('app-waiter-tables')).toBeNull();
+    expect(root.querySelector('[data-testid="scan-qr"]')).toBeNull();
+    expect(root.querySelector('[data-testid="waiter-table-list"]')).toBeNull();
+    expect(root.querySelector('app-qr-scan-dialog')).toBeNull();
     expect(root.querySelector('app-tables-admin')).toBeNull();
     expect(root.querySelector('[data-testid="tables-placeholder"]')).toBeNull();
+    http.expectNone(TABLES_URL);
   });
 
-  it.each<Role>(['ADMIN', 'CASHIER'])('HU-08 %s does not see "Mis mesas"', async (role) => {
+  it.each<Role>(['ADMIN', 'CASHIER'])('HU-08 %s does not see "Mis cuentas"', async (role) => {
     storeTestSession(role);
     const fixture = TestBed.createComponent(TablesPage);
     await fixture.whenStable();
     http.match(TABLES_URL).forEach((req) => req.flush([]));
     await fixture.whenStable();
 
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-waiter-tables')).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-waiter-tabs')).toBeNull();
   });
 });

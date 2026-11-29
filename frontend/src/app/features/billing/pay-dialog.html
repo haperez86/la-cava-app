@@ -9,7 +9,7 @@
     (click)="$event.stopPropagation()"
   >
     <div class="modal-head">
-      <h3 id="pay-title">Cobrar mesa {{ account().tableNumber }}</h3>
+      <h3 id="pay-title">Cobrar cuenta · {{ label() }}</h3>
       <button type="button" class="close" aria-label="Cerrar" [disabled]="submitting()" (click)="onClose()">×</button>
     </div>
 

@@ -23,7 +23,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: 'tables',
     title: 'Mesas',
     roles: ['ADMIN', 'CASHIER', 'WAITER'],
-    labelByRole: { WAITER: 'Mis mesas' },
+    labelByRole: { WAITER: 'Mis cuentas' },
   },
   { path: 'pedidos', label: 'Pedidos', icon: 'orders', title: 'Pedidos', roles: ['ADMIN', 'CASHIER'] },
   { path: 'caja', label: 'Caja', icon: 'cash', title: 'Caja', roles: ['ADMIN', 'CASHIER'] },

@@ -5,7 +5,7 @@ import { refreshOnOrderChange, refreshOnReconnect } from '../../core/notificatio
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { OrderTable } from '../orders/order-dialog';
 import { TableAccountDialog } from '../tables/table-account-dialog';
-import { Bill, OpenAccount } from './billing.model';
+import { Bill, OpenAccount, accountLabel } from './billing.model';
 import { BillingService } from './billing.service';
 import { PayDialog } from './pay-dialog';
 import { PaymentDone } from './payment-done';
@@ -47,6 +47,7 @@ export class OpenAccounts {
   protected readonly shiftRequired = SHIFT_REQUIRED;
   protected readonly shiftClosedForCashier = SHIFT_CLOSED_FOR_CASHIER;
   protected readonly undeliveredText = undeliveredText;
+  protected readonly labelOf = accountLabel;
   protected readonly accounts = signal<readonly OpenAccount[]>([]);
   protected readonly loading = signal(true);
   protected readonly loadError = signal('');
@@ -77,7 +78,7 @@ export class OpenAccounts {
   }
 
   protected openDetail(account: OpenAccount): void {
-    this.detail.set({ id: account.tableId, number: account.tableNumber });
+    this.detail.set({ id: account.tableId, number: account.tableNumber, label: accountLabel(account) });
   }
 
   /** Un cambio hecho desde el detalle (cobro o pedido nuevo): se recarga la lista y el padre el turno. */
