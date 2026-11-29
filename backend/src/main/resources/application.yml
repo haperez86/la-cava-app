@@ -5,7 +5,7 @@ spring:
     # backend/.env (no versionado) con DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET, QR_SECRET
     import: optional:file:.env[.properties]
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/la_cava}
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/lacava}
     username: ${DB_USER:lacava}
     password: ${DB_PASSWORD:}
   jpa:

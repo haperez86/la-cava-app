@@ -1,7 +1,7 @@
 # Nginx site for ${APP_NAME} (LCV-HU-44, D69). Rendered by deploy/render.sh.
 # Install: sudo cp ${APP_NAME}.nginx.conf /etc/nginx/sites-available/${APP_NAME}.conf
 #          sudo ln -s /etc/nginx/sites-available/${APP_NAME}.conf /etc/nginx/sites-enabled/
-# Requires /etc/nginx/conf.d/rate-limit.conf (zone "login") and the certificate: sudo certbot certonly --nginx -d ${DOMAIN}
+# Requires /etc/nginx/conf.d/rate-limit.conf (zone "login") and the certificate: sudo certbot certonly --webroot -w /var/www/html -d ${DOMAIN} (after installing the temporary HTTP site)
 
 server {
     listen 80;

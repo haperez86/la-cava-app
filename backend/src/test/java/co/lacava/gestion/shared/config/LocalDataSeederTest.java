@@ -50,21 +50,21 @@ class LocalDataSeederTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "jdbc:postgresql://localhost:5432/la_cava|true",
-            "jdbc:postgresql://LOCALHOST/la_cava|true",
-            "jdbc:postgresql://127.0.0.1:5432/la_cava|true",
-            "jdbc:postgresql://[::1]:5432/la_cava|true",
-            "jdbc:postgresql:la_cava|true",
-            "jdbc:postgresql:///la_cava|true",
-            "jdbc:postgresql:///la_cava?sslmode=disable|true",
-            "jdbc:postgresql:la_cava?PGHOST=db.example.com|false",
-            "jdbc:postgresql://localhost/la_cava?pghost=db.example.com|false",
-            "jdbc:postgresql://db.example.com:5432/la_cava|false",
-            "jdbc:postgresql://10.0.0.5:5432/la_cava|false",
-            "jdbc:postgresql://localhost.example.com/la_cava|false",
-            "jdbc:postgresql://localhost:5432,db.example.com:5432/la_cava|false",
-            "jdbc:postgresql://exa mple/la_cava|false",
-            "postgresql://localhost/la_cava|false",
+            "jdbc:postgresql://localhost:5432/lacava|true",
+            "jdbc:postgresql://LOCALHOST/lacava|true",
+            "jdbc:postgresql://127.0.0.1:5432/lacava|true",
+            "jdbc:postgresql://[::1]:5432/lacava|true",
+            "jdbc:postgresql:lacava|true",
+            "jdbc:postgresql:///lacava|true",
+            "jdbc:postgresql:///lacava?sslmode=disable|true",
+            "jdbc:postgresql:lacava?PGHOST=db.example.com|false",
+            "jdbc:postgresql://localhost/lacava?pghost=db.example.com|false",
+            "jdbc:postgresql://db.example.com:5432/lacava|false",
+            "jdbc:postgresql://10.0.0.5:5432/lacava|false",
+            "jdbc:postgresql://localhost.example.com/lacava|false",
+            "jdbc:postgresql://localhost:5432,db.example.com:5432/lacava|false",
+            "jdbc:postgresql://exa mple/lacava|false",
+            "postgresql://localhost/lacava|false",
             "no es una url|false" })
     @DisplayName("Solo localhost, 127.0.0.1, ::1 o una URL PostgreSQL sin host cuentan como base local")
     void detectsLocalDatabase(String url, boolean expected) {
@@ -91,7 +91,7 @@ class LocalDataSeederTest {
     @Test
     @DisplayName("Con una base remota no siembra usuarios ni productos")
     void doesNotSeedRemoteDatabase() {
-        seeder("jdbc:postgresql://db.example.com:5432/la_cava").run(null);
+        seeder("jdbc:postgresql://db.example.com:5432/lacava").run(null);
 
         verifyNoInteractions(users, products, inventory, tables, orders, cash, billing);
     }
@@ -132,7 +132,7 @@ class LocalDataSeederTest {
         when(categories.create(anyString())).thenAnswer(inv -> new CategoryService.CategoryView(3L, inv.getArgument(0)));
         when(products.create(any(), any(), anyLong())).thenAnswer(inv -> view(((ProductData) inv.getArgument(0)).name()));
 
-        seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
+        seeder("jdbc:postgresql://localhost:5432/lacava").run(null);
 
         verify(txManager, times(8)).getTransaction(any());
         verify(users, times(4)).create(anyString(), anyString(), anyString(), any());
@@ -164,12 +164,12 @@ class LocalDataSeederTest {
         });
         when(products.create(any(), any(), anyLong())).thenAnswer(inv -> view(((ProductData) inv.getArgument(0)).name()));
 
-        seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
+        seeder("jdbc:postgresql://localhost:5432/lacava").run(null);
         verify(products, times(8)).create(any(), any(), anyLong());
 
         // Segunda corrida: los combos ya existen.
         when(products.findByName(anyString())).thenReturn(Optional.of(view("existente")));
-        seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
+        seeder("jdbc:postgresql://localhost:5432/lacava").run(null);
 
         verify(products, times(8)).create(any(), any(), anyLong());
         verify(inventory, times(8)).loadSampleLot(anyLong(), eq(30), any(), any(), any(), anyLong());
@@ -186,7 +186,7 @@ class LocalDataSeederTest {
         when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
         when(products.findByName(anyString())).thenReturn(Optional.of(view("existente")));
 
-        seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
+        seeder("jdbc:postgresql://localhost:5432/lacava").run(null);
 
         verify(products, never()).create(any(), any(), anyLong());
         verify(products, never()).setActive(anyLong(), org.mockito.ArgumentMatchers.anyBoolean());
@@ -206,7 +206,7 @@ class LocalDataSeederTest {
         });
         when(products.create(any(), any(), anyLong())).thenAnswer(inv -> view(((ProductData) inv.getArgument(0)).name()));
 
-        seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
+        seeder("jdbc:postgresql://localhost:5432/lacava").run(null);
 
         assertThat(LocalDataSeeder.LEGACY_SAMPLE_PRODUCTS).hasSize(11);
         // Todos comparten el id 7 de view(): una desactivación por producto de ejemplo y ninguna activación.
@@ -226,7 +226,7 @@ class LocalDataSeederTest {
         when(billing.hasAny()).thenReturn(true);
         when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
 
-        seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
+        seeder("jdbc:postgresql://localhost:5432/lacava").run(null);
 
         verify(orders, times(4)).create(any(NewOrder.class), eq(1L), eq(Role.ADMIN));
         // HU-38: nunca se crean pedidos en mesas fijas; no se leen ni se crean mesas.
@@ -248,7 +248,7 @@ class LocalDataSeederTest {
         when(orders.hasAny()).thenReturn(true);
         when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
 
-        seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
+        seeder("jdbc:postgresql://localhost:5432/lacava").run(null);
 
         verify(orders, never()).create(any(), anyLong(), any());
     }
@@ -265,7 +265,7 @@ class LocalDataSeederTest {
         when(billing.hasAny()).thenReturn(false);
         when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
 
-        seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
+        seeder("jdbc:postgresql://localhost:5432/lacava").run(null);
 
         verify(cash).open(eq(BigDecimal.valueOf(200000)), eq(1L));
         verify(orders, times(3)).create(any(NewOrder.class), eq(1L), eq(Role.ADMIN));
@@ -287,7 +287,7 @@ class LocalDataSeederTest {
         when(billing.hasAny()).thenReturn(true);
         when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
 
-        seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
+        seeder("jdbc:postgresql://localhost:5432/lacava").run(null);
 
         verify(cash, never()).open(any(), anyLong());
         verify(billing, never()).pay(anyLong(), any(), anyLong());

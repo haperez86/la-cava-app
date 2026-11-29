@@ -15,7 +15,7 @@ import co.lacava.gestion.tables.application.PinAttemptService;
 
 /**
  * Base de las pruebas de integración: contexto completo contra PostgreSQL local
- * ({@code la_cava_test}, D3) y tablas vacías antes de cada prueba .
+ * ({@code lacava_test}, D3) y tablas vacías antes de cada prueba .
  */
 @SpringBootTest
 @AutoConfigureMockMvc

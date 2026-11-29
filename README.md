@@ -22,7 +22,7 @@ Paquete de arranque: la especificación y el backlog están listos y el código 
 ## Requisitos locales
 
 - JDK 21, Node.js 22 LTS o superior, PostgreSQL 16 o superior (sin Docker).
-- Crear las bases de datos `la_cava` y `la_cava_test`.
+- Crear las bases de datos `lacava` y `lacava_test`.
 
 ## Cómo empezar con Claude Code
 
