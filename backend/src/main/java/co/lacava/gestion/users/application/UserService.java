@@ -64,6 +64,12 @@ public class UserService {
         return users.findByUsername(normalizeUsername(username));
     }
 
+    /** Si la base ya tiene al menos un usuario (activo o no). */
+    @Transactional(readOnly = true)
+    public boolean hasUsers() {
+        return users.count() > 0;
+    }
+
     /** Meseros activos ordenados por nombre (para asignar pedidos, D38). */
     @Transactional(readOnly = true)
     public List<AppUser> activeWaiters() {

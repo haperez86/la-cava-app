@@ -351,6 +351,15 @@ describe('WaiterTabs "Mis cuentas" (LCV-HU-37)', () => {
     expect(q('open-tab')?.classList.contains('open-btn')).toBe(true);
     expect(root.querySelectorAll('button.tab-card').length).toBe(2);
   });
+
+  it('wide screens: "Abrir cuenta" sits in the page header next to the title, not as a detached element', async () => {
+    await render([LAURA]);
+
+    const head = root.querySelector('.page-head');
+    expect(head?.contains(q('open-tab'))).toBe(true);
+    expect(head?.querySelector('h2')).not.toBeNull();
+    expect(head?.children.length).toBe(2);
+  });
 });
 
 describe('WaiterTabs "Cuentas" for Cajero and Administrador (LCV-HU-38 CA4)', () => {

@@ -1,0 +1,433 @@
+# 08 · Guía de despliegue — La Cava
+
+Cómo se publica La Cava en el VPS de Hostinger (épica 11, decisiones D67, D68 y D69). Esta guía **solo agrega lo propio de La Cava**: el servidor ya tiene su instalación base hecha para Proto Inventario (`../proto-inventario-app/docs/06-despliegue.md` y `deploy/server-setup.md`).
+
+Los comandos con `<...>` se reemplazan a mano. Esta guía nunca contiene valores reales de secretos ni contraseñas: donde aparece `<...>` va el valor que generas tú.
+
+## 1. Resumen
+
+| Dato | Valor |
+|---|---|
+| Qué se despliega | Backend Spring Boot (jar) + frontend Angular compilado (`dist/`) |
+| Dónde | VPS Hostinger con Ubuntu 26.04, compartido con Proto Inventario (puerto 8080) |
+| Puerto del backend | **8081**, solo en `127.0.0.1` (Nginx es el único que llega a él) |
+| Dominio | `lacava.innovaql.com` |
+| Servicio | `lacava.service` (systemd), usuario de sistema `lacava` |
+| Base de datos | PostgreSQL local: rol `lacava`, base `la_cava` |
+| Docker | No se usa |
+
+```
+Internet ──443──▶ Nginx ──┬── /                     → /opt/lacava/dist   (build de Angular)
+          (80 → 301)      ├── /api/v1/notifications/stream → 127.0.0.1:8081 (SSE, sin buffer)
+                          └── /api/...              → 127.0.0.1:8081     (lacava.service)
+                                                         │
+                                                         └── PostgreSQL (localhost) · base la_cava
+```
+
+Archivos del repositorio que intervienen (carpeta `deploy/`):
+
+| Archivo | Dónde corre | Para qué |
+|---|---|---|
+| `apps/lacava.conf` | PC | Parámetros: `APP_NAME`, `PORT`, `DOMAIN`, `DB_NAME`, `DEPLOY_HOST`, `SSH_PORT` |
+| `render.sh` | PC | Genera `lacava.service`, `lacava.nginx.conf` y `lacava.env.example` en `deploy/out/lacava/` |
+| `build-release.sh` | PC | Compila jar y frontend y arma `deploy/out/lacava-<versión>.tar.gz` |
+| `deploy.sh` | PC | Sube el paquete por `scp` a un `mktemp -d` remoto y ejecuta por `ssh` el instalador fijado con `sudo` |
+| `remote-install.sh` | Servidor (copiado una vez a `/opt/deploy/remote-install-lacava`, sección 2.4) | Instala, reinicia, comprueba el health y revierte si falla |
+| `nginx/rate-limit.conf` | Servidor | Límite de intentos de login y `server_tokens off` (compartido) |
+| `tests/run-tests.sh` | PC | Pruebas locales de los scripts (con `ssh`, `systemctl` y `curl` simulados) |
+
+> **Nunca se compila en el servidor.** Con varias apps corriendo, Maven y Angular pueden agotar la RAM.
+
+## 2. Prerrequisitos y pendientes de seguridad
+
+### 2.1. Pendientes del VPS (resolver antes de instalar)
+
+Quedaron registrados al desplegar Proto y afectan a todo el servidor:
+
+1. **Rotar la contraseña de `root`**: quedó expuesta. Se cambia entrando por la consola web de Hostinger (el SSH de `root` está deshabilitado).
+2. **Regenerar la clave SSH** del PC: la passphrase de la actual se perdió. Genera una nueva (`ssh-keygen -t ed25519`) y reemplaza la llave pública en `/home/deploy/.ssh/authorized_keys`.
+3. **Re-emitir el certificado de Proto antes de febrero de 2027** (`sudo certbot renew --dry-run` indica si la renovación automática funciona).
+
+### 2.2. Ya hecho para Proto (no se repite)
+
+Paquetes (Java 21, PostgreSQL, Nginx, certbot), usuario `deploy` con sudo, SSH solo con llave, UFW (22, 80 y 443), fail2ban, swap, ajuste de PostgreSQL, `certbot.timer` y el respaldo diario `pg-backup.timer`.
+
+### 2.3. Lo que necesitas en el PC
+
+- Repositorio en la rama a publicar, con las pruebas en verde.
+- Java 21, Node 20+ y Git Bash (los scripts son `bash`).
+- Acceso SSH como `deploy` al VPS (por llave) y su contraseña de `sudo`.
+- Acceso a la consola web de Hostinger como `root`, solo si hace falta.
+
+### 2.4. `sudo` restringido del usuario `deploy`
+
+En Proto, `deploy` tiene un sudo restringido (`/etc/sudoers.d/deploy`) que solo permite un instalador fijado (`root:root`, no editable por `deploy`). El instalador de Proto (`/opt/deploy/remote-install`) comprueba la versión en el health, y el de La Cava solo exige `"status":"UP"`, por eso La Cava tiene **su propio instalador fijado**, sin ampliar permisos ni usar `NOPASSWD: ALL`. Se prepara una sola vez, como `root` desde la consola web de Hostinger (el `sudo` de `deploy` es restringido y no permite estos pasos). Antes, desde el PC, sube el instalador a un directorio temporal:
+
+```bash
+# En el PC
+d=$(ssh deploy@<servidor> mktemp -d); echo "$d"
+scp deploy/remote-install.sh deploy@<servidor>:"$d"/remote-install-lacava
+```
+
+```bash
+# En la consola de root del servidor (<d> es el directorio impreso arriba)
+install -d -o root -g root -m 755 /opt/deploy        # si ya existe por Proto, verifica: stat -c '%U:%G %a' /opt/deploy -> root:root 755
+install -o root -g root -m 755 <d>/remote-install-lacava /opt/deploy/remote-install-lacava
+visudo -f /etc/sudoers.d/deploy-lacava
+```
+
+`/opt/deploy` debe ser `root:root` con modo 755 y `deploy` no debe poder escribir en él ni en el instalador; si `deploy` pudiera reemplazarlo, el sudo restringido no protegería nada.
+
+Contenido de `/etc/sudoers.d/deploy-lacava` (formas fijas, sin comodines salvo el nombre del paquete; ajusta las rutas si `which systemctl journalctl` indica otras):
+
+```
+deploy ALL=(root) /opt/deploy/remote-install-lacava lacava 8081 *
+deploy ALL=(root) /usr/bin/systemctl restart lacava, /usr/bin/systemctl start lacava, /usr/bin/systemctl stop lacava, /usr/bin/systemctl is-active lacava, /usr/bin/systemctl status lacava --no-pager
+deploy ALL=(root) /usr/bin/journalctl -u lacava -n 200 --no-pager
+```
+
+El instalador valida por sí mismo que la app sea `lacava`, el puerto `8081`, que el paquete sea un archivo regular (no un enlace simbólico) del usuario que llama a `sudo` bajo su home o en un `mktemp`, y que no contenga enlaces simbólicos. `daemon-reload` y `enable` no están en `deploy`: se hacen como `root` en el paso 3.6.
+
+`deploy.sh` crea un directorio remoto con `mktemp -d`, sube el paquete ahí y ejecuta `sudo /opt/deploy/remote-install-lacava lacava 8081 <dir>/<paquete>`; al terminar (también si falla la subida) borra el directorio. El `remote-install.sh` que viaja dentro del paquete ya no se ejecuta en el servidor. **Si cambia `deploy/remote-install.sh`, hay que reinstalar el instalador fijado** (el `scp` y el `install` de arriba). Otra ruta del instalador se puede indicar con `DEPLOY_INSTALLER`.
+
+## 3. Preparación única en el servidor para La Cava
+
+Se hace una sola vez. El DNS (3.1) y la generación de archivos (3.2) se hacen en el PC; todo lo demás (useradd, `/etc`, `psql`, `certbot`, Nginx, systemd y la instalación del instalador fijado y su sudoers de 2.4) se hace **como `root` desde la consola web de Hostinger**, igual que en Proto. Los comandos de esos pasos llevan `sudo` por claridad: como `root` se ejecutan igual (o sin `sudo`). El usuario `deploy`, con su sudo restringido, solo sirve para desplegar y operar (secciones 4, 6 y 8).
+
+### 3.1. DNS
+
+1. En el panel del dominio `innovaql.com`, crea un registro **A** `lacava` que apunte a la IP del VPS.
+2. Espera a que propague y comprueba desde el PC: `nslookup lacava.innovaql.com`. Debe devolver la IP del VPS. Sin esto, certbot falla en el paso 3.7.
+
+### 3.2. Generar los archivos de la app (en el PC, desde la raíz del repositorio)
+
+```bash
+bash deploy/render.sh deploy/apps/lacava.conf          # deja deploy/out/lacava/
+d=$(ssh deploy@lacava.innovaql.com mktemp -d); echo "$d"
+scp deploy/out/lacava/* deploy/nginx/rate-limit.conf deploy@lacava.innovaql.com:"$d"/
+```
+
+Quedan en ese directorio temporal del servidor (`<d>`): `lacava.service`, `lacava.nginx.conf`, `lacava.env.example` y `rate-limit.conf`. Los pasos siguientes los instalan desde `<d>` como `root`; al terminar bórralo (`rm -rf <d>`). Antes de ejecutar estos `scp`, confirma que `lacava.innovaql.com` ya resuelve (3.1); si aún no, usa `deploy@<ip-del-vps>`.
+
+### 3.3. Usuario de sistema y carpetas (en el servidor)
+
+```bash
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin lacava
+sudo install -d -o root -g lacava -m 755 /opt/lacava
+sudo install -d -o root -g lacava -m 750 /etc/lacava
+```
+
+### 3.4. Rol y base de PostgreSQL
+
+La base se llama **`la_cava`** (con guion bajo) y el rol **`lacava`**. La tabla de `server-setup.md` de Proto dice `lacava` como nombre de base: está desactualizada, lo correcto para esta app es `la_cava` (así lo fijan `deploy/apps/lacava.conf` y `DB_URL`).
+
+1. Genera la contraseña de la base y guárdala en tu gestor de contraseñas: `openssl rand -base64 24`.
+2. Crea el rol y la base:
+
+```bash
+sudo -u postgres psql <<'EOF'
+CREATE ROLE lacava LOGIN PASSWORD '<DB_PASSWORD>';
+CREATE DATABASE la_cava OWNER lacava;
+REVOKE CONNECT ON DATABASE la_cava FROM PUBLIC;
+EOF
+```
+
+Flyway crea las tablas en el primer arranque. El rol `lacava` solo se conecta a su base. El respaldo diario existente de Proto ya incluye `la_cava`, porque respalda todas las bases (ver sección 7).
+
+### 3.5. Variables de entorno: `/etc/lacava/lacava.env`
+
+El archivo parte de `deploy/env/lacava.env.example` (ya renderizado como `<d>/lacava.env.example`, ver 3.2). Debe quedar con dueño `root:lacava` y permisos **640**; no se deja ningún `.env` junto al jar.
+
+```bash
+sudo install -o root -g lacava -m 640 <d>/lacava.env.example /etc/lacava/lacava.env
+sudo nano /etc/lacava/lacava.env
+```
+
+Genera los secretos (cada uno distinto, de **al menos 32 bytes**):
+
+```bash
+openssl rand -base64 48     # una vez para JWT_SECRET
+openssl rand -base64 48     # otra vez para QR_SECRET
+```
+
+| Variable | Obligatoria | Qué poner |
+|---|---|---|
+| `DB_URL` | sí | `jdbc:postgresql://127.0.0.1:5432/la_cava` (ya viene así) |
+| `DB_USER` | sí | `lacava` (ya viene así) |
+| `DB_PASSWORD` | sí | La contraseña del rol, del paso 3.4 |
+| `JWT_SECRET` | sí | Secreto generado con `openssl` |
+| `QR_SECRET` | sí | Otro secreto generado con `openssl`. Rotarlo invalida los comprobantes de mesa activos (`TablePassService`, vigencia de 4 h); los QR impresos de las mesas siguen sirviendo hasta que se regeneren |
+| `PORT` | sí | `8081` (ya viene así) |
+| `ADMIN_USERNAME`, `ADMIN_FULL_NAME`, `ADMIN_PASSWORD` | solo el primer arranque | Datos del Administrador inicial (ver sección 5). **Se borran del archivo después del primer arranque** |
+| `MENU_SEED_ENABLED` | no (`true`) | `false` desactiva la carga única de la carta |
+| `BUSINESS_NAME`, `BUSINESS_TAGLINE`, `BUSINESS_NIT`, `BUSINESS_ADDRESS`, `BUSINESS_PHONE` | **sí, las cinco y no vacías** | Encabezado de la factura en tirilla |
+
+Reglas que conviene recordar:
+
+- Si falta o queda vacía una variable obligatoria (incluidas las cinco `BUSINESS_*`), la app **no arranca** y `journalctl -u lacava` nombra la variable.
+- `BUSINESS_*` no tiene valores por defecto en producción para que la tirilla nunca salga con datos de la demo.
+- Verifica los permisos: `sudo ls -l /etc/lacava/lacava.env` debe mostrar `-rw-r----- root lacava`.
+
+### 3.6. Servicio systemd
+
+```bash
+sudo install -m 644 <d>/lacava.service /etc/systemd/system/lacava.service
+sudo systemctl daemon-reload
+sudo systemctl enable lacava       # (como root) arranca en el primer deploy.sh, no ahora
+```
+
+La unidad activa el perfil `prod` (`-Dspring.profiles.active=prod`), fija `PORT=8081`, usa heap de 512 MB y lee `/etc/lacava/lacava.env` con `EnvironmentFile`. No lo inicies todavía: aún no existe el jar.
+
+### 3.7. Certificado y sitio Nginx
+
+1. Emite el certificado (el DNS del paso 3.1 ya debe resolver):
+
+```bash
+sudo certbot certonly --nginx -d lacava.innovaql.com --agree-tos -m <tu-correo> --no-eff-email
+```
+
+2. Instala la configuración compartida. `rate-limit.conf` es **el mismo archivo que usa Proto** (el contenido es idéntico) y define la zona `login` y `server_tokens off` para todo el servidor. Si ya está en `/etc/nginx/conf.d/rate-limit.conf` por Proto, no lo reinstales; si no existe, instálalo:
+
+```bash
+ls /etc/nginx/conf.d/rate-limit.conf || sudo install -m 644 <d>/rate-limit.conf /etc/nginx/conf.d/rate-limit.conf
+```
+
+3. Instala el sitio y valida:
+
+```bash
+sudo install -m 644 <d>/lacava.nginx.conf /etc/nginx/sites-available/lacava.conf
+sudo ln -sf /etc/nginx/sites-available/lacava.conf /etc/nginx/sites-enabled/lacava.conf
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+`nginx -t` debe terminar en `syntax is ok` y `test is successful`. Si reclama la zona `login`, falta `rate-limit.conf`.
+
+El sitio ya trae: redirección 80 → 443, HSTS, CSP, límite de 5 intentos de login por minuto por IP, y para el tiempo real (`/api/v1/notifications/stream`) `proxy_buffering off`, `proxy_cache off`, `gzip off` y `proxy_read_timeout 3600s`.
+
+## 4. Primer despliegue
+
+Desde el PC, en la raíz del repositorio y con las pruebas en verde (`./mvnw verify` en `backend/`, `npm test` en `frontend/` y `bash deploy/tests/run-tests.sh`).
+
+1. Arma el paquete:
+
+```bash
+bash deploy/build-release.sh deploy/apps/lacava.conf
+```
+
+   Compila el backend (`-DskipTests`), hace `npm ci && npm run build` y deja `deploy/out/lacava-<versión>.tar.gz`. La versión es el commit corto (con `-dirty` si hay cambios sin commit). El paquete trae `app.jar`, `dist/`, `VERSION` y `remote-install.sh`. El jar es el mismo para todos los perfiles: `lacava.service` activa `prod`.
+
+2. Despliega (pide la contraseña de `sudo` de `deploy`):
+
+```bash
+bash deploy/deploy.sh deploy/apps/lacava.conf deploy/out/lacava-<versión>.tar.gz
+```
+
+`deploy.sh` sube el paquete a un directorio temporal remoto (`mktemp -d`) y ejecuta el instalador fijado `/opt/deploy/remote-install-lacava` (copia de `remote-install.sh`), que:
+
+1. **Verifica el entorno:** aborta si no existe `/etc/lacava/lacava.env`, y avisa si sus permisos no son 600 o 640.
+2. **Guarda la versión anterior** (si la hay) en `/opt/lacava/previous/`.
+3. **Instala** `app.jar`, `dist/` y `VERSION` en `/opt/lacava/` y aplica permisos `root:lacava`.
+4. **Reinicia** `lacava.service`.
+5. **Espera hasta 90 s** a que `http://127.0.0.1:8081/api/v1/health` responda 200 con `"status":"UP"`. El health de La Cava no trae versión; solo se exige `UP`.
+6. **Si no responde**, restaura `previous/`, reinicia y termina con error. En el primer despliegue no hay versión anterior: el script avisa y hay que revisar `journalctl -u lacava`.
+
+## 5. Primer arranque
+
+### 5.1. Qué crea la aplicación sola
+
+Con la base vacía y el perfil `prod`, al arrancar:
+
+1. **Flyway** crea todas las tablas.
+2. **Administrador inicial** (D67): si no hay usuarios, lo crea con `ADMIN_USERNAME`, `ADMIN_FULL_NAME` y `ADMIN_PASSWORD`. Si esas variables faltan y la base está vacía, solo registra una advertencia y la app queda sin ningún usuario (no aborta).
+3. **Carta** (D68): si no hay ningún producto, crea la categoría Combos y los **8 combos** de `seed/carta.json`, en una sola transacción. **Sin existencias**: no crea lotes, usuarios, cuentas, pedidos ni facturas.
+
+Si ya hay productos, no toca la carta. Si el archivo `seed/carta.json` falta o es inválido, **el arranque falla** (ver sección 8).
+
+### 5.2. Pasos del dueño
+
+1. Entra a `https://lacava.innovaql.com` con el Administrador inicial.
+2. **Cambia la contraseña.** (La app no obliga a hacerlo: no existe el cambio forzado, así que es un paso manual.)
+3. **Borra `ADMIN_PASSWORD`** (y las demás `ADMIN_*`) de `/etc/lacava/lacava.env`, como `root` desde la consola de Hostinger (`deploy` no puede editar ese archivo):
+
+```bash
+sudo nano /etc/lacava/lacava.env
+sudo systemctl restart lacava
+```
+
+4. Crea los usuarios del equipo (Cajero, Mesero, Preparación) en el módulo de usuarios.
+5. **Carga las existencias:** los combos nacen sin stock. En Inventario usa **Registrar entrada** para cada producto (cantidad y fecha de vencimiento del lote).
+6. Revisa la carta (nombres, precios y descripciones) y ajusta lo que haga falta.
+7. **Revisa la tirilla:** abre una cuenta de prueba, cóbrala e imprime la factura de 80 mm. Comprueba que el encabezado muestre los `BUSINESS_*` correctos, no datos de ejemplo. Anula o descarta esa cuenta de prueba según corresponda.
+
+## 6. Redeploy y rollback
+
+### 6.1. Publicar una nueva versión
+
+Con las pruebas en verde, desde el PC:
+
+```bash
+bash deploy/build-release.sh deploy/apps/lacava.conf
+bash deploy/deploy.sh deploy/apps/lacava.conf deploy/out/lacava-<versión>.tar.gz
+```
+
+Si el cambio cambió variables de entorno, edita antes `/etc/lacava/lacava.env` en el servidor. Las migraciones Flyway corren al arrancar la versión nueva.
+
+> La vuelta atrás **no deshace migraciones**. Mantén las migraciones compatibles con la versión anterior (agregar columnas con valor por defecto; no borrar ni renombrar en el mismo despliegue).
+
+### 6.2. Rollback automático
+
+Si la versión nueva no responde `UP` en 90 s, `remote-install.sh` restaura la versión de `/opt/lacava/previous/` y termina con error. El resultado se ve en la salida de `deploy.sh`.
+
+### 6.3. Rollback manual
+
+Como `root` desde la consola de Hostinger (`deploy` no puede copiar a `/opt/lacava`):
+
+```bash
+sudo cp /opt/lacava/previous/app.jar /opt/lacava/app.jar
+sudo rm -rf /opt/lacava/dist && sudo cp -R /opt/lacava/previous/dist /opt/lacava/dist
+sudo cp /opt/lacava/previous/VERSION /opt/lacava/VERSION
+sudo systemctl restart lacava
+```
+
+O vuelve a desplegar con `deploy.sh` el `.tar.gz` de la versión anterior (queda en `deploy/out/` del PC si no lo borraste).
+
+## 7. Respaldo de la base
+
+### 7.1. Respaldo diario (ya existe para Proto)
+
+`pg-backup.timer` corre todos los días a las 03:30 y `backup.sh` hace un `pg_dump -Fc` de **cada base no plantilla** (menos `postgres`) en `/var/backups/postgresql/<base>/`, con rotación de 14 días. Como La Cava es una base más, `la_cava` queda respaldada sin instalar nada. Comprueba:
+
+```bash
+systemctl list-timers pg-backup.timer
+sudo systemctl start pg-backup.service
+sudo ls -l /var/backups/postgresql/la_cava/
+```
+
+Debe aparecer un archivo `la_cava-<fecha>.dump`.
+
+Si todavía no existe `pg-backup.timer` en el servidor, instálalo con los archivos de Proto (`../proto-inventario-app/deploy/backup.sh` y `deploy/systemd/pg-backup.{service,timer}`) siguiendo el paso A7 de su `server-setup.md`. La Cava no trae copia propia de esos archivos.
+
+### 7.2. Copia fuera del VPS
+
+Un respaldo que solo vive en el VPS se pierde con él. Al menos una vez por semana, desde el PC:
+
+Desde la consola de `root` del servidor (el sudo de `deploy` no permite `tar`), genera el archivo y descárgalo con el método de tu panel, o bien desde el PC con una llave de `root` si la tienes autorizada:
+
+```bash
+# En la consola de root del servidor
+tar -C /var/backups -czf /root/respaldo-vps-$(date +%F).tar.gz postgresql
+```
+
+Descarga ese archivo a tu PC (por ejemplo con `scp root@...` si tu acceso lo permite) y bórralo del servidor cuando ya esté copiado.
+
+### 7.3. Respaldo manual de solo La Cava
+
+Como `root` en la consola de Hostinger:
+
+```bash
+install -d -o postgres -g postgres -m 700 /var/backups/postgresql/la_cava    # puede no existir si el respaldo diario aún no corrió
+sudo -u postgres pg_dump -Fc -Z 6 -d la_cava -f /var/backups/postgresql/la_cava/la_cava-manual-$(date +%F_%H%M).dump
+```
+
+### 7.4. Restauración
+
+Como `root` en la consola de Hostinger:
+
+1. Detén la app: `sudo systemctl stop lacava`.
+2. Restaura el respaldo elegido:
+
+```bash
+sudo -u postgres pg_restore --clean --if-exists -d la_cava /var/backups/postgresql/la_cava/<archivo>.dump
+```
+
+3. Arranca de nuevo: `sudo systemctl start lacava` y comprueba el health (sección 8).
+
+Prueba una restauración en una base de prueba (`CREATE DATABASE la_cava_restore;`) al menos una vez por trimestre, y bórrala después.
+
+## 8. Verificación y problemas comunes
+
+### 8.1. Comandos de operación (en el servidor)
+
+Con `deploy` solo funcionan las formas fijas del sudoers de 2.4; el resto, como `root` desde la consola de Hostinger.
+
+| Tarea | Comando |
+|---|---|
+| Estado | `sudo systemctl status lacava --no-pager` |
+| Logs en vivo | `journalctl -u lacava -f` (como `root`) |
+| Últimas 200 líneas | `sudo journalctl -u lacava -n 200 --no-pager` |
+| Reiniciar | `sudo systemctl restart lacava` |
+| Versión instalada | `cat /opt/lacava/VERSION` |
+| Health local | `curl -s http://127.0.0.1:8081/api/v1/health` |
+| Health público | `curl -s https://lacava.innovaql.com/api/v1/health` |
+| Puerto en escucha | `ss -lntp \| grep :8081` (solo `127.0.0.1`) |
+
+El health debe responder `{"status":"UP",...}`.
+
+### 8.2. Problemas comunes
+
+Los comandos con `sudo` de esta tabla se ejecutan como `root` desde la consola de Hostinger (o con `deploy` solo si coinciden con una forma fija del sudoers de 2.4).
+
+| Síntoma | Causa probable | Qué hacer |
+|---|---|---|
+| El servicio no arranca y el log dice `Could not resolve placeholder '...'` | Falta una variable obligatoria o está vacía (`DB_*`, `JWT_SECRET`, `QR_SECRET`, `BUSINESS_*`) | Completarla en `/etc/lacava/lacava.env`, `sudo systemctl restart lacava` |
+| `deploy.sh` termina con "no existe /etc/lacava/lacava.env" | El archivo de entorno no se creó | Repetir el paso 3.5 |
+| El arranque falla por `seed/carta.json` | El archivo falta o tiene un formato inválido y el perfil `prod` aborta (D68) | Corregir el archivo en el código, volver a empaquetar y desplegar. Mientras tanto, `MENU_SEED_ENABLED=false` permite arrancar sin carta |
+| Error de conexión a la base | `DB_PASSWORD` distinta a la del rol, o base mal nombrada | Comprobar `DB_URL` (`la_cava`) y la contraseña del rol; `sudo -u postgres psql -c '\l'` |
+| Los avisos en tiempo real no llegan o se cortan | Nginx con buffer o timeout corto en el SSE | Comprobar que el sitio instalado trae `location ^~ /api/v1/notifications/stream` con `proxy_buffering off` y `proxy_read_timeout 3600s` (`sudo nginx -T \| grep -A12 notifications/stream`); recargar Nginx |
+| 429 al iniciar sesión | Límite de 5 intentos por minuto por IP | Esperar un minuto |
+| La página queda sin estilos o en blanco y la consola del navegador menciona la CSP | El sitio envía `script-src 'self'`: un script en línea del build se bloquearía (se evita con `inlineCritical: false` en `angular.json`) | Comprobar que `dist/index.html` no tenga `onload=` ni `<script>` en línea; revisar la consola |
+| Tras desplegar, la app responde pero muestra la versión vieja | Caché del navegador | Recarga forzada (`Ctrl+F5`); `index.html` no se cachea |
+| `nginx -t` falla con zona `login` desconocida | Falta `/etc/nginx/conf.d/rate-limit.conf` | Instalarlo (paso 3.7) |
+
+### 8.3. Tiempo real (SSE) detrás de Nginx
+
+El cliente pide un ticket de un solo uso (`POST /api/v1/notifications/stream-ticket`) y abre `GET /api/v1/notifications/stream?ticket=...`. El backend envía un `heartbeat` cada 25 s. Para probarlo, abre la app en dos dispositivos (mesero y preparación): al marcar un pedido como listo, el aviso debe llegar sin recargar. Si no llega, revisa primero el bloque de Nginx indicado arriba.
+
+## 9. Lista de verificación final
+
+**Servidor (una vez)**
+
+- [ ] Pendientes de seguridad del VPS resueltos (sección 2.1).
+- [ ] Instalador fijado `/opt/deploy/remote-install-lacava` y su sudoers instalados (sección 2.4).
+- [ ] DNS de `lacava.innovaql.com` apunta a la IP del VPS.
+- [ ] Usuario `lacava`, `/opt/lacava` y `/etc/lacava` creados.
+- [ ] Rol `lacava` y base `la_cava` creados.
+- [ ] `/etc/lacava/lacava.env` en `root:lacava`, 640, con todas las variables llenas (secretos de al menos 32 bytes, `BUSINESS_*` no vacías).
+- [ ] Certificado emitido y `nginx -t` correcto; sitio habilitado.
+- [ ] `lacava.service` instalado y habilitado.
+
+**Despliegue**
+
+- [ ] Pruebas en verde antes de empaquetar.
+- [ ] `build-release.sh` y `deploy.sh` terminan sin errores.
+- [ ] `https://lacava.innovaql.com/api/v1/health` responde `"status":"UP"`.
+- [ ] `ss -lntp | grep :8081` muestra solo `127.0.0.1`.
+
+**Primer arranque**
+
+- [ ] Inicio de sesión con el Administrador inicial y contraseña cambiada.
+- [ ] `ADMIN_*` borradas de `/etc/lacava/lacava.env` y servicio reiniciado.
+- [ ] Usuarios del equipo creados.
+- [ ] Existencias cargadas con "Registrar entrada".
+- [ ] Tirilla impresa con el encabezado correcto.
+- [ ] Aviso en tiempo real probado entre dos dispositivos.
+
+**Respaldo**
+
+- [ ] `pg-backup.timer` activo y `la_cava-<fecha>.dump` presente.
+- [ ] Primera copia fuera del VPS realizada.
+- [ ] Restauración probada en una base de prueba.
+
+## 10. Lo que estos scripts no hacen
+
+- No ejecutan nada contra el servidor por su cuenta: cada paso lo lanza una persona.
+- No compilan en el servidor.
+- No deshacen migraciones.
+- No crean el usuario, la base, el certificado, el sitio Nginx ni el archivo de entorno: eso es la preparación única de la sección 3.
+- No instalan fail2ban ni los respaldos: ya existen en el servidor por Proto (el filtro de fail2ban lee el `access.log` de Nginx, que es común a todos los sitios).
+
+## Inconsistencias conocidas
+
+Resueltas antes de instalar (D69): el `sudo` restringido (sección 2.4, instalador fijado propio), la CSP frente al build de Angular (`optimization.styles.inlineCritical: false` en `frontend/angular.json`, con prueba en `deploy/tests/run-tests.sh`) y la ruta temporal predecible (`mktemp -d`).
+
+- **Dominio de Proto:** el backlog lo nombra `protosport.innovaql.com` y la documentación de Proto `protosport.tech`; esta guía no depende de ese dato.

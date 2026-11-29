@@ -1,0 +1,60 @@
+# Perfil de producción (HU-42, D67). Todo sale de variables de entorno (systemd: EnvironmentFile).
+# Los secretos no tienen valor por defecto: si falta DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET, QR_SECRET o BUSINESS_NAME/TAGLINE/NIT/ADDRESS/PHONE,
+# la aplicación no arranca ("Could not resolve placeholder ...").
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  flyway:
+    enabled: true
+    clean-disabled: true
+  main:
+    banner-mode: "off"
+
+server:
+  # Solo Nginx (en el mismo VPS) llega al backend (D19: 8081).
+  address: 127.0.0.1
+  port: ${PORT:8081}
+  # Nginx termina TLS y envía X-Forwarded-*; Tomcat los usa para el esquema y la IP del cliente.
+  forward-headers-strategy: native
+  error:
+    include-stacktrace: never
+    include-message: never
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+  qr:
+    secret: ${QR_SECRET}
+  # Solo se usa si la base no tiene usuarios (FirstAdminInitializer).
+  first-admin:
+    username: ${ADMIN_USERNAME:}
+    full-name: ${ADMIN_FULL_NAME:}
+    password: ${ADMIN_PASSWORD:}
+
+  # Carga única de la carta (8 combos, sin existencias) si no hay productos (MenuInitializer, D68).
+  menu-seed:
+    enabled: ${MENU_SEED_ENABLED:true}
+
+  # Encabezado de la factura en tirilla (HU-44, D69): sin valores por defecto, para que nunca salga con datos de
+  # la demo. Si falta alguna variable BUSINESS_* la aplicación no arranca ("Could not resolve placeholder ...").
+  business:
+    name: ${BUSINESS_NAME}
+    tagline: ${BUSINESS_TAGLINE}
+    nit: ${BUSINESS_NIT}
+    address: ${BUSINESS_ADDRESS}
+    phone: ${BUSINESS_PHONE}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+# Logs solo a la salida estándar (systemd los manda a journald). Sin archivos.
+logging:
+  pattern:
+    console: "%5p [%t] %logger{36} : %m%n%wEx"
+  level:
+    root: INFO
