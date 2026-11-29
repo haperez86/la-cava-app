@@ -33,6 +33,10 @@ app:
     full-name: ${ADMIN_FULL_NAME:}
     password: ${ADMIN_PASSWORD:}
 
+  # Carga única de la carta (8 combos, sin existencias) si no hay productos (MenuInitializer, D68).
+  menu-seed:
+    enabled: ${MENU_SEED_ENABLED:true}
+
 springdoc:
   api-docs:
     enabled: false

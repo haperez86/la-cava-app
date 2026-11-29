@@ -89,6 +89,12 @@ public class ProductService {
         return products.findByNameIgnoreCase(name.trim()).map(this::view);
     }
 
+    /** Si existe al menos un producto (activo o retirado). */
+    @Transactional(readOnly = true)
+    public boolean hasProducts() {
+        return products.count() > 0;
+    }
+
     /**
      * Crea un producto y, si se indica cantidad, su lote inicial con el movimiento {@code LOT_IN}, todo en una
      * transacción: si el lote falla, el producto no queda creado.
