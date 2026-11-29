@@ -203,6 +203,7 @@ td small {
 @media (min-width: #{bp.$bp-mobile-max + 1}) {
   .page-head {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
 
@@ -211,11 +212,23 @@ td small {
     }
   }
 
+  // El título nunca se aplasta: si los botones no caben, bajan a otra línea.
+  .head-title {
+    flex: 1 1 auto;
+    min-width: 260px;
+
+    h2 {
+      overflow-wrap: normal;
+      word-break: normal;
+    }
+  }
+
   .head-actions {
     flex-direction: row;
     flex-wrap: wrap;
     justify-content: flex-end;
-    flex-shrink: 0;
+    flex: 0 1 auto;
+    margin-left: auto;
 
     .btn {
       width: auto;
