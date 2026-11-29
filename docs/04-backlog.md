@@ -318,6 +318,18 @@ Origen: pedido del dueño, 2026-11-29 (D66). Fuente: https://lacavamongui.netlif
 - **CA4** El mesero ve los combos con su descripción y precio en "Nuevo pedido", filtrables por la categoría Combos.
 - **Desviaciones:** la carta vive en `backend/src/main/resources/seed/carta.json` (leída por `MenuSeedData`), con stock mínimo 5 y lote inicial de 30 por combo (vencimiento a 365 días por el `Clock`). Los 11 productos de ejemplo se desactivan solo en el primer arranque en que se crean los combos; si el dueño reactiva uno, queda activo. El diálogo de pedido muestra la descripción del producto. Pendientes no bloqueantes: los pedidos de ejemplo toman los combos por posición en el archivo (frágil si se reordena); no se observó RED.
 
+## Épica 11 · Despliegue en el VPS de Hostinger (pendiente, aprobada 2026-11-29)
+
+Origen: el dueño pidió subir la app al servidor. Se copia y adapta el despliegue de Proto Inventario (`../proto-inventario-app`: `backend/src/main/resources/application-prod.yml`, `deploy/` con `render.sh`, `build-release.sh` y `remote-install.sh`, plantillas `deploy/nginx` y `deploy/systemd`, `docs/06-despliegue.md`, decisiones D75 a D80). Mismo VPS Ubuntu 26.04 de Hostinger, sin Docker: usuario `deploy` con sudo restringido, root solo por la consola web, UFW 22/80/443, PostgreSQL, Nginx + certbot, systemd. Proto ocupa 8080 en `protosport.innovaql.com`; La Cava usa **8081** y el dominio previsto `lacava.innovaql.com`.
+
+- **LCV-HU-42 · Perfil `prod` y Administrador inicial.** `application-prod.yml` con base, secretos (`JWT_SECRET`, `QR_SECRET`) y puerto por variables de entorno; Administrador inicial creado desde variables `ADMIN_*` solo si no hay usuarios.
+- **LCV-HU-43 · Carga única de la carta en producción** desde `seed/carta.json` (D66), sin datos de ejemplo.
+- **LCV-HU-44 · Scripts y plantillas de despliegue**: release del backend y del frontend compilado, `lacava.service` en 8081, sitio Nginx con HTTPS y `/api` con SSE sin buffer (`proxy_buffering off`, timeouts largos).
+- **LCV-HU-45 · Guía de despliegue** en `docs/` (variables, primer arranque, respaldo de la base, redeploy).
+- **LCV-HU-46 · Instalación en el servidor**, solo con autorización explícita del dueño para cada operación remota; no tocar Proto ni el puerto 8080.
+
+Antes de instalar (pendientes de seguridad del VPS, registrados al desplegar Proto): rotar la contraseña de root (expuesta), regenerar la clave SSH (passphrase perdida) y re-emitir el certificado de Proto antes de febrero de 2027.
+
 ## Pendientes de despliegue
 
 - **Cargar la carta real en producción.** Fuente: https://lacavamongui.netlify.app/ (dato del dueño, 2026-11-29). Se carga una sola vez en el servidor, no en la base local. Un agente lee la carta y crea categorías y productos (nombre, categoría, precio); antes confirma con el dueño lo que la carta no trae (stock mínimo y lotes iniciales). Si son muchos productos, evaluar un importador CSV copiado de Proto.
