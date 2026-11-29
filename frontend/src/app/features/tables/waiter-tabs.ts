@@ -79,10 +79,23 @@ export class WaiterTabs {
     const tab = this.selected();
     return tab ? { id: tab.id, number: 0, label: tabLabel(tab) } : null;
   });
-  /** Pedidos en curso de la cuenta abierta (`GET /orders/mine` ya excluye entregados y cancelados). */
-  protected readonly selectedOrders = computed(() =>
-    this.isStaff() ? this.#accountOrders() : this.#mine().filter((o) => o.tableId === this.selectedId()),
-  );
+  /**
+   * Pedidos de la cuenta abierta (HU-40 CA2). Cajero y Administrador ven todos (`GET /tables/{id}/account`). El mesero
+   * ve los propios en curso (`GET /orders/mine`, con acciones) y sus pedidos entregados de la cuenta (solo lectura,
+   * del mismo `account`); nunca los de otro mesero.
+   */
+  protected readonly selectedOrders = computed(() => {
+    if (this.isStaff()) {
+      return this.#accountOrders();
+    }
+    const mine = this.#mine().filter((o) => o.tableId === this.selectedId());
+    const mineIds = new Set(mine.map((o) => o.id));
+    const userId = this.#auth.user()?.id;
+    const delivered = this.#accountOrders().filter(
+      (o) => o.status === 'DELIVERED' && o.waiterId === userId && !mineIds.has(o.id),
+    );
+    return [...mine, ...delivered].sort((a, b) => a.id - b.id);
+  });
 
   constructor() {
     void this.load();
@@ -118,6 +131,8 @@ export class WaiterTabs {
     this.selectedId.set(tab.id);
     if (this.isStaff()) {
       void this.load();
+    } else {
+      void this.#loadAccount(tab.id);
     }
   }
 
@@ -183,6 +198,15 @@ export class WaiterTabs {
     await this.load();
   }
 
+  /** HU-40 CA2: solo la cuenta abierta (el mesero ya tiene sus pedidos en `#mine`). */
+  async #loadAccount(id: number): Promise<void> {
+    try {
+      this.#accountOrders.set((await this.#tables.account(id)).account.orders);
+    } catch (e) {
+      this.#toast.error(problemMessage(e));
+    }
+  }
+
   protected async load(): Promise<void> {
     this.loading.set(true);
     try {
@@ -191,7 +215,7 @@ export class WaiterTabs {
       const [tabs, mine, account] = await Promise.all([
         this.#tables.tabs(),
         staff ? Promise.resolve([]) : this.#orders.mine(),
-        staff && selected !== null ? this.#tables.account(selected) : Promise.resolve(null),
+        selected !== null ? this.#tables.account(selected) : Promise.resolve(null),
       ]);
       this.tabs.set(tabs);
       this.#mine.set(mine);

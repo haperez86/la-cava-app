@@ -171,6 +171,19 @@ public class TableService {
         return account(find(id));
     }
 
+    /**
+     * LCV-HU-40 CA2: cuenta de una cuenta de cliente abierta para el mesero (solo lectura). Una mesa fija responde 403:
+     * el mesero solo entra a las cuentas de cliente que ya lista {@code GET /tables/tabs}.
+     */
+    @Transactional(readOnly = true)
+    public TableAccount tabAccount(long id) {
+        DiningTable table = find(id);
+        if (!table.isTab()) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, Problems.FORBIDDEN);
+        }
+        return account(table);
+    }
+
     private Optional<DiningTable> activeByNumber(int number) {
         return tables.findByNumber(number).filter(DiningTable::isActive);
     }

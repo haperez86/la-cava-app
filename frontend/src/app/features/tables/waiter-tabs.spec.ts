@@ -14,6 +14,7 @@ import { WaiterTabs } from './waiter-tabs';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const MINE_URL = `${ORDERS_URL}/mine`;
+const ACCOUNT_URL = '/api/v1/tables/21/account';
 
 const LAURA: CustomerTab = {
   id: 21,
@@ -51,6 +52,10 @@ const MALBEC: Product = {
   orderable: true,
   blockReason: null,
 };
+
+function accountOf(orders: Order[]) {
+  return { id: 21, number: 0, account: { orders, total: 36000 } };
+}
 
 function order(id: number, status: OrderStatus, tableId = 21): Order {
   return {
@@ -102,15 +107,26 @@ describe('WaiterTabs "Mis cuentas" (LCV-HU-37)', () => {
   }
 
   /** Atiende la recarga que sigue a una acción (lista de cuentas y pedidos propios). */
-  async function flushReload(tabs: CustomerTab[], mine: Order[]): Promise<void> {
+  async function flushReload(tabs: CustomerTab[], mine: Order[], account?: Order[]): Promise<void> {
     await settle();
     http.expectOne(TABS_URL).flush(tabs);
     http.expectOne(MINE_URL).flush(mine);
+    if (account) {
+      http.expectOne(ACCOUNT_URL).flush(accountOf(account));
+    }
     await refresh();
   }
 
   const q = (testId: string) => root.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
   const text = (testId: string) => q(testId)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+
+  /** Abre la cuenta de Laura: el mesero pide solo `GET /tables/{id}/account` (HU-40 CA2). */
+  async function openLaura(account: Order[] = []): Promise<void> {
+    await click('tab-card');
+    await settle();
+    http.expectOne(ACCOUNT_URL).flush(accountOf(account));
+    await refresh();
+  }
 
   async function click(testId: string): Promise<void> {
     q(testId)!.click();
@@ -179,6 +195,17 @@ describe('WaiterTabs "Mis cuentas" (LCV-HU-37)', () => {
     expect(root.querySelectorAll('[data-testid="tab-card"]').length).toBe(1);
   });
 
+  it('HU-40 CA4 the "Cuenta abierta" dialog closes with "Cerrar", not "Listo"', async () => {
+    await render([]);
+    await click('open-tab');
+    await type('Laura Gómez');
+    await click('save-tab');
+    http.expectOne(TABS_URL).flush({ ...EMPTY_TAB, id: 30, customerName: 'Laura Gómez', ticketNumber: 7 }, { status: 201, statusText: 'Created' });
+    await flushReload([{ ...EMPTY_TAB, id: 30, customerName: 'Laura Gómez', ticketNumber: 7 }], []);
+
+    expect(text('tab-done')).toBe('Cerrar');
+  });
+
   it('CA1 a 422 on customerName shows the error in the field', async () => {
     await render([]);
     await click('open-tab');
@@ -227,7 +254,7 @@ describe('WaiterTabs "Mis cuentas" (LCV-HU-37)', () => {
     const req = http.expectOne(ORDERS_URL);
     expect(req.request.body).toEqual({ tableId: 21, items: [{ productId: 3, quantity: 1 }] });
     req.flush(order(40, 'PENDING'));
-    await flushReload([LAURA], [order(40, 'PENDING')]);
+    await flushReload([LAURA], [order(40, 'PENDING')], [order(40, 'PENDING')]);
 
     expect(q('order-dialog')).toBeNull();
     expect(q('tab-modal')).not.toBeNull();
@@ -235,7 +262,7 @@ describe('WaiterTabs "Mis cuentas" (LCV-HU-37)', () => {
 
   it('CA2 a PENDING order has "Listo" and no "Entregado"; it calls POST /orders/{id}/ready', async () => {
     await render([LAURA], [order(7, 'PENDING'), order(8, 'PENDING', 99)]);
-    await click('tab-card');
+    await openLaura();
 
     expect(root.querySelectorAll('[data-testid="tab-order"]').length).toBe(1);
     expect(text('order-status')).toBe('Pendiente');
@@ -246,14 +273,14 @@ describe('WaiterTabs "Mis cuentas" (LCV-HU-37)', () => {
     const req = http.expectOne(`${ORDERS_URL}/7/ready`);
     expect(req.request.method).toBe('POST');
     req.flush(order(7, 'READY'));
-    await flushReload([LAURA], [order(7, 'READY')]);
+    await flushReload([LAURA], [order(7, 'READY')], [order(7, 'READY')]);
 
     expect(text('order-status')).toBe('Listo');
   });
 
   it('CA2 a historical IN_PREPARATION order also has "Listo"', async () => {
     await render([LAURA], [order(7, 'IN_PREPARATION')]);
-    await click('tab-card');
+    await openLaura();
 
     expect(text('mark-ready')).toBe('Listo');
     expect(q('mark-delivered')).toBeNull();
@@ -261,7 +288,7 @@ describe('WaiterTabs "Mis cuentas" (LCV-HU-37)', () => {
 
   it('CA2 a READY order has "Entregado" and no "Listo"; it calls POST /orders/{id}/deliver', async () => {
     await render([LAURA], [order(7, 'READY')]);
-    await click('tab-card');
+    await openLaura();
 
     expect(text('mark-delivered')).toBe('Entregado');
     expect(q('mark-ready')).toBeNull();
@@ -270,18 +297,37 @@ describe('WaiterTabs "Mis cuentas" (LCV-HU-37)', () => {
     const req = http.expectOne(`${ORDERS_URL}/7/deliver`);
     expect(req.request.method).toBe('POST');
     req.flush({ ...order(7, 'READY'), status: 'DELIVERED' });
-    await flushReload([LAURA], []);
+    await flushReload([LAURA], [], [order(7, 'DELIVERED')]);
+
+    expect(text('order-status')).toBe('Entregado');
+  });
+
+  it('HU-40 CA2 delivered orders stay visible as "Entregado", read-only, and the empty message only shows with no orders', async () => {
+    await render([LAURA], []);
+    await openLaura([order(7, 'DELIVERED'), order(8, 'DELIVERED', 21)]);
+
+    expect(root.querySelectorAll('[data-testid="tab-order"]').length).toBe(2);
+    expect(text('order-status')).toBe('Entregado');
+    expect(q('mark-ready')).toBeNull();
+    expect(q('mark-delivered')).toBeNull();
+    expect(q('tab-no-orders')).toBeNull();
+  });
+
+  it('HU-40 CA2 the waiter does not see delivered orders of another waiter; with none the empty message shows', async () => {
+    await render([LAURA], []);
+    await openLaura([{ ...order(9, 'DELIVERED'), waiterId: 77 }]);
 
     expect(root.querySelectorAll('[data-testid="tab-order"]').length).toBe(0);
+    expect(text('tab-no-orders')).toBe('Esta cuenta aún no tiene pedidos en curso.');
   });
 
   it('CA2 a 409 on "Listo" shows the server message and reloads', async () => {
     await render([LAURA], [order(7, 'PENDING')]);
-    await click('tab-card');
+    await openLaura();
 
     await click('mark-ready');
     http.expectOne(`${ORDERS_URL}/7/ready`).flush({ detail: 'El pedido ya no está pendiente.' }, { status: 409, statusText: 'Conflict' });
-    await flushReload([LAURA], [order(7, 'READY')]);
+    await flushReload([LAURA], [order(7, 'READY')], [order(7, 'READY')]);
 
     expect(toastError).toHaveBeenCalledWith('El pedido ya no está pendiente.');
   });

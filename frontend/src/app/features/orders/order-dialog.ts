@@ -38,7 +38,7 @@ export const NO_PRODUCTS_MATCH = 'No hay productos que coincidan con el filtro.'
 export const ORDER_PRODUCTS_PAGE_SIZE = 100;
 
 export function orderSent(id: number): string {
-  return `Pedido #${id} enviado a preparación.`;
+  return `Pedido #${id} enviado.`;
 }
 
 export function onlyAvailable(available: number): string {
@@ -97,7 +97,7 @@ function fold(text: string): string {
 
 /**
  * Modal "Nuevo pedido" (LCV-HU-10). Búsqueda y pestañas de categoría que filtran, lista compacta con −/+ y barra
- * inferior fija con unidades, total y "Enviar a preparación" (CA1); productos no disponibles deshabilitados con su
+ * inferior fija con unidades, total y "Enviar pedido" (CA1); productos no disponibles deshabilitados con su
  * motivo y sin superar la existencia vigente (CA2); observaciones por ítem y general (CA3).
  * Con `table` y `tableCode` (mesero, D37) la mesa queda fija y el mesero es quien pide; sin ellos (cajero o
  * administrador) se eligen mesa y mesero (CA4).

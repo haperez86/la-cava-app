@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -115,9 +116,12 @@ class TableController {
     }
 
     @GetMapping("/{id}/account")
-    @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER')")
-    @Operation(summary = "Cuenta abierta de la mesa (el mesero solo vía resolve)")
-    TableAccount account(@PathVariable long id) {
+    @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER', 'WAITER')")
+    @Operation(summary = "Cuenta abierta de la mesa o cuenta de cliente; el mesero solo lee cuentas de cliente (HU-40)")
+    TableAccount account(@PathVariable long id, Authentication authentication) {
+        if (CurrentUser.hasRole(authentication, "WAITER")) {
+            return tableService.tabAccount(id);
+        }
         return tableService.account(id);
     }
 }

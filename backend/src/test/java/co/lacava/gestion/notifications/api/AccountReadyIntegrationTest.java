@@ -203,6 +203,21 @@ class AccountReadyIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.account.orders[0].status").value("READY"));
     }
 
+    @Test
+    @DisplayName("HU-40 CA2 el mesero lee la cuenta de cliente con los pedidos entregados; una mesa fija sigue en 403")
+    void hu40Ca2WaiterReadsTabAccountWithDeliveredOrders() throws Exception {
+        long tab = openTab("Elena");
+        long order = createOrder("laura", tab);
+        as("laura", post(ORDERS + "/" + order + "/ready"), null).andExpect(status().isOk());
+        as("laura", post(ORDERS + "/" + order + "/deliver"), null).andExpect(status().isOk());
+        long table = idOf(as("admin", post("/api/v1/tables"), Map.of("number", 7)));
+
+        as("laura", get("/api/v1/tables/" + tab + "/account"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.account.orders.length()").value(1))
+                .andExpect(jsonPath("$.account.orders[0].status").value("DELIVERED"));
+        as("laura", get("/api/v1/tables/" + table + "/account"), null).andExpect(status().isForbidden());
+    }
+
     private static String body(MvcResult stream) throws Exception {
         return stream.getResponse().getContentAsString(StandardCharsets.UTF_8);
     }

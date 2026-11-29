@@ -240,7 +240,7 @@ describe('OrderDialog', () => {
     expect(text('order-units')).toBe('Sin productos');
     expect(text('order-total')).toBe(formatCop(0));
     expect((q('send-order') as HTMLButtonElement).disabled).toBe(true);
-    expect(text('send-order')).toBe('Enviar a preparación');
+    expect(text('send-order')).toBe('Enviar pedido');
 
     await plus(3, 2);
     await plus(5);
@@ -414,7 +414,7 @@ describe('OrderDialog', () => {
 
   // ---------- CA5 ----------
 
-  it('CA5 201 shows "Pedido #N enviado a preparación." and emits the order', async () => {
+  it('CA5 201 shows "Pedido #N enviado." and emits the order', async () => {
     await render('waiter');
     await plus(3);
     await send();
@@ -423,7 +423,7 @@ describe('OrderDialog', () => {
     await refresh();
 
     expect(toastSuccess).toHaveBeenCalledWith(orderSent(27));
-    expect(orderSent(27)).toBe('Pedido #27 enviado a preparación.');
+    expect(orderSent(27)).toBe('Pedido #27 enviado.');
     expect(created).toEqual([CREATED]);
   });
 

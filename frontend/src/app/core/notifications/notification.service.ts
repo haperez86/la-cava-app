@@ -57,6 +57,13 @@ export class NotificationService {
       currentUser = id;
     });
     this.#sse.notification$.pipe(takeUntilDestroyed()).subscribe((n) => this.#received(n));
+    // LCV-HU-40 CA1: al cobrar una cuenta el backend marca leído su aviso; el `order-changed` CLOSED refresca el contador.
+    effect(() => {
+      const change = this.#sse.lastOrderChange();
+      if (change?.status === 'CLOSED') {
+        untracked(() => void this.load());
+      }
+    });
     effect(() => {
       if (this.#sse.connected()) {
         untracked(() => void this.load());

@@ -203,7 +203,7 @@
         <div class="modal-actions">
           <button type="button" class="btn" [disabled]="submitting()" (click)="close()">Cancelar</button>
           <button type="submit" class="btn primary" data-testid="send-order" [disabled]="!units() || submitting() || exceedsStock()">
-            {{ submitting() ? 'Enviando…' : 'Enviar a preparación' }}
+            {{ submitting() ? 'Enviando…' : 'Enviar pedido' }}
           </button>
         </div>
       </div>
