@@ -16,8 +16,8 @@
     >
       <div class="modal-head">
         <div>
-          <div class="eyebrow">Detalle de consumo · Cuenta de mesa</div>
-          <h3 id="account-title">Mesa {{ table().number }}</h3>
+          <div class="eyebrow">Detalle de consumo · Cuenta</div>
+          <h3 id="account-title">{{ table().label ?? 'Mesa ' + table().number }}</h3>
         </div>
         <button type="button" class="close" aria-label="Cerrar" data-testid="account-close" (click)="close()">×</button>
       </div>
@@ -33,7 +33,7 @@
 
       @if (account(); as account) {
         @if (account.orders.length) {
-          <app-table-account-orders [account]="account" totalLabel="Total pendiente de la mesa" />
+          <app-table-account-orders [account]="account" totalLabel="Total pendiente de la cuenta" />
         } @else {
           <p class="empty" data-testid="account-empty">{{ emptyText }}</p>
         }
@@ -62,7 +62,7 @@
           </button>
         }
         <button type="button" class="btn primary" data-testid="account-new-order" (click)="newOrder()">
-          ＋ Nuevo pedido
+          ＋ Agregar pedido
         </button>
       </div>
     </div>

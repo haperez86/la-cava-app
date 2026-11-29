@@ -17,6 +17,10 @@ final class TableRequests {
             @NotNull(message = NUMBER_REQUIRED) @Positive(message = NUMBER_POSITIVE) Integer number) {
     }
 
+    /** El nombre se valida y recorta en el servicio (422 en {@code customerName}). */
+    record OpenTabRequest(String customerName) {
+    }
+
     record ActiveRequest(@NotNull(message = "Indica si la mesa queda activa.") Boolean active) {
     }
 

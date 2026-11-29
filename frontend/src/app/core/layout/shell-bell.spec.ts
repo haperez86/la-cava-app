@@ -9,6 +9,7 @@ import { Role } from '../auth/role';
 import { storeTestSession } from '../auth/testing';
 import { AppNotification } from '../notifications/notification.model';
 import { SseClient } from '../notifications/sse-client';
+import { ToastService } from '../notifications/toast.service';
 import { Shell } from './shell';
 
 @Component({ template: '' })
@@ -93,9 +94,28 @@ describe('Shell bell (LCV-HU-14)', () => {
     expect(root.querySelector('[data-testid="bell-count"]')?.textContent?.trim()).toBe('1');
   });
 
-  it('CA1 ADMIN does not get a bell', async () => {
-    const root = await open('ADMIN');
-    expect(root.querySelector('[data-testid="bell"]')).toBeNull();
+  it.each<Role>(['ADMIN', 'CASHIER'])('HU-38 CA2 %s bell lists "Cuenta lista para cobrar" notices and counts them', async (role) => {
+    const root = await open(role);
+    expect(root.querySelector('[data-testid="bell"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="bell-count"]')).toBeNull();
+
+    stream.next({ ...notice(5), message: 'Cuenta lista para cobrar · Ana Pérez (ticket 7)' });
+    harness.detectChanges();
+
+    expect(root.querySelector('[data-testid="bell-count"]')?.textContent?.trim()).toBe('1');
+    root.querySelector<HTMLButtonElement>('[data-testid="bell"]')!.click();
+    harness.detectChanges();
+    expect(root.querySelector('[data-testid="bell-panel"] h3')?.textContent).toContain('Cuentas por cobrar');
+    expect(root.querySelector('[data-testid="bell-message"]')?.textContent).toContain(
+      'Cuenta lista para cobrar · Ana Pérez (ticket 7)',
+    );
+    expect(root.querySelector('[data-testid="bell-deliver"]')).toBeNull();
+  });
+
+  it('HU-38 CA2 a "Cuenta lista para cobrar" notice also shows a toast', async () => {
+    await open('CASHIER');
+    stream.next({ ...notice(6), message: 'Cuenta lista para cobrar · Luis (ticket 8)' });
+    expect(TestBed.inject(ToastService).toasts().map((t) => t.message)).toContain('Cuenta lista para cobrar · Luis (ticket 8)');
   });
 
   it('HU-27 the topbar gets the elevation class only while the bell sheet is open', async () => {

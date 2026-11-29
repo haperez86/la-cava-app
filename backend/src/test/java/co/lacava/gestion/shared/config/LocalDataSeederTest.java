@@ -17,7 +17,6 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
@@ -40,9 +39,8 @@ import co.lacava.gestion.menu.application.ProductState;
 import co.lacava.gestion.menu.application.ProductView;
 import co.lacava.gestion.orders.application.NewOrder;
 import co.lacava.gestion.orders.application.OrderService;
+import co.lacava.gestion.tables.application.TabView;
 import co.lacava.gestion.tables.application.TableService;
-import co.lacava.gestion.tables.application.TableStatus;
-import co.lacava.gestion.tables.application.TableView;
 import co.lacava.gestion.users.application.UserService;
 import co.lacava.gestion.users.domain.AppUser;
 import co.lacava.gestion.users.domain.Role;
@@ -99,66 +97,142 @@ class LocalDataSeederTest {
     }
 
     @Test
-    @DisplayName("Con una base en localhost siembra los usuarios, los 11 productos de la demo con sus lotes y 12 mesas")
-    void seedsLocalDatabase() {
+    @DisplayName("HU-41 CA1 la carta del archivo tiene los 8 combos con nombre y precio exactos y respeta los límites de columna")
+    void menuFileHasEightCombos() {
+        MenuSeedData menu = MenuSeedData.load();
+
+        assertThat(menu.category()).isEqualTo("Combos");
+        assertThat(menu.products()).extracting(MenuSeedData.Item::name).containsExactly(
+                "Copa de vino + Tabla mini de quesos y frutos secos",
+                "Cerveza + Tapa española",
+                "Bebida de temporada",
+                "Sangría argentina + Mini choripán",
+                "Cuba libre + Patacones con guacamole y pico de gallo",
+                "Guaro tropical + Arepitas con chorizo en melao",
+                "Vino caliente + Tabla mini de quesos y frutos secos",
+                "Alternativa sin alcohol + Un bocado a tu elección");
+        assertThat(menu.products()).extracting(i -> i.price().intValueExact())
+                .containsExactly(15000, 15000, 15000, 15000, 15000, 15000, 15000, 13000);
+        assertThat(menu.products()).allSatisfy(i -> {
+            assertThat(i.name().length()).isLessThanOrEqualTo(60);
+            assertThat(i.description().length()).isLessThanOrEqualTo(120);
+        });
+    }
+
+    @Test
+    @DisplayName("HU-41 CA2 en una base nueva crea la categoría Combos, los 8 combos con su lote inicial y no los productos de ejemplo")
+    void seedsMenuCombos() {
         AppUser admin = mock(AppUser.class);
         when(admin.getId()).thenReturn(1L);
         when(users.findByUsername(anyString())).thenReturn(Optional.empty());
         when(users.findByUsername("admin")).thenReturn(Optional.empty(), Optional.of(admin));
         when(products.findByName(anyString())).thenReturn(Optional.empty());
         when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
+        when(categories.list()).thenReturn(java.util.List.of(), java.util.List.of(new CategoryService.CategoryView(3L, "Combos")));
         when(categories.create(anyString())).thenAnswer(inv -> new CategoryService.CategoryView(3L, inv.getArgument(0)));
         when(products.create(any(), any(), anyLong())).thenAnswer(inv -> view(((ProductData) inv.getArgument(0)).name()));
 
         seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
 
-        // Cada producto con sus lotes se siembra en su propia transacción.
-        verify(txManager, times(11)).getTransaction(any());
-        verify(users, times(5)).create(anyString(), anyString(), anyString(), any());
-        verify(products, times(11)).create(any(), any(), anyLong());
-        // 10 productos con un lote, "Postre de la casa" con dos (uno vencido) y "Tabla vegetariana" sin lotes.
-        verify(inventory, times(11)).loadSampleLot(anyLong(), anyInt(), any(), any(), any(), anyLong());
-        verify(inventory).loadSampleLot(anyLong(), anyInt(), eq(LocalDate.of(2026, 11, 26)), any(), any(), anyLong());
-        verify(tables, times(12)).create(anyInt());
-        for (int number = 1; number <= 12; number++) {
-            verify(tables).create(number);
-        }
+        verify(txManager, times(8)).getTransaction(any());
+        verify(users, times(4)).create(anyString(), anyString(), anyString(), any());
+        verify(users, never()).create(anyString(), anyString(), anyString(), eq(Role.KITCHEN));
+        verify(categories, times(1)).create("Combos");
+        verify(products, times(8)).create(any(), any(), anyLong());
+        verify(products).create(argThat(d -> d != null && d.name().equals("Cuba libre + Patacones con guacamole y pico de gallo")
+                && d.price().compareTo(BigDecimal.valueOf(15000)) == 0), any(), eq(1L));
+        verify(products).create(argThat(d -> d != null && d.name().startsWith("Alternativa sin alcohol")
+                && d.price().compareTo(BigDecimal.valueOf(13000)) == 0), any(), eq(1L));
+        verify(products, never()).create(argThat(d -> d != null && d.name().equals("Tabla La Cava")), any(), anyLong());
+        // Un lote inicial por combo, con vencimiento lejano relativo al Clock.
+        verify(inventory, times(8)).loadSampleLot(anyLong(), eq(30), eq(LocalDate.of(2027, 11, 27)), any(), any(), anyLong());
+        verify(tables, never()).create(anyInt());
     }
 
     @Test
-    @DisplayName("Es idempotente: un producto o una mesa que ya existen no se crean de nuevo")
-    void doesNotDuplicateProducts() {
+    @DisplayName("HU-41 CA2 es idempotente: dos corridas no duplican combos ni lotes, y corre con productos preexistentes")
+    void menuIsIdempotentAndRunsWithExistingProducts() {
         AppUser admin = mock(AppUser.class);
         when(admin.getId()).thenReturn(1L);
         when(users.findByUsername(anyString())).thenReturn(Optional.of(admin));
-        when(products.findByName(anyString())).thenReturn(Optional.of(view("existente")));
         when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
-        when(tables.existsByNumber(anyInt())).thenReturn(true);
+        when(categories.list()).thenReturn(java.util.List.of(new CategoryService.CategoryView(3L, "Combos")));
+        // Primera corrida: la base ya tiene los productos de ejemplo pero no los combos.
+        when(products.findByName(anyString())).thenAnswer(inv -> {
+            String n = inv.getArgument(0);
+            return LocalDataSeeder.LEGACY_SAMPLE_PRODUCTS.contains(n) ? Optional.of(view(n)) : Optional.empty();
+        });
+        when(products.create(any(), any(), anyLong())).thenAnswer(inv -> view(((ProductData) inv.getArgument(0)).name()));
 
         seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
+        verify(products, times(8)).create(any(), any(), anyLong());
 
-        verify(tables, never()).create(anyInt());
-        verify(users, never()).create(anyString(), anyString(), anyString(), any());
-        verify(products, never()).create(any(), any(), anyLong());
-        verify(inventory, never()).loadSampleLot(anyLong(), anyInt(), any(), any(), any(), anyLong());
+        // Segunda corrida: los combos ya existen.
+        when(products.findByName(anyString())).thenReturn(Optional.of(view("existente")));
+        seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
+
+        verify(products, times(8)).create(any(), any(), anyLong());
+        verify(inventory, times(8)).loadSampleLot(anyLong(), eq(30), any(), any(), any(), anyLong());
+        // La segunda corrida no vuelve a desactivar nada: solo las 11 de la primera.
+        verify(products, times(11)).setActive(anyLong(), eq(false));
     }
 
     @Test
-    @DisplayName("HU-10 siembra 3 pedidos PENDING (mesas 2, 5 y 8) con el servicio de pedidos si no hay ninguno")
+    @DisplayName("HU-41 CA3 con los 8 combos ya creados no vuelve a desactivar productos reactivados por el dueño")
+    void doesNotReDeactivateWhenMenuAlreadySeeded() {
+        AppUser admin = mock(AppUser.class);
+        when(admin.getId()).thenReturn(1L);
+        when(users.findByUsername(anyString())).thenReturn(Optional.of(admin));
+        when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
+        when(products.findByName(anyString())).thenReturn(Optional.of(view("existente")));
+
+        seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
+
+        verify(products, never()).create(any(), any(), anyLong());
+        verify(products, never()).setActive(anyLong(), org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
+    @DisplayName("HU-41 CA3 desactiva sin borrar los 11 productos de ejemplo anteriores y deja los combos activos")
+    void deactivatesLegacySamples() {
+        AppUser admin = mock(AppUser.class);
+        when(admin.getId()).thenReturn(1L);
+        when(users.findByUsername(anyString())).thenReturn(Optional.of(admin));
+        when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
+        when(categories.list()).thenReturn(java.util.List.of(new CategoryService.CategoryView(3L, "Combos")));
+        when(products.findByName(anyString())).thenAnswer(inv -> {
+            String n = inv.getArgument(0);
+            return LocalDataSeeder.LEGACY_SAMPLE_PRODUCTS.contains(n) ? Optional.of(view(n)) : Optional.empty();
+        });
+        when(products.create(any(), any(), anyLong())).thenAnswer(inv -> view(((ProductData) inv.getArgument(0)).name()));
+
+        seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
+
+        assertThat(LocalDataSeeder.LEGACY_SAMPLE_PRODUCTS).hasSize(11);
+        // Todos comparten el id 7 de view(): una desactivación por producto de ejemplo y ninguna activación.
+        verify(products, times(11)).setActive(7L, false);
+        verify(products, never()).setActive(anyLong(), eq(true));
+    }
+
+    @Test
+    @DisplayName("HU-38 CA3 siembra 4 pedidos PENDING en cuentas de cliente con el servicio de pedidos si no hay ninguno")
     void seedsSampleOrders() {
         AppUser user = mock(AppUser.class);
         when(user.getId()).thenReturn(1L);
         when(users.findByUsername(anyString())).thenReturn(Optional.of(user));
         when(products.findByName(anyString())).thenReturn(Optional.of(view("existente")));
-        when(tables.existsByNumber(anyInt())).thenReturn(true);
-        when(tables.list()).thenReturn(List.of(freeTable(12L, 2), freeTable(15L, 5), freeTable(18L, 8)));
+        when(tables.openTab(anyString())).thenReturn(tab(12L), tab(15L), tab(18L), tab(19L));
         when(orders.hasAny()).thenReturn(false);
+        when(billing.hasAny()).thenReturn(true);
         when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
 
         seeder("jdbc:postgresql://localhost:5432/la_cava").run(null);
 
-        verify(orders, times(3)).create(any(NewOrder.class), eq(1L), eq(Role.ADMIN));
-        for (long tableId : new long[] { 12L, 15L, 18L }) {
+        verify(orders, times(4)).create(any(NewOrder.class), eq(1L), eq(Role.ADMIN));
+        // HU-38: nunca se crean pedidos en mesas fijas; no se leen ni se crean mesas.
+        verify(tables, never()).list();
+        verify(tables, never()).create(anyInt());
+        for (long tableId : new long[] { 12L, 15L, 18L, 19L }) {
             verify(orders).create(argThat(o -> o != null && o.tableId() == tableId && o.tableCode() == null),
                     eq(1L), eq(Role.ADMIN));
         }
@@ -171,7 +245,6 @@ class LocalDataSeederTest {
         when(user.getId()).thenReturn(1L);
         when(users.findByUsername(anyString())).thenReturn(Optional.of(user));
         when(products.findByName(anyString())).thenReturn(Optional.of(view("existente")));
-        when(tables.existsByNumber(anyInt())).thenReturn(true);
         when(orders.hasAny()).thenReturn(true);
         when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
 
@@ -181,14 +254,13 @@ class LocalDataSeederTest {
     }
 
     @Test
-    @DisplayName("HU-18 siembra un turno abierto y tres facturas del día con el servicio de cobro en las mesas libres 1, 3 y 4")
+    @DisplayName("HU-18 siembra un turno abierto y tres facturas del día con el servicio de cobro en cuentas de cliente")
     void seedsOpenShiftAndThreeBills() {
         AppUser user = mock(AppUser.class);
         when(user.getId()).thenReturn(1L);
         when(users.findByUsername(anyString())).thenReturn(Optional.of(user));
         when(products.findByName(anyString())).thenReturn(Optional.of(view("existente")));
-        when(tables.existsByNumber(anyInt())).thenReturn(true);
-        when(tables.list()).thenReturn(List.of(freeTable(11L, 1), freeTable(13L, 3), freeTable(14L, 4)));
+        when(tables.openTab(anyString())).thenReturn(tab(11L), tab(13L), tab(14L));
         when(orders.hasAny()).thenReturn(true);
         when(billing.hasAny()).thenReturn(false);
         when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
@@ -211,8 +283,6 @@ class LocalDataSeederTest {
         when(user.getId()).thenReturn(1L);
         when(users.findByUsername(anyString())).thenReturn(Optional.of(user));
         when(products.findByName(anyString())).thenReturn(Optional.of(view("existente")));
-        when(tables.existsByNumber(anyInt())).thenReturn(true);
-        when(tables.list()).thenReturn(List.of(freeTable(11L, 1)));
         when(orders.hasAny()).thenReturn(true);
         when(billing.hasAny()).thenReturn(true);
         when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
@@ -233,7 +303,7 @@ class LocalDataSeederTest {
                 ProductState.OUT_OF_STOCK, false, "Agotado");
     }
 
-    private static TableView freeTable(long id, int number) {
-        return new TableView(id, number, true, TableStatus.FREE, null, 0, BigDecimal.ZERO, null);
+    private static TabView tab(long id) {
+        return new TabView(id, "Cliente", id, 0, BigDecimal.ZERO, null, null);
     }
 }

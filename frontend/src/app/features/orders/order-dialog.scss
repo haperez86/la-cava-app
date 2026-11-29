@@ -124,6 +124,11 @@
     color: var(--muted);
     font-size: 11px;
   }
+
+  .pick-desc {
+    @extend small;
+    display: block;
+  }
 }
 
 .stepper {

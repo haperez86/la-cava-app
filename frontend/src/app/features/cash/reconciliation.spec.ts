@@ -72,6 +72,7 @@ const BILL: ReconciliationBill = {
   number: 'LC-2026-00007',
   createdAt: '2026-11-28T15:30:00Z',
   tableNumber: 4,
+  accountLabel: 'Mesa 4',
   total: 30000,
   approvalCode: null,
   transferReference: 'TRF-20261128-0457',
@@ -338,13 +339,20 @@ describe('ArqueoPage reconciliation (LCV-HU-32, D55)', () => {
     const request = http.expectOne(
       (r) => r.url === `${CASH_URL}/sessions/5/reconciliations/TRANSFER/bills`,
     );
-    request.flush(bills([BILL, { ...BILL, number: 'LC-2026-00006', transferReference: 'TRF-2' }]));
+    request.flush(
+      bills([
+        BILL,
+        { ...BILL, number: 'LC-2026-00006', transferReference: 'TRF-2', tableNumber: 0, accountLabel: 'Ana · Ticket 12' },
+      ]),
+    );
     await flush();
 
     const rows = root.querySelectorAll('[data-testid="recon-bill-row"]');
     expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toContain('LC-2026-00007');
     expect(rows[0].textContent).toContain('Mesa 4');
+    // HU-39 CA2: una cuenta de cliente muestra nombre y ticket.
+    expect(rows[1].textContent).toContain('Ana · Ticket 12');
     expect(rows[0].textContent).toContain('30.000');
     expect(rows[0].querySelector('[data-testid="recon-bill-detail"]')?.textContent).toBe('TRF-20261128-0457');
     expect(text('[data-testid="reconciliation-bills"] h4')).toContain('Transferencias');

@@ -34,6 +34,7 @@ export function openAccountOf(table: OrderTable, account: TableAccount): OpenAcc
   return {
     tableId: table.id,
     tableNumber: table.number,
+    ...(table.label ? { label: table.label } : {}),
     items: [...lines.values()],
     total: account.total,
     orderCount: account.orders.length,

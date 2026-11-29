@@ -19,6 +19,7 @@ import co.lacava.gestion.users.infrastructure.AppUserRepository;
 public class NotificationService {
 
     public static final String NOT_FOUND = "El aviso no existe.";
+    public static final String ACCOUNT_READY = "Cuenta lista para cobrar · ";
 
     private final NotificationRepository notifications;
     private final Clock clock;
@@ -33,18 +34,46 @@ public class NotificationService {
         this.events = events;
     }
 
-    /** Guarda el aviso "Pedido #N listo · Mesa M" para el mesero y lo publica; participa de la transacción actual. */
+    /**
+     * Guarda el aviso "Pedido #N listo · {cuenta}" para el mesero y lo publica; participa de la transacción actual.
+     * {@code accountLabel} es "Mesa M" o "Nombre (ticket N)".
+     */
     @Transactional
-    public void notifyOrderReady(long waiterId, long orderId, int tableNumber) {
+    public void notifyOrderReady(long waiterId, long orderId, int tableNumber, String accountLabel) {
         Notification saved = notifications.save(new Notification(waiterId, NotificationType.ORDER_READY, orderId,
-                tableNumber, "Pedido #" + orderId + " listo · Mesa " + tableNumber, clock.instant()));
+                tableNumber, "Pedido #" + orderId + " listo · " + accountLabel, clock.instant()));
         events.publishEvent(new NotificationCreated(waiterId, NotificationView.of(saved)));
     }
 
-    /** Guarda "Nuevo pedido #N · Mesa M" para cada usuario activo de Preparación y lo publica (D43); misma transacción. */
+    /**
+     * HU-38 CA2: guarda "Cuenta lista para cobrar · {cuenta}" para cada Cajero y Administrador activo (un aviso por
+     * usuario, igual que los demás) y lo publica por SSE tras el commit. Va ligado al último pedido entregado
+     * ({@code order_id}) y se marca leído al cobrar la cuenta. No hay tipo propio: la restricción
+     * {@code ck_notification_type} solo admite los dos existentes y no se crean migraciones, así que usa
+     * {@code ORDER_READY}.
+     */
     @Transactional
-    public void notifyOrderCreated(long orderId, int tableNumber) {
-        String message = "Nuevo pedido #" + orderId + " · Mesa " + tableNumber;
+    public void notifyAccountReady(long orderId, int tableNumber, String accountLabel) {
+        String message = ACCOUNT_READY + accountLabel;
+        users.findByRoleInAndActiveTrueOrderByFullNameAscIdAsc(List.of(Role.CASHIER, Role.ADMIN)).forEach(user -> {
+            Notification saved = notifications.save(new Notification(user.getId(), NotificationType.ORDER_READY,
+                    orderId, tableNumber, message, clock.instant()));
+            events.publishEvent(new NotificationCreated(user.getId(), NotificationView.of(saved)));
+        });
+    }
+
+    /** Marca leídos los avisos pendientes de esos pedidos (cobro de la cuenta). Sin limpiar el contexto de JPA. */
+    @Transactional
+    public void markOrdersRead(java.util.Collection<Long> orderIds) {
+        if (!orderIds.isEmpty()) {
+            notifications.markOrdersRead(orderIds, clock.instant());
+        }
+    }
+
+    /** Guarda "Nuevo pedido #N · {cuenta}" para cada usuario activo de Preparación y lo publica (D43); misma transacción. */
+    @Transactional
+    public void notifyOrderCreated(long orderId, int tableNumber, String accountLabel) {
+        String message = "Nuevo pedido #" + orderId + " · " + accountLabel;
         users.findByRoleAndActiveTrueOrderByFullNameAscIdAsc(Role.KITCHEN).forEach(user -> {
             Notification saved = notifications.save(new Notification(user.getId(), NotificationType.ORDER_CREATED,
                     orderId, tableNumber, message, clock.instant()));

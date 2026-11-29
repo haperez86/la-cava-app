@@ -6,10 +6,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,9 +31,8 @@ import co.lacava.gestion.orders.application.NewOrder;
 import co.lacava.gestion.orders.application.OrderService;
 import co.lacava.gestion.shared.error.BusinessException;
 import co.lacava.gestion.shared.error.InvalidFieldsException;
+import co.lacava.gestion.tables.application.TabView;
 import co.lacava.gestion.tables.application.TableService;
-import co.lacava.gestion.tables.application.TableStatus;
-import co.lacava.gestion.tables.application.TableView;
 import co.lacava.gestion.users.application.UserService;
 import co.lacava.gestion.users.domain.AppUser;
 import co.lacava.gestion.users.domain.Role;
@@ -43,8 +40,8 @@ import co.lacava.gestion.users.domain.Role;
 /**
  * Datos de ejemplo del perfil {@code local}: usuarios de la demo con contraseña {@code <usuario>123} y productos de la
  * carta con lotes de fechas relativas al {@code Clock} (incluido uno vencido). Idempotente: un producto que ya existe
- * (por nombre) no se vuelve a crear ni recibe lotes. También crea las mesas 1 a 12 (con token QR y PIN) que falten y,
- * si aún no hay ningún pedido, unos pedidos {@code PENDING} en las mesas 2, 5 y 8 creados con {@link OrderService}
+ * (por nombre) no se vuelve a crear ni recibe lotes. No crea mesas fijas ni usuarios de Preparación (HU-38, D64 y D65) y,
+ * si aún no hay ningún pedido, unos pedidos {@code PENDING} en cuentas de cliente creados con {@link OrderService}
  * (consumen lotes en FEFO como un pedido real).
  * Solo siembra si la base de datos está en esta máquina (P2): las claves son predecibles.
  */
@@ -55,8 +52,14 @@ class LocalDataSeeder implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(LocalDataSeeder.class);
     private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "::1", "[::1]");
     private static final String POSTGRES_PREFIX = "jdbc:postgresql:";
-    private static final int SAMPLE_TABLES = 12;
 
+    private static final int SAMPLE_LOT_DAYS = 365;
+    /** Productos de ejemplo que sembraba la versión anterior (demo/index.html); HU-41 los desactiva. */
+    static final List<String> LEGACY_SAMPLE_PRODUCTS = List.of("Tabla La Cava", "Tabla para dos", "Copa de vino tinto",
+            "Vino botella", "Cóctel de frutos rojos", "Limonada natural", "Agua", "Postre de la casa", "Tabla vegetariana",
+            "Vino caliente navideño", "Sangría de verano");
+
+    private final MenuSeedData menu = MenuSeedData.load();
     private final UserService users;
     private final ProductService products;
     private final CategoryService categories;
@@ -97,16 +100,17 @@ class LocalDataSeeder implements ApplicationRunner {
         seedUser("camila", "Camila Torres", Role.CASHIER);
         seedUser("laura", "Laura Gómez", Role.WAITER);
         seedUser("andres", "Andrés Rojas", Role.WAITER);
-        seedUser("jorge", "Jorge Ruiz", Role.KITCHEN);
-        seedProducts();
-        seedTables();
+        // Solo la primera vez por base: si el dueño reactiva un producto de ejemplo, no se vuelve a desactivar.
+        if (seedMenu() > 0) {
+            deactivateLegacySamples();
+        }
         seedOrders();
         seedBills();
     }
 
     /**
      * Turno de caja abierto y tres facturas del día (docs/02, D47), creadas con {@link OrderService} y
-     * {@link BillingService#pay} como un cobro real (efectivo, datáfono y transferencia) en las mesas libres 1, 3 y 4.
+     * {@link BillingService#pay} como un cobro real (efectivo, datáfono y transferencia) en cuentas de cliente (HU-38).
      * Solo si aún no hay ninguna factura; si ya hay un turno abierto lo reutiliza.
      */
     private void seedBills() {
@@ -118,39 +122,40 @@ class LocalDataSeeder implements ApplicationRunner {
         if (adminId == null || cashierId == null) {
             return;
         }
-        Map<Integer, TableView> tableByNumber = tables.list().stream()
-                .collect(Collectors.toMap(TableView::number, t -> t, (a, b) -> a));
         try {
             if (cash.current().isEmpty()) {
                 cash.open(BigDecimal.valueOf(200000), adminId);
             }
-            seedBill(tableByNumber.get(1), "laura", cashierId, adminId,
+            seedBill("Ana Pérez", "laura", cashierId, adminId,
                     new PayCommand(PaymentMethod.CASH, BigDecimal.valueOf(100000), null, null, "Ana Pérez",
                             "1032456789", null),
-                    item("Tabla La Cava", 1, null), item("Copa de vino tinto", 2, null));
-            seedBill(tableByNumber.get(3), "andres", cashierId, adminId,
+                    combo(0, 1), combo(1, 2));
+            seedBill("Sofía Ramírez", "andres", cashierId, adminId,
                     new PayCommand(PaymentMethod.CARD, null, "845921", null, null, null, null),
-                    item("Cóctel de frutos rojos", 2, null), item("Agua", 1, null));
-            seedBill(tableByNumber.get(4), "laura", cashierId, adminId,
+                    combo(3, 2), combo(7, 1));
+            seedBill("Restaurante Los Andes", "laura", cashierId, adminId,
                     new PayCommand(PaymentMethod.TRANSFER, null, null, "TRF-20261128-0457",
                             "Restaurante Los Andes", "900123456-7", "compras@losandes.co"),
-                    item("Vino botella", 1, null), item("Postre de la casa", 2, null));
+                    combo(4, 3), combo(5, 1));
         } catch (BusinessException | InvalidFieldsException e) {
             // Los datos de ejemplo nunca deben impedir el arranque local.
             log.warn("No se crean las facturas de ejemplo: {}", e.getMessage());
         }
     }
 
-    private void seedBill(TableView table, String waiter, long cashierId, long adminId, PayCommand payment,
+    private void seedBill(String customer, String waiter, long cashierId, long adminId, PayCommand payment,
             NewOrder.Item... lines) {
         Long waiterId = users.findByUsername(waiter).map(AppUser::getId).orElse(null);
-        if (table == null || table.status() != TableStatus.FREE || waiterId == null
-                || Arrays.asList(lines).contains(null)) {
-            log.warn("No se crea una factura de ejemplo: falta la mesa libre, el mesero o un producto.");
+        if (waiterId == null || Arrays.asList(lines).contains(null)) {
+            log.warn("No se crea una factura de ejemplo: falta el mesero o un producto.");
             return;
         }
-        orders.create(new NewOrder(table.id(), waiterId, List.of(lines), null, null), adminId, Role.ADMIN);
-        billing.pay(table.id(), payment, cashierId);
+        TabView tab = tables.openTab(customer);
+        if (tab == null) {
+            return;
+        }
+        orders.create(new NewOrder(tab.id(), waiterId, List.of(lines), null, null), adminId, Role.ADMIN);
+        billing.pay(tab.id(), payment, cashierId);
     }
 
     /**
@@ -162,14 +167,20 @@ class LocalDataSeeder implements ApplicationRunner {
             return;
         }
         long adminId = users.findByUsername("admin").map(AppUser::getId).orElseThrow();
-        Map<Integer, Long> tableIds = tables.list().stream()
-                .collect(Collectors.toMap(TableView::number, TableView::id, (a, b) -> a));
-        seedOrder(tableIds.get(2), "laura", null, adminId,
-                item("Tabla La Cava", 1, "Sin aceitunas"), item("Copa de vino tinto", 2, null));
-        seedOrder(tableIds.get(5), "andres", "Cumpleaños: el postre con vela", adminId,
-                item("Limonada natural", 2, "Poca azúcar"), item("Postre de la casa", 1, null));
-        seedOrder(tableIds.get(8), "laura", null, adminId,
-                item("Vino botella", 1, null), item("Agua", 2, null));
+        // HU-38: los pedidos de ejemplo viven en cuentas de cliente (sin mesas fijas ni QR).
+        seedOrder(openTab("Carlos Mejía"), "andres", null, adminId,
+                combo(1, 1), combo(0, 1));
+        seedOrder(openTab("Sofía Ramírez"), "laura", null, adminId,
+                item(menu.products().get(0).name(), 1, "Sin hielo"), combo(6, 2));
+        seedOrder(openTab("Mateo Cruz"), "andres", "Cumpleaños: el postre con vela", adminId,
+                item(menu.products().get(2).name(), 2, "Poca azúcar"), combo(3, 1));
+        seedOrder(openTab("Valentina Ortiz"), "laura", null, adminId,
+                combo(4, 1), combo(7, 2));
+    }
+
+    private Long openTab(String customer) {
+        TabView tab = tables.openTab(customer);
+        return tab == null ? null : tab.id();
     }
 
     private void seedOrder(Long tableId, String waiter, String note, long adminId, NewOrder.Item... lines) {
@@ -192,59 +203,42 @@ class LocalDataSeeder implements ApplicationRunner {
                 .orElse(null);
     }
 
-    /** 12 mesas (docs/02, "Datos de ejemplo"); una mesa que ya existe (por número) no se toca. */
-    private void seedTables() {
-        for (int number = 1; number <= SAMPLE_TABLES; number++) {
-            if (!tables.existsByNumber(number)) {
-                tables.create(number);
-            }
-        }
-    }
-
-    /** Productos de la demo (demo/index.html y docs/02, "Datos de ejemplo"). Lotes: {cantidad, días desde hoy}. */
-    private void seedProducts() {
+    /**
+     * Carta real (D66, HU-41): crea la categoría y los combos de {@code seed/carta.json} que falten (por nombre) con un
+     * lote inicial de vencimiento lejano. Corre aunque la base ya tenga productos; devuelve cuántos combos creó.
+     */
+    private int seedMenu() {
+        int created = 0;
         long adminId = users.findByUsername("admin").map(AppUser::getId).orElseThrow();
-        LocalDate today = inventory.today();
-        seedProduct("Tabla La Cava", "Tablas", 58000, "🧀", "Selección de quesos y charcutería", 4, null, null,
-                List.of(new int[] { 9, 3 }), adminId);
-        seedProduct("Tabla para dos", "Tablas", 42000, "🥖", "Para compartir", 4, null, null,
-                List.of(new int[] { 7, 4 }), adminId);
-        seedProduct("Copa de vino tinto", "Vinos", 18000, "🍷", "Copa de la casa", 10, null, null,
-                List.of(new int[] { 36, 240 }), adminId);
-        seedProduct("Vino botella", "Vinos", 95000, "🍾", "Selección de la casa", 3, null, null,
-                List.of(new int[] { 8, 400 }), adminId);
-        seedProduct("Cóctel de frutos rojos", "Cócteles", 26000, "🍹", "Preparación de la casa", 5, null, null,
-                List.of(new int[] { 14, 2 }), adminId);
-        seedProduct("Limonada natural", "Bebidas", 12000, "🍋", "Natural y refrescante", 5, null, null,
-                List.of(new int[] { 12, 1 }), adminId);
-        seedProduct("Agua", "Bebidas", 6000, "💧", "Agua personal", 10, null, null,
-                List.of(new int[] { 30, 180 }), adminId);
-        seedProduct("Postre de la casa", "Postres", 16000, "🍰", "Porción individual", 4, null, null,
-                List.of(new int[] { 2, -1 }, new int[] { 3, 1 }), adminId);
-        seedProduct("Tabla vegetariana", "Tablas", 45000, "🥗", "Quesos, frutas y frutos secos", 3, null, null,
-                List.of(), adminId);
-        seedProduct("Vino caliente navideño", "Vinos", 22000, "🎄", "Especial de temporada", 5, "Navidad",
-                LocalDate.of(today.getYear(), 12, 31), List.of(new int[] { 15, 20 }), adminId);
-        seedProduct("Sangría de verano", "Cócteles", 24000, "🍊", "Especial de temporada", 5, "Verano",
-                today.minusDays(10), List.of(new int[] { 6, 30 }), adminId);
+        for (MenuSeedData.Item item : menu.products()) {
+            if (products.findByName(item.name()).isPresent()) {
+                continue;
+            }
+            created++;
+            // Producto y lote en una sola transacción: si el lote falla, no queda un producto a medias que la
+            // idempotencia (por nombre) daría por sembrado.
+            transaction.executeWithoutResult(status -> {
+                ProductView product = products.create(new ProductData(item.name(), categoryId(menu.category()),
+                        item.price(), item.description(), item.icon(), item.minStock(), null, null), null, adminId);
+                LocalDate today = inventory.today();
+                if (item.initialStock() > 0) {
+                    inventory.loadSampleLot(product.id(), item.initialStock(), today.plusDays(SAMPLE_LOT_DAYS), null,
+                            today.minusDays(2).atStartOfDay(businessZone).toInstant(), adminId);
+                }
+            });
+        }
+        return created;
     }
 
-    private void seedProduct(String name, String category, int price, String icon, String description, int minStock,
-            String seasonName, LocalDate seasonUntil, List<int[]> lots, long adminId) {
-        if (products.findByName(name).isPresent()) {
-            return;
+    /** Desactiva (sin borrar) los productos de ejemplo anteriores, por los nombres que sembraba este seeder. */
+    private void deactivateLegacySamples() {
+        for (String name : LEGACY_SAMPLE_PRODUCTS) {
+            products.findByName(name).filter(ProductView::active).ifPresent(p -> products.setActive(p.id(), false));
         }
-        // Producto y lotes en una sola transacción: si un lote falla, no queda un producto a medias que la
-        // idempotencia (por nombre) daría por sembrado.
-        transaction.executeWithoutResult(status -> {
-            ProductView product = products.create(new ProductData(name, categoryId(category), BigDecimal.valueOf(price),
-                    description, icon, minStock, seasonName, seasonUntil), null, adminId);
-            LocalDate today = inventory.today();
-            for (int[] lot : lots) {
-                inventory.loadSampleLot(product.id(), lot[0], today.plusDays(lot[1]), null,
-                        today.minusDays(2).atStartOfDay(businessZone).toInstant(), adminId);
-            }
-        });
+    }
+
+    private NewOrder.Item combo(int index, int quantity) {
+        return item(menu.products().get(index).name(), quantity, null);
     }
 
     /** Id de la categoría con ese nombre (sin distinguir mayúsculas); la crea si no existe (idempotente). */

@@ -56,7 +56,7 @@ public class MonthlyReportService {
                 .map(p -> new MonthlyReportView.TopProduct(p.productId(), p.name(), p.units(), p.value())).toList();
         List<MonthlyReportView.BillRow> bills = queries.billsDetail(period.start(), period.end()).stream()
                 .map(b -> new MonthlyReportView.BillRow(b.number(), b.createdAt(), b.tableNumber(), b.cashierName(),
-                        b.paymentMethod(), b.total())).toList();
+                        b.paymentMethod(), b.total(), b.accountLabel())).toList();
         return new MonthlyReportView(new MonthlyReportView.Period(period.month(), period.from(), period.to()),
                 orders.count(), orders.amount(), collected.amount(), open.amount(), top,
                 payments(queries.paymentTotals(period.start(), period.end())), bills);

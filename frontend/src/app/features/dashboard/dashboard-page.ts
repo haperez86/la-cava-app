@@ -5,7 +5,7 @@ import { refreshOnOrderChange, refreshOnReconnect } from '../../core/notificatio
 import { formatBusinessDateTime } from '../../shared/dates/business-date';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { ORDER_STATUS_LABEL, ORDER_STATUS_PILL } from '../orders/order.model';
-import { TableStatusCard } from '../tables/table-status-card';
+import { TABLE_STAGE_LABEL } from '../tables/table-status';
 import { Dashboard } from './dashboard.model';
 import { DashboardService } from './dashboard.service';
 
@@ -29,7 +29,7 @@ export function readyText(count: number): string {
  */
 @Component({
   selector: 'app-dashboard-page',
-  imports: [CopCurrencyPipe, RouterLink, TableStatusCard],
+  imports: [CopCurrencyPipe, RouterLink],
   templateUrl: './dashboard-page.html',
   styleUrl: './dashboard-page.scss',
 })
@@ -45,6 +45,7 @@ export class DashboardPage {
   protected readonly formatTime = formatBusinessDateTime;
   protected readonly statusLabel = ORDER_STATUS_LABEL;
   protected readonly statusPill = ORDER_STATUS_PILL;
+  protected readonly stageLabel = TABLE_STAGE_LABEL;
 
   constructor() {
     void this.load();

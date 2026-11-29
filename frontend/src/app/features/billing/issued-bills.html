@@ -20,7 +20,7 @@
           <tr>
             <th scope="col">Número</th>
             <th scope="col">Hora</th>
-            <th scope="col">Mesa</th>
+            <th scope="col">Cuenta</th>
             <th scope="col">Cliente</th>
             <th scope="col">Medio de pago</th>
             <th scope="col">Total</th>
@@ -34,7 +34,7 @@
                 <strong data-testid="bill-number">{{ b.number }}</strong>
               </td>
               <td>{{ hourOf(b.createdAt) }}</td>
-              <td>Mesa {{ b.tableNumber }}</td>
+              <td>{{ b.accountLabel }}</td>
               <td>{{ b.customerName || finalConsumer }}</td>
               <td>{{ methodLabels[b.paymentMethod] }}</td>
               <td class="bill-total">

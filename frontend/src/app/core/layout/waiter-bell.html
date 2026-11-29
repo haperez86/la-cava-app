@@ -45,6 +45,23 @@
           }
         </ul>
       }
+    } @else if (isCashier()) {
+      @if (accountsReady().length === 0) {
+        <p class="empty muted" data-testid="bell-empty">{{ emptyText() }}</p>
+      } @else {
+        <ul class="list">
+          @for (n of accountsReady(); track n.id) {
+            <li>
+              <button type="button" class="item notice" data-testid="bell-notice" (click)="openNotice(n.id)">
+                <span class="message" data-testid="bell-message">{{ n.message }}</span>
+                <span class="info">
+                  <small class="muted" data-testid="bell-time">{{ time(n.createdAt) }}</small>
+                </span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
     } @else if (ready().length === 0) {
       <p class="empty muted" data-testid="bell-empty">{{ emptyText() }}</p>
     } @else {

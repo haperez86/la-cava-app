@@ -47,8 +47,9 @@ public interface CashSessionRepository extends JpaRepository<CashSession, Long> 
 
     /** Facturas del turno de un medio, la más reciente primero (CA4 de HU-32); consulta nativa: cash no usa billing. */
     @Query(nativeQuery = true, value = """
-            SELECT b.number AS number, b.created_at AS createdAt, t.number AS tableNumber, b.total AS total,
-                   b.approval_code AS approvalCode, b.transfer_reference AS transferReference
+            SELECT b.number AS number, b.created_at AS createdAt, COALESCE(t.number, 0) AS tableNumber, b.total AS total,
+                   b.approval_code AS approvalCode, b.transfer_reference AS transferReference,
+                   t.kind AS kind, t.customer_name AS customerName, t.ticket_number AS ticketNumber
               FROM bill b JOIN dining_table t ON t.id = b.table_id
              WHERE b.cash_session_id = :sessionId AND b.payment_method = :method
              ORDER BY b.created_at DESC, b.id DESC
@@ -80,5 +81,11 @@ public interface CashSessionRepository extends JpaRepository<CashSession, Long> 
         String getApprovalCode();
 
         String getTransferReference();
+
+        String getKind();
+
+        String getCustomerName();
+
+        Long getTicketNumber();
     }
 }

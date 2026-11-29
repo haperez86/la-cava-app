@@ -51,7 +51,8 @@ class TableServicePinAttemptsTest {
 
     private TableService service(TableTokenService tokens) {
         return new TableService(tables, tokens, clock, new PinAttemptService(clock, 5, Duration.ofMinutes(15)),
-                new TablePassService(new QrProperties(SECRET), clock), new NoOpenOrders());
+                new TablePassService(new QrProperties(SECRET), clock), new NoOpenOrders(),
+                org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
     }
 
     @Test

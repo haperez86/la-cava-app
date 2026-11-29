@@ -1,0 +1,129 @@
+<div class="page-head">
+  <div>
+    <h2>{{ isStaff() ? 'Cuentas' : 'Mis cuentas' }}</h2>
+    <p class="muted">Hola {{ waiterName() }}. Abre una cuenta con el nombre del cliente y agrégale pedidos.</p>
+  </div>
+  <button type="button" class="btn primary open-btn" data-testid="open-tab" (click)="openDialog()">＋ Abrir cuenta</button>
+</div>
+
+<div class="tab-grid" data-testid="tab-list" [attr.aria-busy]="loading()">
+  @for (tab of tabs(); track tab.id) {
+    <button type="button" class="card tab-card" data-testid="tab-card" (click)="openTab(tab)">
+      <span class="tab-top">
+        <strong class="tab-name" data-testid="tab-card-name">{{ tab.customerName }}</strong>
+        <span class="pill" data-testid="tab-card-ticket">{{ ticket(tab.ticketNumber) }}</span>
+      </span>
+      <span class="tab-meta">
+        @if (tab.stage; as stage) {
+          <span class="pill {{ stagePill[stage] }}" data-testid="tab-card-stage">{{ stageLabel[stage] }}</span>
+        } @else {
+          <span class="pill" data-testid="tab-card-stage">Sin pedidos</span>
+        }
+        <span class="muted" data-testid="tab-card-orders">{{ ordersLabel(tab.openOrders) }}</span>
+        @if (isStaff() && tab.waiterName) {
+          <span class="muted" data-testid="tab-card-waiter">{{ tab.waiterName }}</span>
+        }
+      </span>
+      <b class="money" data-testid="tab-card-total">{{ tab.total | cop }}</b>
+    </button>
+  } @empty {
+    @if (!loading()) {
+      <div class="card empty" data-testid="empty">{{ emptyText() }}</div>
+    }
+  }
+</div>
+
+@if (opening()) {
+  <app-open-tab-dialog (created)="onTabCreated()" (addOrder)="onAddOrderToNewTab($event)" (closed)="closeDialog()" />
+}
+
+@if (selected(); as tab) {
+  @if (ordering()) {
+    @if (orderTarget(); as target) {
+      <app-order-dialog
+        [mode]="isStaff() ? 'staff' : 'waiter'"
+        [passless]="!isStaff()"
+        [table]="target"
+        [waiterName]="isStaff() ? '' : waiterName()"
+        (created)="onOrderCreated()"
+        (closed)="closeOrder()"
+      />
+    }
+  } @else {
+    <div class="modal-back" (click)="closeTab()">
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tab-title"
+        cdkTrapFocus
+        [cdkTrapFocusAutoCapture]="true"
+        data-testid="tab-modal"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="modal-head">
+          <div>
+            <div class="eyebrow">Cuenta · {{ ticket(tab.ticketNumber) }}</div>
+            <h3 id="tab-title" data-testid="tab-modal-title">{{ tab.customerName }}</h3>
+          </div>
+          <button type="button" class="close" aria-label="Cerrar" data-testid="tab-close" (click)="closeTab()">×</button>
+        </div>
+
+        @for (order of selectedOrders(); track order.id) {
+          <section class="order-box" data-testid="tab-order">
+            <div class="order-head">
+              <strong>Pedido #{{ order.id }}</strong>
+              <span class="pill {{ statusPill[order.status] }}" data-testid="order-status">{{ statusLabel[order.status] }}</span>
+            </div>
+            @for (item of order.items; track item.id) {
+              <div class="order-row">
+                <span>
+                  <b>{{ item.quantity }} ×</b> {{ item.productName }}
+                  @if (item.note) {
+                    <small class="muted">Obs.: {{ item.note }}</small>
+                  }
+                </span>
+                <span class="money">{{ item.subtotal | cop }}</span>
+              </div>
+            }
+            @if (isStaff()) {
+              <!-- HU-38: el Cajero y el Administrador solo ven el estado del pedido. -->
+            } @else if (canMarkReady(order)) {
+              <button
+                type="button"
+                class="btn primary order-action"
+                data-testid="mark-ready"
+                [disabled]="isBusy(order)"
+                (click)="markReady(order)"
+              >
+                Listo
+              </button>
+            } @else if (order.status === 'READY') {
+              <button
+                type="button"
+                class="btn primary order-action"
+                data-testid="mark-delivered"
+                [disabled]="isBusy(order)"
+                (click)="markDelivered(order)"
+              >
+                Entregado
+              </button>
+            }
+          </section>
+        } @empty {
+          <p class="muted empty" data-testid="tab-no-orders">{{ noOrdersText }}</p>
+        }
+
+        <div class="total-line" data-testid="tab-total">
+          <span>Total de la cuenta</span>
+          <span>{{ tab.total | cop }}</span>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn" (click)="closeTab()">Cerrar</button>
+          <button type="button" class="btn primary" data-testid="add-order" (click)="startOrder()">＋ Agregar pedido</button>
+        </div>
+      </div>
+    </div>
+  }
+}

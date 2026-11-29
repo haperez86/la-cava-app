@@ -68,6 +68,10 @@ export class ArqueoPage {
   protected readonly cardCounted = computed(() =>
     this.session() ? this.liveCounted() : (this.lastClosed()?.countedCash ?? 0),
   );
+  /** HU-40 CA5: turno abierto sin conteo guardado ni cantidades escritas: el resultado está pendiente, no es un faltante. */
+  protected readonly cardPending = computed(
+    () => this.session() !== null && this.session()?.countedCash == null && this.liveCounted() === 0,
+  );
   protected readonly cardDifference = computed(() =>
     this.session()
       ? this.liveCounted() - (this.session()?.expectedCash ?? 0)
@@ -79,7 +83,7 @@ export class ArqueoPage {
       : (this.lastClosed()?.result ?? resultOf(this.cardDifference())),
   );
 
-  protected readonly openingModel = signal({ openingAmount: 0 });
+  protected readonly openingModel = signal<{ openingAmount: number }>({ openingAmount: Number.NaN });
   protected readonly openingForm = form(this.openingModel, (p) => {
     min(p.openingAmount, 1, { message: OPENING_INVALID });
     // Un input numérico vacío deja NaN en el modelo.

@@ -17,9 +17,9 @@ import co.lacava.gestion.orders.application.OrderView;
 import co.lacava.gestion.reports.infrastructure.ReportQueries;
 import co.lacava.gestion.reports.infrastructure.ReportQueries.ActiveOrders;
 import co.lacava.gestion.reports.infrastructure.ReportQueries.AmountCount;
-import co.lacava.gestion.reports.infrastructure.ReportQueries.TableOccupancy;
 import co.lacava.gestion.tables.application.TableService;
-import co.lacava.gestion.tables.application.TableView;
+import co.lacava.gestion.tables.application.TabView;
+import co.lacava.gestion.tables.application.TableStage;
 
 /**
  * Dashboard (LCV-HU-19, D48). "Hoy" y "mes en curso" salen del {@link Clock} en la zona de negocio (D16). Las alertas
@@ -29,7 +29,6 @@ import co.lacava.gestion.tables.application.TableView;
 @Service
 public class DashboardService {
 
-    private static final int TABLE_LIMIT = 8;
     private static final int ACTIVITY_LIMIT = 6;
 
     private final ReportQueries queries;
@@ -56,21 +55,21 @@ public class DashboardService {
         Instant dayEnd = today.plusDays(1).atStartOfDay(businessZone).toInstant();
         AmountCount sales = queries.billsBetween(dayStart, dayEnd);
         ActiveOrders active = queries.activeOrders();
-        TableOccupancy tables = queries.tableOccupancy();
         AmountCount receivable = queries.receivable();
         DashboardView.AdminSection adminSection = admin ? adminSection(today) : null;
-        List<TableView> tableStates = this.tables.list().stream().limit(TABLE_LIMIT).toList();
+        List<TabView> accounts = tables.openTabs();
         List<DashboardView.RecentOrder> activity = orders.search(null, null, null, null,
                 PageRequest.of(0, ACTIVITY_LIMIT)).getContent().stream().map(DashboardService::recent).toList();
         return new DashboardView(new DashboardView.SalesToday(sales.amount(), sales.count()),
                 new DashboardView.ActiveOrders(active.total(), active.ready()),
-                new DashboardView.OccupiedTables(tables.occupied(), tables.total()),
-                new DashboardView.Receivable(receivable.amount(), receivable.count()), tableStates, activity,
+                new DashboardView.OpenAccounts(accounts.size(),
+                        accounts.stream().filter(a -> a.stage() == TableStage.READY).count()),
+                new DashboardView.Receivable(receivable.amount(), receivable.count()), accounts, activity,
                 adminSection);
     }
 
     private static DashboardView.RecentOrder recent(OrderView order) {
-        return new DashboardView.RecentOrder(order.id(), order.tableNumber(), order.waiterName(), order.createdAt(),
+        return new DashboardView.RecentOrder(order.id(), order.accountLabel(), order.waiterName(), order.createdAt(),
                 order.status(), order.total());
     }
 

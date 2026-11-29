@@ -1,0 +1,69 @@
+{
+  "category": "Combos",
+  "products": [
+    {
+      "name": "Copa de vino + Tabla mini de quesos y frutos secos",
+      "description": "Una degustación de vino de tu preferencia. Tabla con quesos, frutas, charcutería y frutos secos.",
+      "price": 15000,
+      "icon": "🍷",
+      "minStock": 5,
+      "initialStock": 30
+    },
+    {
+      "name": "Cerveza + Tapa española",
+      "description": "Pequeños bocados de distintos sabores para disfrutar mientras se comparte una buena cerveza.",
+      "price": 15000,
+      "icon": "🍺",
+      "minStock": 5,
+      "initialStock": 30
+    },
+    {
+      "name": "Bebida de temporada",
+      "description": "Bebida de temporada sugerida por el chef.",
+      "price": 15000,
+      "icon": "🍹",
+      "minStock": 5,
+      "initialStock": 30
+    },
+    {
+      "name": "Sangría argentina + Mini choripán",
+      "description": "Una bebida frutal con un choripán de la casa: chorizo artesanal, cebolla encurtida y chimichurri.",
+      "price": 15000,
+      "icon": "🍊",
+      "minStock": 5,
+      "initialStock": 30
+    },
+    {
+      "name": "Cuba libre + Patacones con guacamole y pico de gallo",
+      "description": "El dulce y cítrico del Cuba Libre con la frescura del guacamole y el pico de gallo, y patacones crocantes con tocineta.",
+      "price": 15000,
+      "icon": "🥃",
+      "minStock": 5,
+      "initialStock": 30
+    },
+    {
+      "name": "Guaro tropical + Arepitas con chorizo en melao",
+      "description": "Aguardiente con frutas tropicales y arepita de maíz con chorizo artesanal glaseado en melao de panela.",
+      "price": 15000,
+      "icon": "🍍",
+      "minStock": 5,
+      "initialStock": 30
+    },
+    {
+      "name": "Vino caliente + Tabla mini de quesos y frutos secos",
+      "description": "Vino tinto caliente aromatizado. Ideal para el frío. Tabla con quesos, frutas, charcutería y frutos secos.",
+      "price": 15000,
+      "icon": "☕",
+      "minStock": 5,
+      "initialStock": 30
+    },
+    {
+      "name": "Alternativa sin alcohol + Un bocado a tu elección",
+      "description": "Elige cualquiera de nuestros bocados y acompáñalo con una deliciosa soda Hatsu de tu preferencia.",
+      "price": 13000,
+      "icon": "🥤",
+      "minStock": 5,
+      "initialStock": 30
+    }
+  ]
+}

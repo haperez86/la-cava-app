@@ -39,6 +39,7 @@ const BILL: Bill = {
   number: 'LC-2026-00001',
   tableId: 7,
   tableNumber: 3,
+  accountLabel: 'Mesa 3',
   paymentMethod: 'CASH',
   approvalCode: null,
   receivedAmount: 120000,
@@ -331,6 +332,7 @@ describe('OpenAccounts (LCV-HU-17)', () => {
 
     expect(text('app-payment-done h3')).toBe('Pago registrado');
     expect(text('[data-testid="paid-number"]')).toContain('LC-2026-00001');
+    expect(text('[data-testid="paid-number"]')).toContain('Mesa 3');
     expect(text('[data-testid="paid-change"]')).toContain('8.000');
     expect($('app-pay-dialog')).toBeNull();
     expect(changed).toBe(1);

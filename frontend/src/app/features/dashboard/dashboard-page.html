@@ -20,17 +20,15 @@
       <div class="stat-value" data-testid="card-active-value">{{ d.activeOrders.count }}</div>
       <div class="stat-note">{{ readyText(d.activeOrders.ready) }}</div>
     </div>
-    <div class="card" data-testid="card-tables">
-      <div class="stat-label">Mesas ocupadas</div>
-      <div class="stat-value" data-testid="card-tables-value">
-        {{ d.occupiedTables.occupied }} / {{ d.occupiedTables.total }}
-      </div>
-      <div class="stat-note">Mesas en servicio</div>
+    <div class="card" data-testid="card-accounts">
+      <div class="stat-label">Cuentas abiertas</div>
+      <div class="stat-value" data-testid="card-accounts-value">{{ d.openAccounts.count }}</div>
+      <div class="stat-note" data-testid="card-accounts-note">{{ d.openAccounts.ready }} con pedidos listos</div>
     </div>
     <div class="card" data-testid="card-receivable">
       <div class="stat-label">Por cobrar</div>
       <div class="stat-value" data-testid="card-receivable-value">{{ d.receivable.total | cop }}</div>
-      <div class="stat-note">{{ d.receivable.tables }} mesa(s) con cuenta abierta</div>
+      <div class="stat-note">{{ d.receivable.accounts }} cuenta(s) por cobrar</div>
     </div>
   </section>
 
@@ -92,16 +90,27 @@
   }
 
   <div class="layout2" data-testid="dashboard-panels">
-    <section class="card" data-testid="tables-panel">
+    <section class="card" data-testid="accounts-panel">
       <div class="section-title">
-        <h3 data-testid="tables-title">Estado de las mesas</h3>
-        <a class="btn small" routerLink="/mesas" data-testid="tables-all">Ver todas</a>
+        <h3 data-testid="accounts-title">Cuentas abiertas</h3>
+        <a class="btn small" routerLink="/mesas" data-testid="accounts-all">Ver todas</a>
       </div>
-      <div class="table-grid" data-testid="tables-grid">
-        @for (table of d.tables; track table.id) {
-          <app-table-status-card [table]="table" data-testid="dashboard-table" />
+      <div class="list">
+        @for (account of d.accounts; track account.id) {
+          <div class="order-row" data-testid="dashboard-account">
+            <div class="row-main">
+              <strong>{{ account.customerName }} · Ticket {{ account.ticketNumber }}</strong>
+              <small class="muted">
+                {{ account.stage ? stageLabel[account.stage] : 'Sin pedidos' }}
+                @if (account.waiterName) {
+                  · {{ account.waiterName }}
+                }
+              </small>
+            </div>
+            <span class="money">{{ account.total | cop }}</span>
+          </div>
         } @empty {
-          <p class="muted">No hay mesas.</p>
+          <p class="muted">No hay cuentas abiertas.</p>
         }
       </div>
     </section>
@@ -115,7 +124,7 @@
         @for (order of d.activity; track order.id) {
           <div class="order-row" data-testid="activity-row">
             <div class="row-main">
-              <strong>Pedido #{{ order.id }} · Mesa {{ order.tableNumber }}</strong>
+              <strong>Pedido #{{ order.id }} · {{ order.account }}</strong>
               <small class="muted">
                 {{ order.waiterName }} · {{ formatTime(order.createdAt) }} · {{ statusLabel[order.status] }}
               </small>

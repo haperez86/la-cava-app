@@ -24,7 +24,7 @@ export const routes: Routes = [
       },
       {
         path: 'mesas',
-        title: 'Mesas · La Cava',
+        title: 'Cuentas · La Cava',
         data: { roles: ['ADMIN', 'CASHIER', 'WAITER'] },
         loadComponent: () => import('./features/tables/tables-page').then((m) => m.TablesPage),
       },

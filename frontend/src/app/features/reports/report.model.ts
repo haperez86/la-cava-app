@@ -26,6 +26,8 @@ export interface ReportBill {
   readonly number: string;
   readonly createdAt: string;
   readonly tableNumber: number;
+  /** HU-39: "Mesa N" o "Nombre · Ticket N". */
+  readonly accountLabel: string;
   readonly cashierName: string;
   readonly paymentMethod: PaymentMethod;
   readonly total: number;

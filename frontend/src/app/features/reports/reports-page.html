@@ -140,7 +140,7 @@
             <tr>
               <th>Factura</th>
               <th>Fecha</th>
-              <th>Mesa</th>
+              <th>Cuenta</th>
               <th>Cajero</th>
               <th>Medio de pago</th>
               <th class="num">Total</th>
@@ -154,7 +154,7 @@
                   <strong>{{ b.number }}</strong>
                 </td>
                 <td>{{ formatTime(b.createdAt) }}</td>
-                <td>Mesa {{ b.tableNumber }}</td>
+                <td>{{ b.accountLabel }}</td>
                 <td>{{ b.cashierName }}</td>
                 <td>{{ methodLabels[b.paymentMethod] }}</td>
                 <td class="num">

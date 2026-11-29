@@ -11,7 +11,8 @@ import co.lacava.gestion.shared.error.BusinessException;
 /**
  * Única vía para cambiar el estado de un pedido (CLAUDE.md, especificación §3.2):
  * <pre>
- * PENDING → IN_PREPARATION → READY → DELIVERED
+ * PENDING → READY → DELIVERED (D63: el mesero marca Listo y Entregado)
+ * PENDING → IN_PREPARATION → READY (histórico; sigue válido)
  * PENDING → CANCELLED (con motivo)
  * PENDING | IN_PREPARATION | READY | DELIVERED → CLOSED (cobrar la cuenta)
  * </pre>
@@ -26,7 +27,7 @@ public final class OrderStateMachine {
 
     static {
         ALLOWED.put(OrderStatus.PENDING,
-                EnumSet.of(OrderStatus.IN_PREPARATION, OrderStatus.CANCELLED, OrderStatus.CLOSED));
+                EnumSet.of(OrderStatus.IN_PREPARATION, OrderStatus.READY, OrderStatus.CANCELLED, OrderStatus.CLOSED));
         ALLOWED.put(OrderStatus.IN_PREPARATION, EnumSet.of(OrderStatus.READY, OrderStatus.CLOSED));
         ALLOWED.put(OrderStatus.READY, EnumSet.of(OrderStatus.DELIVERED, OrderStatus.CLOSED));
         ALLOWED.put(OrderStatus.DELIVERED, EnumSet.of(OrderStatus.CLOSED));

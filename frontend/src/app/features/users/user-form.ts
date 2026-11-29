@@ -43,7 +43,8 @@ export class UserForm {
   readonly saved = output<User>();
   readonly closed = output<void>();
 
-  protected readonly roles = Object.entries(ROLE_LABELS) as [Role, string][];
+  /** HU-38 (D64): Preparación ya no se asigna a usuarios nuevos. */
+  protected readonly roles = (Object.entries(ROLE_LABELS) as [Role, string][]).filter(([role]) => role !== 'KITCHEN');
   protected readonly submitting = signal(false);
   protected readonly model = signal<UserModel>({ username: '', name: '', role: 'WAITER', password: '' });
   protected readonly userForm = form(this.model, (p) => {

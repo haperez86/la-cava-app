@@ -1,14 +1,15 @@
 import { OrderStatus } from '../orders/order.model';
-import { DiningTable } from '../tables/tables.model';
+import { CustomerTab } from '../tables/tables.model';
 
 /** Respuesta de GET /api/v1/reports/dashboard (LCV-HU-19, D48). */
 export interface Dashboard {
   readonly salesToday: { readonly total: number; readonly bills: number };
   readonly activeOrders: { readonly count: number; readonly ready: number };
-  readonly occupiedTables: { readonly occupied: number; readonly total: number };
-  readonly receivable: { readonly total: number; readonly tables: number };
-  /** Primeras 8 mesas con su estado (demo: "Estado de las mesas"). */
-  readonly tables: readonly DiningTable[];
+  /** HU-38 (D65): cuentas de cliente abiertas y cuántas tienen un pedido Listo. */
+  readonly openAccounts: { readonly count: number; readonly ready: number };
+  readonly receivable: { readonly total: number; readonly accounts: number };
+  /** Cuentas de cliente abiertas por ticket (reemplaza el estado de las mesas). */
+  readonly accounts: readonly CustomerTab[];
   /** Últimos 6 pedidos, del más reciente al más antiguo (demo: "Actividad reciente"). */
   readonly activity: readonly DashboardActivity[];
   /** Solo Administrador: el cajero no recibe la clave. */
@@ -18,7 +19,8 @@ export interface Dashboard {
 /** Pedido resumido del bloque de actividad; sin ítems. */
 export interface DashboardActivity {
   readonly id: number;
-  readonly tableNumber: number;
+  /** "Mesa N" o "Nombre · Ticket N". */
+  readonly account: string;
   readonly waiterName: string;
   readonly createdAt: string;
   readonly status: OrderStatus;

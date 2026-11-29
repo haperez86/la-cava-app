@@ -47,8 +47,9 @@ class UserController {
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Crear usuario (contraseña de 8 a 72 caracteres; 409 si el usuario ya existe)")
+    @Operation(summary = "Crear usuario (contraseña de 8 a 72 caracteres; 409 si el usuario ya existe; 422 en role si es Preparación)")
     UserResponse create(@Valid @RequestBody UserRequests.Create body) {
+        UserService.requireAssignableRole(body.role());
         return UserResponse.from(userService.create(body.username(), body.name(), body.password(), body.role()));
     }
 

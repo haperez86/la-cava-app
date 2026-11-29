@@ -22,11 +22,11 @@
         <div class="form2">
           @if (picksTable()) {
             <div class="field">
-              <label for="order-table">Mesa *</label>
+              <label for="order-table">Cuenta *</label>
               <select id="order-table" [formField]="orderForm.tableId" [attr.aria-invalid]="!!errorOf(orderForm.tableId)">
-                <option value="">{{ loading() ? 'Cargando mesas…' : 'Elige la mesa' }}</option>
-                @for (table of tables(); track table.id) {
-                  <option [value]="table.id">Mesa {{ table.number }}</option>
+                <option value="">{{ loading() ? 'Cargando cuentas…' : 'Elige la cuenta' }}</option>
+                @for (tab of tabs(); track tab.id) {
+                  <option [value]="tab.id">{{ tabLabel(tab) }}</option>
                 }
               </select>
               @if (errorOf(orderForm.tableId); as error) {
@@ -108,6 +108,9 @@
               <span class="pick-icon" aria-hidden="true">{{ product.icon || '•' }}</span>
               <div class="pick-info">
                 <strong data-testid="product-name">{{ product.name }}</strong>
+                @if (product.description) {
+                  <span class="pick-desc" data-testid="product-description">{{ product.description }}</span>
+                }
                 <small>
                   {{ product.price | cop }} ·
                   @if (product.orderable) {
@@ -203,7 +206,7 @@
         <div class="modal-actions">
           <button type="button" class="btn" [disabled]="submitting()" (click)="close()">Cancelar</button>
           <button type="submit" class="btn primary" data-testid="send-order" [disabled]="!units() || submitting() || exceedsStock()">
-            {{ submitting() ? 'Enviando…' : 'Enviar a preparación' }}
+            {{ submitting() ? 'Enviando…' : 'Enviar pedido' }}
           </button>
         </div>
       </div>

@@ -45,6 +45,7 @@ function bill(number: string, total: number, overrides: Partial<BillSummary> = {
   return {
     number,
     tableNumber: 3,
+    accountLabel: 'Mesa 3',
     paymentMethod: 'CASH',
     total,
     cashierName: 'Camila Torres',
@@ -121,6 +122,30 @@ describe('CashPage "Caja" (LCV-HU-33)', () => {
     expect(text('[data-testid="stat-collected"]')).toContain('60.000');
   });
 
+  it('LCV-HU-37 CA4 lists customer tabs as "Nombre · Ticket N" and fixed tables as "Mesa N"', async () => {
+    await create('CASHIER', SESSION, [
+      account(7, 3, 54000),
+      { ...account(21, 0, 30000), customerName: 'Laura Gómez', ticketNumber: 5 },
+    ]);
+
+    const names = Array.from(root.querySelectorAll('[data-testid="account-name"]')).map((h) => h.textContent?.trim());
+    expect(names).toEqual(['Mesa 3', 'Laura Gómez · Ticket 5']);
+  });
+
+  it('LCV-HU-37 CA4 the account detail and the payment title use "Nombre · Ticket N" for a customer tab', async () => {
+    await create('CASHIER', SESSION, [{ ...account(21, 0, 30000), customerName: 'Laura Gómez', ticketNumber: 5 }]);
+
+    ($('[data-testid="account-detail"]') as HTMLButtonElement).click();
+    await settle();
+    const response: TableAccountResponse = { id: 21, number: 0, account: { orders: [], total: 0 } };
+    http.expectOne(tableAccountUrl(21)).flush(response);
+    await settle();
+    await fixture.whenStable();
+
+    expect(text('#account-title')).toBe('Laura Gómez · Ticket 5');
+    expect(text('[data-testid="account-dialog"] .eyebrow')).toBe('Detalle de consumo · Cuenta');
+  });
+
   it('CA2 each account has "Ver detalle completo" and "Cobrar cuenta"; the detail opens the table account', async () => {
     await create('ADMIN', SESSION, [account(7, 3, 54000)]);
 
@@ -139,7 +164,7 @@ describe('CashPage "Caja" (LCV-HU-33)', () => {
     expect(text('#account-title')).toBe('Mesa 3');
   });
 
-  it('CA3 "Facturas emitidas hoy" is a table with Número, Hora, Mesa, Cliente, Medio de pago, Total and Imprimir', async () => {
+  it('CA3 "Facturas emitidas hoy" is a table with Número, Hora, Cuenta, Cliente, Medio de pago, Total and Imprimir', async () => {
     await create('CASHIER', SESSION, [], [
       bill('LC-2026-00001', 112000, { customerName: 'Ana Pérez', paymentMethod: 'CARD' }),
       bill('LC-2026-00002', 50000),
@@ -147,7 +172,7 @@ describe('CashPage "Caja" (LCV-HU-33)', () => {
 
     expect(text('#issued-bills-title')).toBe('Facturas emitidas hoy');
     const headers = Array.from(root.querySelectorAll('app-issued-bills thead th')).map((th) => th.textContent?.trim());
-    expect(headers).toEqual(['Número', 'Hora', 'Mesa', 'Cliente', 'Medio de pago', 'Total', 'Imprimir']);
+    expect(headers).toEqual(['Número', 'Hora', 'Cuenta', 'Cliente', 'Medio de pago', 'Total', 'Imprimir']);
     const rows = Array.from(root.querySelectorAll('app-issued-bills tbody tr'));
     expect(rows).toHaveLength(2);
     const cells = Array.from(rows[0].querySelectorAll('td')).map((td) => td.textContent?.replace(/\s+/g, ' ').trim());

@@ -138,6 +138,21 @@ class UserManagementIntegrationTest extends IntegrationTest {
                 .andExpect(status().isCreated());
     }
 
+    @Test
+    @DisplayName("HU-38 CA1 crear un usuario de Preparación → 422 en role; los KITCHEN existentes siguen intactos")
+    void hu38Ca1KitchenRoleRejected() throws Exception {
+        as("admin", post(USERS), newUser("nuevo", "Nombre", "KITCHEN", "clave1234"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errors[0].field").value("role"));
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM app_user WHERE username = 'nuevo'", Long.class))
+                .isZero();
+        // El usuario de Preparación que ya existía se lista, inicia sesión y se puede desactivar.
+        as("admin", get(USERS), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.username=='jorge')].role").value("KITCHEN"));
+        login("jorge", "jorge123");
+        as("admin", post(USERS), newUser("cajero2", "Otro", "CASHIER", "clave1234")).andExpect(status().isCreated());
+    }
+
     private void expectFieldError(Map<String, Object> body, String field) throws Exception {
         as("admin", post(USERS), body)
                 .andExpect(status().isBadRequest())

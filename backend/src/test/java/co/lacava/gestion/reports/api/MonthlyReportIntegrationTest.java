@@ -329,7 +329,7 @@ class MonthlyReportIntegrationTest extends IntegrationTest {
             assertThat(detail.getRow(0).getCell(5).getStringCellValue()).isEqualTo("Total");
             // El más reciente primero: la de 50000 (30 de noviembre 23:59 en Bogotá).
             assertThat(detail.getRow(1).getCell(1).getStringCellValue()).isEqualTo("30/11/2026 23:59");
-            assertThat(detail.getRow(1).getCell(2).getNumericCellValue()).isEqualTo(3.0);
+            assertThat(detail.getRow(1).getCell(2).getStringCellValue()).isEqualTo("Mesa 3");
             assertThat(detail.getRow(1).getCell(4).getStringCellValue()).isEqualTo("Datáfono");
             assertThat(detail.getRow(1).getCell(5).getNumericCellValue()).isEqualTo(50000.0);
             assertThat(detail.getRow(2).getCell(5).getNumericCellValue()).isEqualTo(9000.0);
