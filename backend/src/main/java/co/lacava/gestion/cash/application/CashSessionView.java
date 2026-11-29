@@ -6,13 +6,24 @@ import java.util.List;
 
 import co.lacava.gestion.cash.domain.CashResult;
 import co.lacava.gestion.cash.domain.CashSessionStatus;
+import co.lacava.gestion.cash.domain.ReconciledMethod;
 
 /**
  * Turno de caja con su resumen (docs/01 §7): base, facturas en efectivo del turno, entradas, salidas y efectivo
- * esperado. {@code countedCash}, {@code difference} y {@code result} son {@code null} mientras no haya conteo.
+ * esperado, más la conciliación de datáfono y transferencias (D55). {@code countedCash}, {@code difference} y
+ * {@code result} son {@code null} mientras no haya conteo.
  */
 public record CashSessionView(Long id, CashSessionStatus status, BigDecimal openingAmount, Instant openedAt,
         String openedByName, Instant closedAt, String closedByName, BigDecimal cashSales, BigDecimal cashIn,
         BigDecimal cashOut, BigDecimal expectedCash, BigDecimal countedCash, BigDecimal difference,
-        CashResult result, List<CashCountView> counts, List<CashMovementView> movements) {
+        CashResult result, List<CashCountView> counts, List<CashMovementView> movements,
+        List<Reconciliation> reconciliations) {
+
+    /**
+     * Conciliación de un medio: esperado (facturas del turno), reportado ({@code null} = pendiente), diferencia
+     * (reportado - esperado, {@code null} si está pendiente) y estado. Un medio sin facturas cuenta como 0 reportado.
+     */
+    public record Reconciliation(ReconciledMethod paymentMethod, String label, BigDecimal expected,
+            BigDecimal reported, BigDecimal difference, CashResult result, long billsCount) {
+    }
 }

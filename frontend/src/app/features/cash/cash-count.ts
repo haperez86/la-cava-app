@@ -1,12 +1,58 @@
-import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
-import { FormField, applyEach, form, submit, validate } from '@angular/forms/signals';
+import { Component, computed, effect, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { FormField, applyEach, form, min, submit, validate } from '@angular/forms/signals';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
-import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
-import { CASH_RESULT_LABELS, CashSession, DENOMINATIONS, resultOf } from './cash.model';
+import { CopCurrencyPipe, formatCop } from '../../shared/pipes/cop-currency.pipe';
+import { ConfirmDialog } from '../inventory/confirm-dialog';
+import {
+  CashSession,
+  DENOMINATIONS,
+  ReconciledMethod,
+  RECONCILIATION_STATUS_LABELS,
+  ReconciliationStatus,
+  reconciliationStatusOf,
+} from './cash.model';
 import { CashService } from './cash.service';
+import { ReconciliationBills } from './reconciliation-bills';
 
+export const CLEAR_COUNT_MESSAGE =
+  'Se pondrán en cero todas las cantidades del conteo. Para conservarlo, pulsa "Guardar conteo".';
 export const COUNT_QUANTITY_INVALID = 'Ingresa una cantidad entera mayor o igual que cero.';
+export const REPORTED_INVALID = 'Ingresa un valor mayor o igual que cero, con máximo 2 decimales.';
+
+const REPORTED_PATTERN = /^\d{1,12}([.,]\d{1,2})?$/;
+
+/** Total reportado escrito: vacío es pendiente (null); si no, un número ≥ 0 o NaN si no es válido. */
+export function parseReported(raw: string): number | null {
+  const text = raw.trim();
+  if (!text) {
+    return null;
+  }
+  return REPORTED_PATTERN.test(text) ? Number(text.replace(',', '.')) : Number.NaN;
+}
+
+function reportedError(raw: string): { kind: string; message: string } | undefined {
+  const parsed = parseReported(raw);
+  return parsed !== null && Number.isNaN(parsed) ? { kind: 'reported', message: REPORTED_INVALID } : undefined;
+}
+
+/** Fila de la conciliación con lo reportado en vivo (lo escrito aún sin guardar). */
+export interface ReconciliationRow {
+  readonly method: ReconciledMethod;
+  readonly label: string;
+  readonly expected: number;
+  readonly billsCount: number;
+  readonly reported: number | null;
+  readonly difference: number | null;
+  readonly status: ReconciliationStatus;
+}
+
+/** CA2: impide escribir signos o exponentes en un input numérico de enteros no negativos. */
+export function blockNegativeKeys(event: KeyboardEvent): void {
+  if (['-', '+', 'e', 'E', '.', ','].includes(event.key)) {
+    event.preventDefault();
+  }
+}
 
 interface CountLine {
   denomination: number;
@@ -15,6 +61,9 @@ interface CountLine {
 
 interface CountModel {
   lines: CountLine[];
+  /** Reportado por el datáfono y por el banco, como texto: vacío = pendiente. */
+  cardReported: string;
+  transferReported: string;
 }
 
 /**
@@ -23,7 +72,7 @@ interface CountModel {
  */
 @Component({
   selector: 'app-cash-count',
-  imports: [FormField, CopCurrencyPipe],
+  imports: [FormField, CopCurrencyPipe, ConfirmDialog, ReconciliationBills],
   templateUrl: './cash-count.html',
   styleUrl: './cash-count.scss',
 })
@@ -36,13 +85,24 @@ export class CashCount {
   readonly saved = output<CashSession>();
   /** Conteo guardado y listo para confirmar el cierre. */
   readonly closeRequested = output<CashSession>();
+  /** Total contado en vivo: el resumen del arqueo vive arriba de la página (CA3). */
+  readonly countedChange = output<number>();
 
-  protected readonly resultLabels = CASH_RESULT_LABELS;
+  protected readonly blockKeys = blockNegativeKeys;
   protected readonly busy = signal(false);
+  protected readonly clearMessage = CLEAR_COUNT_MESSAGE;
+  /** "Limpiar conteo" pide confirmación antes de poner las cantidades en cero (HU-33 CA6, D56). */
+  protected readonly clearAsked = signal(false);
+  protected readonly statusLabels = RECONCILIATION_STATUS_LABELS;
+  /** Medio cuyo listado de facturas del turno está abierto (CA4 de HU-32). */
+  protected readonly viewingBills = signal<ReconciledMethod | null>(null);
 
   /** Cantidades guardadas por denominación; solo cambia cuando cambian de verdad (no al recargar el turno). */
   readonly #savedKey = computed(() =>
-    JSON.stringify(this.session().counts.map((c) => [c.denomination, c.quantity])),
+    JSON.stringify([
+      this.session().counts.map((c) => [c.denomination, c.quantity]),
+      this.session().reconciliations.map((r) => [r.paymentMethod, r.reported]),
+    ]),
   );
 
   protected readonly model = linkedSignal<string, CountModel>({
@@ -52,11 +112,14 @@ export class CashCount {
         denomination,
         quantity: this.session().counts.find((c) => c.denomination === denomination)?.quantity ?? 0,
       })),
+      cardReported: this.#savedReported('CARD'),
+      transferReported: this.#savedReported('TRANSFER'),
     }),
   });
 
   protected readonly countForm = form(this.model, (p) => {
     applyEach(p.lines, (line) => {
+      min(line.quantity, 0, { message: COUNT_QUANTITY_INVALID });
       // Un input numérico vacío deja NaN en el modelo: no es una cantidad válida.
       validate(line.quantity, ({ value }) =>
         Number.isInteger(value()) && value() >= 0
@@ -64,6 +127,29 @@ export class CashCount {
           : { kind: 'quantity', message: COUNT_QUANTITY_INVALID },
       );
     });
+    validate(p.cardReported, ({ value }) => reportedError(value()));
+    validate(p.transferReported, ({ value }) => reportedError(value()));
+  });
+
+  /** Datáfono primero y transferencias después, con lo reportado escrito y su diferencia y estado en vivo. */
+  protected readonly rows = computed<ReconciliationRow[]>(() => {
+    const model = this.model();
+    return [...this.session().reconciliations]
+      .sort((a, b) => (a.paymentMethod === 'CARD' ? -1 : 1) - (b.paymentMethod === 'CARD' ? -1 : 1))
+      .map((r) => {
+        const typed = parseReported(r.paymentMethod === 'CARD' ? model.cardReported : model.transferReported);
+        // Un texto inválido se trata como pendiente: el error del campo impide guardarlo.
+        const reported = typed === null || Number.isNaN(typed) ? null : typed;
+        return {
+          method: r.paymentMethod,
+          label: r.label,
+          expected: r.expected,
+          billsCount: r.billsCount,
+          reported,
+          difference: reported === null ? null : Math.round((reported - r.expected) * 100) / 100,
+          status: reconciliationStatusOf(reported, r.expected),
+        };
+      });
   });
 
   protected readonly counted = computed(() =>
@@ -72,15 +158,39 @@ export class CashCount {
       0,
     ),
   );
-  protected readonly difference = computed(() => this.counted() - this.session().expectedCash);
-  protected readonly result = computed(() => resultOf(this.difference()));
+
+  constructor() {
+    effect(() => this.countedChange.emit(this.counted()));
+  }
 
   protected subtotal(line: CountLine): number {
     return line.denomination * (Number.isInteger(line.quantity) && line.quantity > 0 ? line.quantity : 0);
   }
 
   protected clear(): void {
-    this.model.set({ lines: DENOMINATIONS.map((denomination) => ({ denomination, quantity: 0 })) });
+    this.clearAsked.set(false);
+    this.model.update((m) => ({
+      ...m,
+      lines: DENOMINATIONS.map((denomination) => ({ denomination, quantity: 0 })),
+    }));
+  }
+
+  protected toggleBills(method: ReconciledMethod): void {
+    this.viewingBills.update((current) => (current === method ? null : method));
+  }
+
+  protected labelOf(method: ReconciledMethod): string {
+    return this.session().reconciliations.find((r) => r.paymentMethod === method)?.label ?? '';
+  }
+
+  protected money(value: number | null): string {
+    return value === null ? '—' : formatCop(value);
+  }
+
+  #savedReported(method: ReconciledMethod): string {
+    const row = this.session().reconciliations.find((r) => r.paymentMethod === method);
+    // Un medio sin facturas llega con 0 reportado implícito: se deja vacío para no sugerir un reporte guardado.
+    return !row || row.reported === null || (row.billsCount === 0 && row.reported === 0) ? '' : String(row.reported);
   }
 
   protected onSave(): Promise<void> {
@@ -101,7 +211,13 @@ export class CashCount {
     await submit(this.countForm, async () => {
       this.busy.set(true);
       try {
-        done(await this.#service.saveCount(this.model().lines.map((l) => ({ ...l }))));
+        const model = this.model();
+        done(
+          await this.#service.saveCount(
+            model.lines.map((l) => ({ ...l })),
+            { cardReported: parseReported(model.cardReported), transferReported: parseReported(model.transferReported) },
+          ),
+        );
       } catch (e) {
         this.#toast.error(problemMessage(e, 'No se pudo guardar el conteo.'));
       } finally {

@@ -73,6 +73,17 @@ describe('ProductForm', () => {
     input.dispatchEvent(new Event('input'));
   }
 
+  function pick(id: string, value: string): void {
+    const select = root.querySelector<HTMLSelectElement>(`#${id}`)!;
+    select.value = value;
+    select.dispatchEvent(new Event('input'));
+  }
+
+  function toggle(section: 'season' | 'lot'): void {
+    root.querySelector<HTMLButtonElement>(`[data-testid="toggle-${section}"]`)!.click();
+    fixture.detectChanges();
+  }
+
   async function save(): Promise<void> {
     root.querySelector<HTMLButtonElement>('[data-testid="save-product"]')!.click();
     await settle();
@@ -85,16 +96,17 @@ describe('ProductForm', () => {
 
   function fillRequired(): void {
     type('pf-name', '  Tabla de quesos  ');
-    type('pf-category', 'Tablas');
+    pick('pf-category', '1');
     type('pf-price', '38000');
     type('pf-min', '4');
-    type('pf-icon', '🧀');
     type('pf-desc', 'Quesos madurados');
   }
 
-  it('CA1 creates a product and sends a new typed category as categoryName (CA4: no initialLot without quantity)', async () => {
+  it('CA1 CA3 creates a product choosing the category from the list and sends categoryId (CA4: no initialLot without quantity)', async () => {
     await render();
-    expect(root.querySelector('#pf-category-list')?.querySelectorAll('option').length).toBe(2);
+    const options = Array.from(root.querySelectorAll<HTMLOptionElement>('#pf-category option'));
+    expect(root.querySelector('#pf-category')?.tagName).toBe('SELECT');
+    expect(options.map((o) => o.textContent?.trim())).toEqual(['Selecciona una categoría', 'Cervezas', 'Vinos']);
     fillRequired();
     await save();
 
@@ -102,10 +114,9 @@ describe('ProductForm', () => {
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({
       name: 'Tabla de quesos',
-      categoryName: 'Tablas',
+      categoryId: 1,
       price: 38000,
       description: 'Quesos madurados',
-      icon: '🧀',
       minStock: 4,
       seasonName: null,
       seasonUntil: null,
@@ -124,6 +135,7 @@ describe('ProductForm', () => {
     expect(root.querySelector('[data-testid="initial-lot"]')).toBeNull();
 
     type('pf-price', '24000');
+    toggle('season');
     type('pf-season', 'Navidad');
     type('pf-until', '2099-12-31');
     await save();
@@ -132,7 +144,7 @@ describe('ProductForm', () => {
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toEqual({
       name: 'Copa de Malbec',
-      categoryName: 'Vinos',
+      categoryId: 2,
       price: 24000,
       description: 'Copa de la casa',
       icon: '🍷',
@@ -182,6 +194,7 @@ describe('ProductForm', () => {
   it('rejects a decimal initial lot quantity with a clear message and does not submit', async () => {
     await render();
     fillRequired();
+    toggle('lot');
     type('pf-qty', '2.5');
     type('pf-exp', dayFromToday(30));
     await save();
@@ -234,7 +247,7 @@ describe('ProductForm', () => {
 
     http.expectNone(PRODUCTS_URL);
     expect(errorText('name')).toBe('Ingresa el nombre del producto.');
-    expect(errorText('categoryName')).toBe('Indica la categoría.');
+    expect(errorText('categoryId')).toBe('Selecciona la categoría.');
     expect(errorText('price')).toBe(PRICE_REQUIRED);
   });
 
@@ -248,36 +261,29 @@ describe('ProductForm', () => {
     expect(errorText('price')).toBe(PRICE_REQUIRED);
   });
 
-  it('enforces the docs/02 max lengths at their boundaries (name 60, category 40, description 120, icon 16, season 40)', async () => {
+  it('enforces the docs/02 max lengths at their boundaries (name 60, description 120, season 40)', async () => {
     await render();
     fillRequired();
     type('pf-name', 'n'.repeat(61));
-    type('pf-category', 'c'.repeat(41));
     type('pf-desc', 'd'.repeat(121));
-    type('pf-icon', 'i'.repeat(17));
+    toggle('season');
     type('pf-season', 's'.repeat(41));
     type('pf-until', '2099-01-06');
     await save();
 
     http.expectNone(PRODUCTS_URL);
     expect(errorText('name')).toBe('Máximo 60 caracteres.');
-    expect(errorText('categoryName')).toBe('Máximo 40 caracteres.');
     expect(errorText('description')).toBe('Máximo 120 caracteres.');
-    expect(errorText('icon')).toBe('Máximo 16 caracteres.');
     expect(errorText('seasonName')).toBe('Máximo 40 caracteres.');
 
     type('pf-name', 'n'.repeat(60));
-    type('pf-category', 'c'.repeat(40));
     type('pf-desc', 'd'.repeat(120));
-    type('pf-icon', 'i'.repeat(16));
     type('pf-season', 's'.repeat(40));
     await save();
 
     const req = http.expectOne(PRODUCTS_URL);
     expect(req.request.body.name).toHaveLength(60);
-    expect(req.request.body.categoryName).toHaveLength(40);
     expect(req.request.body.description).toHaveLength(120);
-    expect(req.request.body.icon).toHaveLength(16);
     expect(req.request.body.seasonName).toHaveLength(40);
     req.flush(EXISTING, { status: 201, statusText: 'Created' });
     await settle();
@@ -286,6 +292,7 @@ describe('ProductForm', () => {
   it('CA2 is invalid with a season name and no "disponible hasta" date', async () => {
     await render();
     fillRequired();
+    toggle('season');
     type('pf-season', 'Navidad');
     await save();
 
@@ -304,6 +311,7 @@ describe('ProductForm', () => {
   it('CA4 is invalid with a quantity and no expiry date', async () => {
     await render();
     fillRequired();
+    toggle('lot');
     type('pf-qty', '10');
     await save();
 
@@ -314,6 +322,7 @@ describe('ProductForm', () => {
   it('CA4 is invalid with an expiry date before today (America/Bogota)', async () => {
     await render();
     fillRequired();
+    toggle('lot');
     type('pf-qty', '10');
     type('pf-exp', dayFromToday(-1));
     await save();
@@ -325,6 +334,7 @@ describe('ProductForm', () => {
   it('CA4 sends initialLot with a quantity and an expiry date of today or later', async () => {
     await render();
     fillRequired();
+    toggle('lot');
     type('pf-qty', '10');
     type('pf-exp', businessToday());
     await save();
@@ -333,5 +343,123 @@ describe('ProductForm', () => {
     expect(req.request.body.initialLot).toEqual({ quantity: 10, expiresOn: businessToday() });
     req.flush(EXISTING, { status: 201, statusText: 'Created' });
     await settle();
+  });
+
+  it('HU-23 CA1 does not show the icon field and does not send icon when creating', async () => {
+    await render();
+    expect(root.querySelector('#pf-icon')).toBeNull();
+    expect(root.textContent).not.toContain('Ícono');
+    fillRequired();
+    await save();
+    const req = http.expectOne(PRODUCTS_URL);
+    expect('icon' in req.request.body).toBe(false);
+    req.flush(EXISTING, { status: 201, statusText: 'Created' });
+    await settle();
+  });
+
+  it('HU-23 CA1 editing a product without icon does not invent one (no icon key)', async () => {
+    await render({ ...EXISTING, icon: null });
+    await save();
+    const req = http.expectOne(`${PRODUCTS_URL}/7`);
+    expect('icon' in req.request.body).toBe(false);
+    req.flush(EXISTING);
+    await settle();
+  });
+
+  it('HU-23 CA2 Lote inicial and Temporada are collapsible sections, closed by default, without "(opcional)"', async () => {
+    await render();
+    const season = root.querySelector<HTMLButtonElement>('[data-testid="toggle-season"]')!;
+    const lot = root.querySelector<HTMLButtonElement>('[data-testid="toggle-lot"]')!;
+    expect(season.textContent).toContain('Temporada');
+    expect(lot.textContent).toContain('Lote inicial');
+    expect(root.textContent).not.toContain('(opcional)');
+    expect(season.getAttribute('aria-expanded')).toBe('false');
+    expect(lot.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector<HTMLElement>('#pf-season-panel')!.hidden).toBe(true);
+    expect(root.querySelector<HTMLElement>('#pf-lot-panel')!.hidden).toBe(true);
+    expect(root.querySelector(`#${season.getAttribute('aria-controls')}`)).not.toBeNull();
+    expect(root.querySelector(`#${lot.getAttribute('aria-controls')}`)).not.toBeNull();
+
+    toggle('season');
+    toggle('lot');
+    expect(season.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector<HTMLElement>('#pf-season-panel')!.hidden).toBe(false);
+    expect(root.querySelector<HTMLElement>('#pf-lot-panel')!.hidden).toBe(false);
+  });
+
+  it('HU-23 CA2 a collapsed section with data shows it in the toggle title', async () => {
+    await render();
+    toggle('lot');
+    type('pf-qty', '12');
+    type('pf-exp', '2026-12-31');
+    toggle('lot');
+    toggle('season');
+    type('pf-season', 'Navidad');
+    type('pf-until', '2099-01-06');
+    toggle('season');
+    const text = (t: string) => root.querySelector(`[data-testid="toggle-${t}"]`)!.textContent!.replace(/\s+/g, ' ');
+    expect(root.querySelector('[data-testid="toggle-lot"]')!.getAttribute('aria-expanded')).toBe('false');
+    expect(text('lot')).toContain('Lote inicial · 12 u., vence 2026-12-31');
+    expect(text('season')).toContain('Temporada · Navidad hasta 2099-01-06');
+  });
+
+  it('HU-23 CA1 editing a product WITH icon sends icon: product.icon in the PUT', async () => {
+    await render(EXISTING);
+    await save();
+    const req = http.expectOne(`${PRODUCTS_URL}/7`);
+    expect(req.request.body.icon).toBe(EXISTING.icon);
+    req.flush(EXISTING);
+    await settle();
+  });
+
+  it('HU-23 CA2 editing a product with a season opens the Temporada section', async () => {
+    await render({ ...EXISTING, seasonName: 'Navidad', seasonUntil: '2099-12-31' });
+    expect(root.querySelector('[data-testid="toggle-season"]')!.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector<HTMLInputElement>('#pf-season')!.value).toBe('Navidad');
+  });
+
+  it('HU-23 CA3 a server error on a collapsed section opens it so the error is visible', async () => {
+    await render();
+    fillRequired();
+    await save();
+    const req = http.expectOne(PRODUCTS_URL);
+    req.flush(
+      { status: 400, errors: [{ field: 'seasonUntil', message: SEASON_UNTIL_REQUIRED }] },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await settle();
+    await fixture.whenStable();
+    expect(root.querySelector('[data-testid="toggle-season"]')!.getAttribute('aria-expanded')).toBe('true');
+    expect(errorText('seasonUntil')).toBe(SEASON_UNTIL_REQUIRED);
+  });
+
+  it('CA3 editing preselects the product category in the list and lets the admin change it', async () => {
+    await render(EXISTING);
+    expect(root.querySelector<HTMLSelectElement>('#pf-category')!.value).toBe('2');
+
+    pick('pf-category', '1');
+    await save();
+
+    const req = http.expectOne(`${PRODUCTS_URL}/7`);
+    expect(req.request.body.categoryId).toBe(1);
+    req.flush({ ...EXISTING, categoryId: 1, categoryName: 'Cervezas' });
+    await settle();
+    expect(saved.length).toBe(1);
+  });
+
+  it('CA3 a 422 for a category that no longer exists is shown as a toast', async () => {
+    const toast = vi.spyOn(TestBed.inject(ToastService), 'error');
+    await render();
+    fillRequired();
+    await save();
+
+    http
+      .expectOne(PRODUCTS_URL)
+      .flush({ status: 422, detail: 'La categoría no existe.' }, { status: 422, statusText: 'Unprocessable Content' });
+    await settle();
+    await fixture.whenStable();
+
+    expect(toast).toHaveBeenCalledWith('La categoría no existe.');
+    expect(saved).toEqual([]);
   });
 });

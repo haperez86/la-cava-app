@@ -33,6 +33,18 @@ export class ProductsService {
     return firstValueFrom(this.#http.get<Category[]>(CATEGORIES_URL));
   }
 
+  createCategory(name: string): Promise<Category> {
+    return firstValueFrom(this.#http.post<Category>(CATEGORIES_URL, { name }));
+  }
+
+  renameCategory(id: number, name: string): Promise<Category> {
+    return firstValueFrom(this.#http.put<Category>(`${CATEGORIES_URL}/${id}`, { name }));
+  }
+
+  deleteCategory(id: number): Promise<unknown> {
+    return firstValueFrom(this.#http.delete(`${CATEGORIES_URL}/${id}`));
+  }
+
   create(body: CreateProductRequest): Promise<Product> {
     return firstValueFrom(this.#http.post<Product>(PRODUCTS_URL, body));
   }

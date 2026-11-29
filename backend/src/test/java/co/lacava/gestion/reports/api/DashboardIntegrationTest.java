@@ -142,6 +142,38 @@ class DashboardIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("CA3 el dashboard incluye el estado de las mesas por número")
+    void ca3TableStates() throws Exception {
+        long occupied = table(1, true);
+        table(2, true);
+        order(occupied, "READY", copa, 1);
+
+        as("camila", get(DASHBOARD))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tables[0].number").value(1))
+                .andExpect(jsonPath("$.tables[0].status").value("OCCUPIED"))
+                .andExpect(jsonPath("$.tables[0].stage").value("READY"))
+                .andExpect(jsonPath("$.tables[1].number").value(2))
+                .andExpect(jsonPath("$.tables[1].status").value("FREE"));
+    }
+
+    @Test
+    @DisplayName("CA3 el dashboard incluye los seis pedidos más recientes")
+    void ca3RecentActivity() throws Exception {
+        long t1 = table(1, true);
+        for (int i = 0; i < 7; i++) {
+            order(t1, "PENDING", copa, 1);
+        }
+
+        as("camila", get(DASHBOARD))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activity.length()").value(6))
+                .andExpect(jsonPath("$.activity[0].tableNumber").value(1))
+                .andExpect(jsonPath("$.activity[0].waiterName").value("Laura Gómez"))
+                .andExpect(jsonPath("$.activity[0].status").value("PENDING"));
+    }
+
+    @Test
     @DisplayName("CA2 el cajero no recibe los campos del Administrador y el Administrador sí")
     void ca2CashierDoesNotGetAdminFields() throws Exception {
         as("camila", get(DASHBOARD))

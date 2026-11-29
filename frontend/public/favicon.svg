@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="La Cava, copas y tablas">
+  <!-- Emblema de shared/brand/brand-logo.ts; se omite el texto porque no se lee a 16 px. -->
+  <circle cx="100" cy="100" r="98" fill="#10271f" stroke="#c6a16a" stroke-width="1.5" />
+  <g fill="none" stroke="#c6a16a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- botella de pie, detrás a la derecha -->
+    <path d="M108 34h8v18c0 6 8 9 8 18v54h-24V70c0-9 8-12 8-18z" />
+    <path d="M104 84h16v16h-16z" />
+    <!-- copa con el nivel del vino -->
+    <path d="M60 52h32c0 26-6 40-16 42c-10-2-16-16-16-42z" />
+    <path stroke-width="1.5" d="M61.5 68h29" />
+    <path d="M76 94v28" />
+    <path d="M65 124c6-3 16-3 22 0" />
+    <!-- botella acostada en la base, a la derecha -->
+    <path d="M128 108h24c6 0 8 5 12 5h6v6h-6c-4 0-6 5-12 5h-24z" />
+    <path d="M52 125h116" />
+  </g>
+</svg>

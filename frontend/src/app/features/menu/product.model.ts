@@ -35,10 +35,10 @@ export interface Category {
 /** Cuerpo de PUT /api/v1/products/{id}. */
 export interface ProductRequest {
   readonly name: string;
-  readonly categoryName: string;
+  readonly categoryId: number;
   readonly price: number;
   readonly description: string;
-  readonly icon: string;
+  readonly icon?: string;
   readonly minStock: number;
   readonly seasonName: string | null;
   readonly seasonUntil: string | null;

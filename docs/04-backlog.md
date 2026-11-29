@@ -176,3 +176,88 @@ Cada criterio de aceptación (CA) debe quedar cubierto por al menos una prueba a
 - **CA2** No se puede desactivar el último administrador activo.
 - **CA3** Los meseros inactivos no aparecen para asignar pedidos ni pueden iniciar sesión.
 - **Desviaciones:** alcance según D50. Usuario de 3 a 30 caracteres guardado en minúsculas (`V2` conserva `varchar(40)`, así que los usuarios ya creados no se ven afectados); el cambio de rol queda fuera de la HU. El último administrador activo se protege con `FOR UPDATE` sobre los administradores activos, para serializar desactivaciones simultáneas. Un usuario desactivado no inicia sesión y su token se rechaza en cada petición (D24); sigue pendiente el refresco del rol con `/auth/me` al arrancar que se anotó en HU-01. Pantalla `/usuarios` solo para A; las pruebas del formulario y del diálogo viven en `users-page.spec.ts`.
+
+---
+
+## Épica 9 · Ajustes de revisión
+
+Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Decisiones D52 a D56.
+
+### LCV-HU-22 · CRUD de categorías ✅
+- **CA1** El Administrador crea, edita y elimina categorías desde Menú; el nombre es obligatorio y único.
+- **CA2** No se puede eliminar una categoría con productos asociados → 409 con mensaje claro.
+- **CA3** En "Nuevo producto" y "Editar producto" la categoría se elige de una lista con las categorías existentes.
+- **Desviaciones:** alcance según D57. El producto envía `categoryId` (inexistente → 422) y se retiró `findOrCreate`; sin migración nueva. Diálogo "Categorías" en Menú (ruta solo A). La carrera de borrado con productos nuevos se captura como 409. Pendientes no bloqueantes: mover `ConfirmDialog` y el parcial `modal` de `features/inventory` a `shared/` (refactor aparte, varios consumidores); spec propio para `category-dialog`; prueba que fuerce la carrera de `DataIntegrityViolation`.
+
+### LCV-HU-23 · Formulario de producto según la demo ✅
+- **CA1** Se retira el campo "Ícono o emoji"; el producto muestra el ícono por defecto como en la demo.
+- **CA2** "Lote inicial" y "Temporada" dejan de marcarse "(opcional)" y se muestran como secciones desplegables.
+- **CA3** Con cantidad inicial > 0 la fecha de vencimiento es obligatoria y no puede estar en el pasado; con temporada, "Disponible hasta" es obligatoria.
+- **Desviaciones:** solo frontend; el contrato no cambia (`icon` sigue opcional). Al editar se reenvía el ícono existente para que `ProductService` no lo borre. Secciones desplegables con botón `aria-expanded` y panel `[hidden]`; el título muestra lo cargado (p. ej. "Lote inicial · 12 u., vence …") para que nada se envíe sin verse. CA3 ya existía en frontend y backend. Pendiente menor: sin prueba del foco al primer campo con error.
+
+### LCV-HU-24 · Volver a la vista completa del inventario ✅
+- **CA1** Tras filtrar con una tarjeta de indicador, "Ver todos" (o un segundo clic en la tarjeta activa) quita el filtro y la tabla vuelve a su estado inicial.
+- **Desviaciones:** solo frontend. Segundo clic en la tarjeta activa y botón "Ver todos" (visible con cualquier filtro) reinician estado, búsqueda, categoría, temporada y página; si se llegó con `?state=` se quita de la URL (`replaceUrl`). Pendientes no bloqueantes: al cambiar de tarjeta o de estado tras llegar con `?state=`, el parámetro viejo sigue en la URL hasta limpiar; sin prueba de que "Ver todos" borre la búsqueda.
+
+### LCV-HU-25 · Tipos de salida configurables ✅
+- **CA1** El Administrador crea, edita, activa/desactiva y elimina tipos de salida de inventario (D53).
+- **CA2** "Registrar salida" lista solo los tipos activos; un tipo usado en movimientos no se elimina (409), solo se desactiva.
+- **CA3** Migración que crea la tabla con los tipos actuales y conserva los movimientos existentes.
+- **Desviaciones:** alcance según D58. `V9__create_output_type.sql` es aditiva: siembra los 4 tipos, agrega `stock_movement.output_type_id`, completa los históricos sin cambiar su `type` y recrea el `CHECK` con `MANUAL_OUT` (verificador independiente por riesgo de datos: aprobado; `OutputTypeMigrationTest` migra V8→V9 en un esquema aparte). `consume` solo acepta `SALE` y `MANUAL_OUT`. Diálogo "Tipos de salida" en Inventario; el formulario usa `?active=true` y envía `outputTypeId`. Pendientes no bloqueantes: la prueba "Cancelar no llama a la API" es débil; faltan pruebas del 422 al registrar con tipo inactivo y del cierre del diálogo; quitar `btn small` sin estilo; el `erDiagram` de 02 no muestra `output_type`.
+
+### LCV-HU-26 · Exportaciones CSV ✅
+- **CA1** Exportar ventas, inventario y movimientos en CSV, copiando y adaptando Proto (`reports-page.html:9-15`, `movements-page.html:68`).
+- **CA2** Exportar el informe de caja (turno, movimientos, arqueo y conciliación por medio) en CSV.
+- **CA3** Solo el Administrador; los archivos se abren bien en Excel (UTF-8 con BOM, separador consistente).
+- **Desviaciones:** alcance según D60. `CsvWriter` copiado de Proto a `shared/csv` (BOM, `;`, CRLF, escapado y prefijo `'` contra fórmulas solo en texto; montos con punto y 2 decimales), con `CsvWriterTest`. `GET /reports/export/{sales|inventory|movements|cash}.csv` solo A; aceptan `month` o `from`/`to` (mismo tope de 366 días que D49). Ventas: una fila por factura, sin detalle por ítem. Caja: una fila por turno del periodo; un turno abierto usa el esperado en vivo. En Inventario, "Exportar movimientos (CSV)" exporta el mes en curso (el rango libre se elige en Informes). Pendientes no bloqueantes: inventario y movimientos se leen completos en memoria; `ReportsService.csv` podría moverse a `core/`/`shared/` (hoy Inventario lo importa de `features/reports`).
+
+### LCV-HU-27 · Campana del mesero con pedidos por recoger ✅
+- **CA1** Al tocar la campana se listan los pedidos listos para recoger con número de pedido y mesa.
+- **CA2** Desde la lista se marca "Entregado" y el contador de la campana se actualiza.
+- **Desviaciones:** solo frontend, con los endpoints existentes. La campana del mesero abre una hoja (móvil) o desplegable (escritorio) con los avisos `ORDER_READY` sin leer, deduplicados por pedido; el contador es el tamaño de esa lista. "Entregado" pasa por `NotificationService.deliverOrder` (core, sin depender de `features/orders`). Capas `--z-mobile-nav`/`--z-sheet` en `shell.scss`; la topbar sube de capa solo con la hoja abierta (corrección de la revisión: con z-index fijo tapaba los modales). Ya no navega a `/mesas#listos`. Sin verificación visual en navegador.
+
+### LCV-HU-28 · Avisos en Preparación ✅
+- **CA1** Al tocar el aviso (o la campana) en el tablero de Preparación se ve el mensaje completo de la notificación.
+- **Desviaciones:** solo frontend. `app-waiter-bell` se generaliza con `kind` (`waiter`/`kitchen`). Como el tablero marca leídos los `ORDER_CREATED` al llegar (D43), `NotificationService.recent` guarda los últimos 20 avisos de la sesión y la lista de Preparación sale de ahí (los leídos de sesiones anteriores no se ven). Tocar un aviso lo marca leído y lleva al tablero; el toast tocable dura 8 s y abre la lista. Corrección de la revisión: `unread`/`recent` se vacían al cerrar sesión o cambiar de usuario. Pendientes no bloqueantes: renombrar `waiter-bell` a `notification-bell`; prueba propia del cambio directo de usuario; el límite de 20 mezcla tipos de aviso.
+
+### LCV-HU-29 · Cobrar cuenta desde el detalle de la mesa ✅
+- **CA1** Administrador y Cajero ven "Cobrar cuenta" en el detalle de una mesa con cuenta abierta y abre el mismo cobro de HU-17.
+- **CA2** Sin turno abierto se informa que el Administrador debe abrir la caja.
+- **Desviaciones:** solo frontend; reutiliza `PayDialog` y `PaymentDone` de HU-17 sin cambios. La cuenta se consolida en `openAccountOf` (mismo criterio que `BillingService.consolidate`); el turno se consulta al pulsar "Cobrar cuenta". Aviso exacto "La caja está cerrada. El Administrador debe abrirla para cobrar."; solo el Administrador ve el enlace a `/caja`. **Depende de HU-30:** el Cajero debe conservar `GET /cash/current`. Pendientes no bloqueantes: recargar la cuenta antes de abrir el cobro (hoy usa la del momento de abrir el detalle; el servidor cobra con la real); prueba de `openAccountOf` con el mismo producto a distinto precio.
+
+### LCV-HU-30 · Caja solo para el Administrador ✅
+- **CA1** Apertura, movimientos, arqueo y cierre solo para el Administrador (D52); el Cajero recibe 403 en esos endpoints y no ve la página de Arqueo.
+- **CA2** El Cajero sigue cobrando cuentas y reimprimiendo facturas con el turno abierto por el Administrador.
+- **CA3** Se actualizan `docs/01-especificacion-funcional.md` §1 y §7 y `docs/03-api.md`.
+- **Desviaciones:** alcance según D52, con verificador independiente de seguridad (aprobado). Apertura, movimientos, conteo y cierre pasan a `hasRole('ADMIN')`; `GET /cash/current` sigue para A y C (lo usa el cobro y HU-29). Hasta HU-33 el Cajero entra a `/caja` con una vista "Cobro" (cuentas abiertas y facturas de hoy) y, sin turno, ve "La caja está cerrada. El Administrador debe abrirla para cobrar.". El turno de ejemplo del perfil `local` lo abre el Administrador. Pendiente: `GET /cash/current` le devuelve al Cajero el resumen completo del turno (sin vista reducida).
+
+### LCV-HU-31 · Validaciones y disposición del arqueo ✅
+- **CA1** La base inicial debe ser mayor que cero (backend y frontend) (D54).
+- **CA2** Ningún campo del arqueo ni de los movimientos acepta valores negativos (validación en DTO y `min="0"` en los campos).
+- **CA3** El resumen "Total contado / Efectivo esperado / Diferencia / Resultado" se muestra en la parte superior de la página, como en Proto.
+- **Desviaciones:** alcance según D54. Base `@Positive` en DTO y servicio ("La base inicial debe ser mayor que cero."); cantidad del conteo `@Min(0)` en DTO además del servicio. En Signal Forms se usa el validador `min()` (el atributo `min=` con `[formField]` da NG8022) y los campos bloquean `- + e . ,`. El resumen del arqueo sube a "Resultado del arqueo" y se actualiza en vivo (`countedChange`). Pendientes no bloqueantes: dos bloques de tarjetas y "Efectivo esperado" repetido (se resuelve en HU-33); `blockNegativeKeys` bloquea atajos con Ctrl/Meta; destello inicial de "Faltante" (`liveCounted` arranca en 0); prueba directa del servicio con cantidad negativa.
+
+### LCV-HU-32 · Conciliación de datáfono y transferencias ✅
+- **CA1** Al cobrar por transferencia la referencia bancaria es obligatoria y queda en la factura (D55).
+- **CA2** En el arqueo el Administrador digita lo reportado por datáfono y por transferencias; se muestra esperado (facturas del turno por medio), reportado, diferencia y estado (Pendiente, Exacto, Faltante, Sobrante).
+- **CA3** El cierre se bloquea si un medio con facturas en el turno no tiene reportado; las diferencias no bloquean y quedan guardadas por turno y medio.
+- **CA4** Listado de facturas del turno por medio para revisarlas una por una.
+- **Desviaciones:** alcance según D55, copiado y adaptado de Proto; verificador independiente (migración y contrato de cobro): aprobado. `V11__create_cash_reconciliation.sql` agrega `bill.transfer_reference` (sin CHECK, para no invalidar facturas previas; la obligatoriedad la impone el servicio) y la tabla `cash_reconciliation` (PK turno+medio). El esperado sale de las facturas del turno con consulta nativa (`cash` no depende de `billing`) y se recalcula al cerrar bajo el bloqueo del turno. Cierre sin reportado de un medio con facturas → **409** (no 422 como Proto), igual que `COUNT_REQUIRED`. Un medio sin facturas ni reportado se muestra "Exacto" y se guarda en 0. Diálogo de cierre propio (`CloseDialog`). Pendientes no bloqueantes: prueba del medio inválido (CASH) en el listado y del cierre con medio en 0; líneas de más de 120 caracteres en billing.
+- Copiar y adaptar de Proto: `V7__create_cash_reconciliation.sql`, `CashReconciliation`, `CashResult.ofReconciliation`, `CashService.close`. Partir en encargo backend y frontend.
+
+### LCV-HU-33 · Caja y Arqueo según la demo ✅
+- **CA1** Dos páginas: "Caja" (Administrador y Cajero: cuentas abiertas y facturas de hoy) y "Arqueo de caja" (solo Administrador: turno, movimientos, conteo y cierre) (D56).
+- **CA2** Caja muestra las tarjetas Cuentas abiertas, Total por cobrar, Facturas hoy y Cobrado hoy; cada cuenta tiene "Ver detalle completo" y "Cobrar cuenta".
+- **CA3** "Facturas emitidas hoy" es una tabla con Número, Hora, Mesa, Cliente, Medio de pago, Total e Imprimir.
+- **CA4** Tras cerrar, el turno se ve "Cerrado" con su resultado y el botón "Abrir nuevo turno".
+- **CA5** Formulario de movimiento en orden Tipo, Concepto, Valor; en el cobro, aprobación de datáfono hasta 40 caracteres y documento/NIT hasta 20.
+- **CA6** El conteo se guarda con "Guardar conteo"; "Limpiar conteo" pide confirmación (D56).
+- **Desviaciones:** alcance según D56. `/caja` (A, C) y `/arqueo` (solo A, nuevo `arqueo-page`); en la barra del Admin, "Arqueo de caja" entra en la hoja "Más". Las tarjetas de Caja se calculan con las listas ya cargadas (sin endpoints nuevos). "Ver detalle completo" reutiliza `TableAccountDialog`. Arqueo con un solo bloque de seis tarjetas ("Efectivo esperado" una vez; la línea del resumen pasa a "Total esperado en caja"). `V10__widen_bill_approval_code.sql` ensancha `bill.approval_code` a 40; el documento/NIT se limita a 20 solo en el servicio (`customer_doc` sigue en 30, las facturas viejas se leen igual). Pendientes: el estado "Cerrado" vive solo en la página (al recargar vuelve a "Sin apertura"; `GET /cash/current` no devuelve el último turno cerrado); el ícono de "Arqueo de caja" reutiliza el de caja.
+
+### LCV-HU-34 · Menú móvil con "Más" como en Proto ✅
+- **CA1** En celular (≤ 700 px) la barra inferior muestra como máximo 4 accesos del rol y un botón "Más"; el resto se abre en una hoja inferior con fondo oscurecido (D59).
+- **CA2** Si el rol tiene 5 accesos o menos, se muestran todos y no aparece "Más".
+- **CA3** La hoja se cierra al elegir una opción, al tocar el fondo o con Escape; el botón "Más" usa `aria-expanded` y `aria-controls`.
+- **CA4** En tablet y escritorio la navegación no cambia (barra lateral).
+- **Desviaciones:** alcance según D59; copiado y adaptado de Proto `core/layout/shell` con el estilo activo de La Cava y cierre con Escape. Solo el Administrador (9 accesos) usa "Más"; "Más" se marca activo si la página actual está en la hoja. Pendientes no bloqueantes: cerrar la hoja en `NavigationEnd` (botón atrás); foco al abrir la hoja y al cerrarla por fondo u opción; pruebas de Escape con la hoja cerrada y del caso negativo de "Más" activo.
+

@@ -9,6 +9,8 @@ public record OutputView(
         Long productId,
         String productName,
         MovementType type,
+        Long outputTypeId,
+        String outputTypeName,
         int quantity,
         List<LotAllocation> consumed,
         int available) {

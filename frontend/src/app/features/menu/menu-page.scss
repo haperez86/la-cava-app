@@ -21,6 +21,15 @@
   }
 }
 
+.head-actions {
+  display: flex;
+  gap: 8px;
+
+  .btn {
+    flex: 1;
+  }
+}
+
 .eyebrow {
   color: var(--eyebrow);
   text-transform: uppercase;
@@ -195,9 +204,13 @@
       font-size: 29px;
     }
 
+    .head-actions {
+      flex-shrink: 0;
+    }
+
     .btn {
       width: auto;
-      flex-shrink: 0;
+      flex: 0 0 auto;
     }
   }
 

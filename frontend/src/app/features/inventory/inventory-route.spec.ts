@@ -52,6 +52,22 @@ describe('/inventario route', () => {
     expect(unfiltered.every((r) => !r.request.params.has('state'))).toBe(true);
   });
 
+  it('LCV-HU-24 CA1 clearing a filter that came from ?state= removes it from the URL', async () => {
+    storeTestSession('ADMIN');
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/inventario?state=HAS_EXPIRED');
+    http.match((r) => r.url === INVENTORY_URL);
+    harness.detectChanges();
+    const clear = (harness.routeNativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '[data-testid="clear-filters"]',
+    )!;
+    clear.click();
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/inventario');
+    const reloads = http.match((r) => r.url === INVENTORY_URL);
+    expect(reloads.every((r) => !r.request.params.has('state'))).toBe(true);
+  });
+
   it.each<[Role, string]>([
     ['CASHIER', '/dashboard'],
     ['WAITER', '/mesas'],

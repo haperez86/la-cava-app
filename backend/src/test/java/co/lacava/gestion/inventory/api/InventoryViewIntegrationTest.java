@@ -241,7 +241,8 @@ class InventoryViewIntegrationTest extends IntegrationTest {
         long m3 = movementAt("2026-03-09T04:59:59Z", cheese);
         // 00:00 del 9 de marzo en Bogotá: entrada y salida en el mismo instante (desempate por id desc).
         long m4 = movementAt("2026-03-09T05:00:00Z", wine);
-        inventory.consume(wine, 1, MovementType.WASTE_OUT, "Botella rota", adminId, null);
+        long merma = jdbcTemplate.queryForObject("INSERT INTO output_type (name) VALUES ('Merma') RETURNING id", Long.class);
+        inventory.consume(wine, 1, MovementType.MANUAL_OUT, merma, "Botella rota", adminId, null);
         long m5 = jdbcTemplate.queryForObject("SELECT max(id) FROM stock_movement", Long.class);
         clock.fixAt(NOW);
 
@@ -249,7 +250,9 @@ class InventoryViewIntegrationTest extends IntegrationTest {
         assertThat(all.get("totalElements").asInt()).isEqualTo(5);
         assertThat(ids(all)).containsExactly(m5, m4, m3, m2, m1);
         JsonNode out = all.get("content").get(0);
-        assertThat(out.get("type").asString()).isEqualTo("WASTE_OUT");
+        assertThat(out.get("type").asString()).isEqualTo("MANUAL_OUT");
+        assertThat(out.get("outputTypeName").asString()).isEqualTo("Merma");
+        assertThat(all.get("content").get(1).get("outputTypeName").isNull()).isTrue();
         assertThat(out.get("quantity").asInt()).isEqualTo(-1);
         assertThat(out.get("note").asString()).isEqualTo("Botella rota");
         assertThat(out.get("productId").asLong()).isEqualTo(wine);
@@ -300,7 +303,7 @@ class InventoryViewIntegrationTest extends IntegrationTest {
     }
 
     private long product(String name, String category, int minStock, String seasonName, LocalDate seasonUntil) {
-        return productService.create(new ProductData(name, category, new BigDecimal("20000"), null, "🍷", minStock,
+        return productService.create(new ProductData(name, categoryId(category), new BigDecimal("20000"), null, "🍷", minStock,
                 seasonName, seasonUntil), null, adminId).id();
     }
 

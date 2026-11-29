@@ -10,10 +10,11 @@ import { billHtml } from '../billing/bill-ticket';
 import { PAYMENT_METHOD_LABELS } from '../billing/billing.model';
 import { BillingService } from '../billing/billing.service';
 import { MonthlyReport, ReportQuery } from './report.model';
-import { ReportsService } from './reports.service';
+import { CsvKind, ReportsService } from './reports.service';
 
 export const REPORT_ERROR = 'No se pudo cargar el informe.';
 export const EXPORT_ERROR = 'No se pudo exportar el Excel.';
+export const CSV_ERROR = 'No se pudo exportar el CSV.';
 export const MONTH_REQUIRED = 'Elige el mes del informe.';
 export const RANGE_INCOMPLETE = 'Indica la fecha inicial y la final del rango.';
 export const RANGE_ORDER = 'La fecha inicial no puede ser posterior a la final.';
@@ -102,9 +103,17 @@ export class ReportsPage {
   protected readonly loading = signal(true);
   protected readonly loadError = signal('');
   protected readonly exporting = signal(false);
+  /** Archivo CSV que se está descargando (HU-26). */
+  protected readonly exportingCsv = signal<CsvKind | null>(null);
   /** Número de la factura que se está preparando para imprimir. */
   protected readonly printing = signal<string | null>(null);
 
+  protected readonly csvButtons: readonly { kind: CsvKind; label: string }[] = [
+    { kind: 'sales', label: 'Exportar ventas (CSV)' },
+    { kind: 'inventory', label: 'Exportar inventario (CSV)' },
+    { kind: 'movements', label: 'Exportar movimientos (CSV)' },
+    { kind: 'cash', label: 'Exportar caja (CSV)' },
+  ];
   protected readonly methodLabels = PAYMENT_METHOD_LABELS;
   protected readonly formatTime = formatBusinessDateTime;
   protected readonly noTop = NO_TOP;
@@ -186,6 +195,23 @@ export class ReportsPage {
       this.#toast.error(problemMessage(e, EXPORT_ERROR));
     } finally {
       this.exporting.set(false);
+    }
+  }
+
+  /** HU-26: CSV de ventas, inventario, movimientos o caja con el periodo seleccionado. */
+  protected async exportCsv(kind: CsvKind): Promise<void> {
+    const query = this.query();
+    if (!query) {
+      return;
+    }
+    this.exportingCsv.set(kind);
+    try {
+      const { blob, filename } = await this.#reports.csv(kind, query);
+      downloadBlob(blob, filename);
+    } catch (e) {
+      this.#toast.error(problemMessage(e, CSV_ERROR));
+    } finally {
+      this.exportingCsv.set(null);
     }
   }
 

@@ -15,6 +15,20 @@
   </button>
 </div>
 
+<div class="csv-actions" role="group" aria-label="Exportaciones CSV">
+  @for (b of csvButtons; track b.kind) {
+    <button
+      type="button"
+      class="btn"
+      [attr.data-testid]="'export-csv-' + b.kind"
+      [disabled]="exportingCsv() !== null || !query()"
+      (click)="exportCsv(b.kind)"
+    >
+      {{ exportingCsv() === b.kind ? 'Exportando…' : b.label }}
+    </button>
+  }
+</div>
+
 <section class="card filters" aria-label="Periodo del informe">
   <div class="field">
     <label for="report-month">Mes del informe</label>

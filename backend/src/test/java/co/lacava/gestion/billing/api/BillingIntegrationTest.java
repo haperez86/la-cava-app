@@ -138,6 +138,30 @@ class BillingIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("HU-33 CA5 aprobación del datáfono hasta 40 caracteres y documento hasta 20; más → 422")
+    void hu33Ca5FieldLimits() throws Exception {
+        long table = createTable(1);
+        createOrder(table, wine, 2);
+        open(100000);
+
+        as("camila", post(pay(table)), Map.of("paymentMethod", "CARD", "approvalCode", "A".repeat(41)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errors[0].field").value("approvalCode"))
+                .andExpect(jsonPath("$.errors[0].message").value(BillingService.APPROVAL_TOO_LONG));
+        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER", "transferReference", "TRF-1", "customerDoc", "1".repeat(21)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errors[0].field").value("customerDoc"))
+                .andExpect(jsonPath("$.errors[0].message").value(BillingService.DOC_TOO_LONG));
+        assertThat(count("SELECT count(*) FROM bill")).isZero();
+
+        as("camila", post(pay(table)), Map.of("paymentMethod", "CARD", "approvalCode", "A".repeat(40),
+                "customerDoc", "1".repeat(20)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.approvalCode").value("A".repeat(40)))
+                .andExpect(jsonPath("$.customerDoc").value("1".repeat(20)));
+    }
+
+    @Test
     @DisplayName("CA3 efectivo con recibido menor al total, datáfono sin aprobación y más de 2 decimales → 422 y nada se guarda")
     void ca3PaymentValidations() throws Exception {
         long table = createTable(1);
@@ -161,7 +185,7 @@ class BillingIntegrationTest extends IntegrationTest {
         as("camila", post(pay(table)), Map.of("paymentMethod", "CARD"))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errors[0].field").value("approvalCode"));
-        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER", "customerEmail", "no-es-correo"))
+        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER", "transferReference", "TRF-1", "customerEmail", "no-es-correo"))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errors[0].field").value("customerEmail"));
         as("camila", post(pay(table)), new HashMap<String, Object>())
@@ -229,7 +253,7 @@ class BillingIntegrationTest extends IntegrationTest {
         clock.fixAt(Instant.parse("2027-01-01T06:00:00Z"));
         long table3 = createTable(3);
         createOrder(table3, wine, 1);
-        as("admin", post(pay(table3)), Map.of("paymentMethod", "TRANSFER"))
+        as("admin", post(pay(table3)), Map.of("paymentMethod", "TRANSFER", "transferReference", "TRF-3"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.number").value("LC-2027-00003"));
     }
@@ -238,7 +262,7 @@ class BillingIntegrationTest extends IntegrationTest {
     @DisplayName("CA4 si falla el guardado de las líneas se deshace todo: factura, pedidos y mesa quedan como estaban")
     void ca4RollsBackEverythingOnFailure() throws Exception {
         long table = createTable(1);
-        open(0);
+        open(1000);
         long orderId = createOrder(table, wine, 2);
         doThrow(new IllegalStateException("fallo simulado")).when(billLineRepository).saveAll(anyList());
 
@@ -258,7 +282,7 @@ class BillingIntegrationTest extends IntegrationTest {
     @DisplayName("CA4 una mesa sin pedidos abiertos responde 409")
     void ca4TableWithoutOpenOrdersIs409() throws Exception {
         long table = createTable(1);
-        open(0);
+        open(1000);
 
         as("camila", post(pay(table)), cash(1000))
                 .andExpect(status().isConflict())
@@ -271,7 +295,7 @@ class BillingIntegrationTest extends IntegrationTest {
     @DisplayName("CA4 dos cobros simultáneos de la misma mesa: uno 201 y otro 409, una sola factura")
     void ca4ConcurrentPaymentsOnlyOneWins() throws Exception {
         long table = createTable(1);
-        open(0);
+        open(1000);
         createOrder(table, wine, 2);
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -299,7 +323,7 @@ class BillingIntegrationTest extends IntegrationTest {
     @DisplayName("CA4 un pedido creado después del bloqueo queda abierto, sin factura, y fuera de líneas y total")
     void ca4OrderCreatedAfterLockStaysOpen() throws Exception {
         long table = createTable(1);
-        open(0);
+        open(1000);
         long locked = createOrder(table, wine, 2);
         long[] late = new long[1];
         ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -340,7 +364,8 @@ class BillingIntegrationTest extends IntegrationTest {
         as("camila", post(pay(t1)), cash(40000)).andExpect(status().isCreated());
         as("camila", post(pay(t2)), Map.of("paymentMethod", "CARD", "approvalCode", "99"))
                 .andExpect(status().isCreated());
-        as("camila", post(pay(t3)), Map.of("paymentMethod", "TRANSFER")).andExpect(status().isCreated());
+        as("camila", post(pay(t3)), Map.of("paymentMethod", "TRANSFER", "transferReference", "TRF-9"))
+                .andExpect(status().isCreated());
 
         as("camila", get(CASH + "/current"), null)
                 .andExpect(status().isOk())
@@ -351,7 +376,7 @@ class BillingIntegrationTest extends IntegrationTest {
     @Test
     @DisplayName("HU-18 CA3 la lista usa hoy por defecto en hora de Bogotá (borde de medianoche) y filtra por from/to, la más reciente primero")
     void hu18Ca3ListDefaultsToTodayInBogota() throws Exception {
-        open(0);
+        open(1000);
         long t1 = createTable(1);
         long t2 = createTable(2);
         long t3 = createTable(3);
@@ -394,7 +419,7 @@ class BillingIntegrationTest extends IntegrationTest {
     @DisplayName("HU-18 CA2 el detalle trae número, fecha, mesa, meseros, cajero, cliente, líneas, total, medio de pago, recibido, vueltas y datos del negocio")
     void hu18Ca2DetailHasEverythingToPrint() throws Exception {
         long andresId = users.create("andres", "Andrés Rojas", "andres123", Role.WAITER).getId();
-        open(0);
+        open(1000);
         long table = createTable(4);
         createOrder(table, wine, 2);
         createOrder(table, board, 1, andresId);
@@ -455,13 +480,56 @@ class BillingIntegrationTest extends IntegrationTest {
     @DisplayName("Mesero y Preparación reciben 403 en open-accounts y en pay")
     void waiterAndKitchenAreForbidden() throws Exception {
         long table = createTable(1);
-        open(0);
+        open(1000);
         createOrder(table, wine, 1);
         for (String user : List.of("laura", "jorge")) {
             as(user, get(OPEN_ACCOUNTS), null).andExpect(status().isForbidden());
             as(user, post(pay(table)), cash(18000)).andExpect(status().isForbidden());
         }
         assertThat(count("SELECT count(*) FROM bill")).isZero();
+    }
+
+    @Test
+    @DisplayName("HU-32 CA1 por transferencia la referencia es obligatoria (422 en transferReference) y queda en la factura")
+    void hu32Ca1TransferReferenceRequiredAndStored() throws Exception {
+        long table = createTable(1);
+        open(100000);
+        createOrder(table, wine, 1);
+
+        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errors[0].field").value("transferReference"))
+                .andExpect(jsonPath("$.errors[0].message").value(BillingService.TRANSFER_REFERENCE_REQUIRED));
+        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER", "transferReference", "   "))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errors[0].field").value("transferReference"));
+        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER", "transferReference", "T".repeat(41)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errors[0].field").value("transferReference"))
+                .andExpect(jsonPath("$.errors[0].message").value(BillingService.TRANSFER_REFERENCE_TOO_LONG));
+        assertThat(count("SELECT count(*) FROM bill")).isZero();
+
+        as("camila", post(pay(table)), Map.of("paymentMethod", "TRANSFER", "transferReference", "  TRF-20261231-77 "))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.paymentMethod").value("TRANSFER"))
+                .andExpect(jsonPath("$.transferReference").value("TRF-20261231-77"));
+        assertThat(jdbcTemplate.queryForObject("SELECT transfer_reference FROM bill", String.class))
+                .isEqualTo("TRF-20261231-77");
+        as("camila", get(BILLING + "/bills/LC-2026-00001"), null)
+                .andExpect(jsonPath("$.transferReference").value("TRF-20261231-77"));
+    }
+
+    @Test
+    @DisplayName("HU-32 CA1 la referencia solo aplica a transferencias: con efectivo o datáfono se ignora")
+    void hu32Ca1ReferenceIgnoredForOtherMethods() throws Exception {
+        long table = createTable(1);
+        open(100000);
+        createOrder(table, wine, 1);
+
+        as("camila", post(pay(table)), Map.of("paymentMethod", "CARD", "approvalCode", "A-1",
+                "transferReference", "TRF-X"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.transferReference").value(nullValue()));
     }
 
     // ---------- helpers ----------
@@ -475,7 +543,7 @@ class BillingIntegrationTest extends IntegrationTest {
     }
 
     private void open(long amount) throws Exception {
-        as("camila", post(CASH + "/sessions"), Map.of("openingAmount", amount)).andExpect(status().isCreated());
+        as("admin", post(CASH + "/sessions"), Map.of("openingAmount", amount)).andExpect(status().isCreated());
     }
 
     private long createTable(int number) throws Exception {
@@ -487,7 +555,7 @@ class BillingIntegrationTest extends IntegrationTest {
     private long product(String name, int price) throws Exception {
         Map<String, Object> body = new HashMap<>();
         body.put("name", name);
-        body.put("categoryName", "Carta");
+        body.put("categoryId", categoryId("Carta"));
         body.put("price", price);
         String response = as("admin", post("/api/v1/products"), body).andExpect(status().isCreated()).andReturn()
                 .getResponse().getContentAsString();

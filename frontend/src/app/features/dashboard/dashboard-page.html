@@ -35,45 +35,99 @@
   </section>
 
   @if (d.admin; as a) {
-    <section class="stats" aria-label="Producto y alertas de inventario" data-testid="dashboard-admin">
-      <div class="card" data-testid="card-top">
-        <div class="stat-label">Producto más vendido del mes</div>
-        @if (a.topProduct; as top) {
-          <div class="stat-value small" data-testid="card-top-value">{{ top.name }}</div>
-          <div class="stat-note">{{ top.units }} unidades · {{ top.value | cop }}</div>
-        } @else {
-          <div class="stat-value small" data-testid="card-top-value">—</div>
-          <div class="stat-note">{{ noSales }}</div>
-        }
+    <section data-testid="dashboard-admin" aria-label="Producto y alertas de inventario">
+      <div class="stats">
+        <div class="card" data-testid="card-top">
+          <div class="stat-label">Producto más vendido del mes</div>
+          @if (a.topProduct; as top) {
+            <div class="stat-value small" data-testid="card-top-value">{{ top.name }}</div>
+            <div class="stat-note">{{ top.units }} unidades · {{ top.value | cop }}</div>
+          } @else {
+            <div class="stat-value small" data-testid="card-top-value">—</div>
+            <div class="stat-note">{{ noSales }}</div>
+          }
+        </div>
       </div>
-      <a class="card link" routerLink="/inventario" [queryParams]="{ state: 'OUT' }" data-testid="card-out">
-        <span class="stat-label">Productos agotados</span>
-        <span class="stat-value" [class.txt-red]="a.outOfStock > 0" data-testid="card-out-value">{{
-          a.outOfStock
-        }}</span>
-        <span class="stat-note">No se ofrecen en la carta</span>
-      </a>
-      <a class="card link" routerLink="/inventario" [queryParams]="{ state: 'EXPIRING' }" data-testid="card-expiring">
-        <span class="stat-label">Por vencer (≤ 3 días)</span>
-        <span class="stat-value" [class.txt-amber]="a.expiring > 0" data-testid="card-expiring-value">{{
-          a.expiring
-        }}</span>
-        <span class="stat-note">Productos con lote próximo a vencer</span>
-      </a>
-      <a
-        class="card link"
-        routerLink="/inventario"
-        [queryParams]="{ state: 'HAS_EXPIRED' }"
-        data-testid="card-expired"
-      >
-        <span class="stat-label">Con lotes vencidos</span>
-        <span class="stat-value" [class.txt-red]="a.expired > 0" data-testid="card-expired-value">{{
-          a.expired
-        }}</span>
-        <span class="stat-note">Productos con lotes pendientes de dar de baja</span>
-      </a>
+
+      <h3 class="section-title" data-testid="alerts-title">Alertas de inventario</h3>
+      <div class="stats">
+        <a
+          class="card link"
+          routerLink="/inventario"
+          [queryParams]="{ state: 'OUT' }"
+          data-testid="card-out"
+        >
+          <span class="stat-label">Productos agotados</span>
+          <span class="stat-value" [class.txt-red]="a.outOfStock > 0" data-testid="card-out-value">{{
+            a.outOfStock
+          }}</span>
+          <span class="stat-note">No se ofrecen en la carta</span>
+        </a>
+        <a
+          class="card link"
+          routerLink="/inventario"
+          [queryParams]="{ state: 'EXPIRING' }"
+          data-testid="card-expiring"
+        >
+          <span class="stat-label">Por vencer (≤ 3 días)</span>
+          <span class="stat-value" [class.txt-amber]="a.expiring > 0" data-testid="card-expiring-value">{{
+            a.expiring
+          }}</span>
+          <span class="stat-note">Productos con lote próximo a vencer</span>
+        </a>
+        <a
+          class="card link"
+          routerLink="/inventario"
+          [queryParams]="{ state: 'HAS_EXPIRED' }"
+          data-testid="card-expired"
+        >
+          <span class="stat-label">Con lotes vencidos</span>
+          <span class="stat-value" [class.txt-red]="a.expired > 0" data-testid="card-expired-value">{{
+            a.expired
+          }}</span>
+          <span class="stat-note">Productos con lotes pendientes de dar de baja</span>
+        </a>
+      </div>
     </section>
   }
+
+  <div class="layout2" data-testid="dashboard-panels">
+    <section class="card" data-testid="tables-panel">
+      <div class="section-title">
+        <h3 data-testid="tables-title">Estado de las mesas</h3>
+        <a class="btn small" routerLink="/mesas" data-testid="tables-all">Ver todas</a>
+      </div>
+      <div class="table-grid" data-testid="tables-grid">
+        @for (table of d.tables; track table.id) {
+          <app-table-status-card [table]="table" data-testid="dashboard-table" />
+        } @empty {
+          <p class="muted">No hay mesas.</p>
+        }
+      </div>
+    </section>
+
+    <section class="card" data-testid="activity-panel">
+      <div class="section-title">
+        <h3 data-testid="activity-title">Actividad reciente</h3>
+        <a class="btn small" routerLink="/pedidos" data-testid="activity-all">Ver pedidos</a>
+      </div>
+      <div class="list">
+        @for (order of d.activity; track order.id) {
+          <div class="order-row" data-testid="activity-row">
+            <div class="row-main">
+              <strong>Pedido #{{ order.id }} · Mesa {{ order.tableNumber }}</strong>
+              <small class="muted">
+                {{ order.waiterName }} · {{ formatTime(order.createdAt) }} · {{ statusLabel[order.status] }}
+              </small>
+            </div>
+            <span class="money">{{ order.total | cop }}</span>
+          </div>
+        } @empty {
+          <p class="muted">Sin actividad reciente.</p>
+        }
+      </div>
+    </section>
+  </div>
 } @else if (loading()) {
   <p class="muted" data-testid="dashboard-loading">Cargando…</p>
 }

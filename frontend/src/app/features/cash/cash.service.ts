@@ -1,7 +1,16 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { CashCountInput, CashMovement, CashMovementRequest, CashSession } from './cash.model';
+import { Page } from '../../shared/http/page';
+import {
+  CashCountInput,
+  CashMovement,
+  CashMovementRequest,
+  CashSession,
+  ReconciledMethod,
+  ReconciliationBill,
+  ReportedTotals,
+} from './cash.model';
 
 export const CASH_URL = '/api/v1/cash';
 export const CASH_CURRENT_URL = `${CASH_URL}/current`;
@@ -31,8 +40,29 @@ export class CashService {
     return firstValueFrom(this.#http.post<CashMovement>(CASH_MOVEMENTS_URL, body));
   }
 
-  saveCount(counts: readonly CashCountInput[]): Promise<CashSession> {
-    return firstValueFrom(this.#http.put<CashSession>(CASH_COUNT_URL, { counts }));
+  /** El conteo y, en el mismo PUT, lo reportado por datáfono y transferencias; lo vacío (null) se omite = pendiente. */
+  saveCount(counts: readonly CashCountInput[], reported?: ReportedTotals): Promise<CashSession> {
+    const body = {
+      counts,
+      ...(reported?.cardReported != null ? { cardReported: reported.cardReported } : {}),
+      ...(reported?.transferReported != null ? { transferReported: reported.transferReported } : {}),
+    };
+    return firstValueFrom(this.#http.put<CashSession>(CASH_COUNT_URL, body));
+  }
+
+  /** Facturas del turno de un medio, la más reciente primero (CA4 de HU-32). */
+  reconciliationBills(
+    sessionId: number,
+    method: ReconciledMethod,
+    page: number,
+    size: number,
+  ): Promise<Page<ReconciliationBill>> {
+    return firstValueFrom(
+      this.#http.get<Page<ReconciliationBill>>(
+        `${CASH_URL}/sessions/${sessionId}/reconciliations/${method}/bills`,
+        { params: { page, size } },
+      ),
+    );
   }
 
   close(): Promise<CashSession> {

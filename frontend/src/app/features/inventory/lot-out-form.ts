@@ -12,7 +12,7 @@ import {
 } from '@angular/forms/signals';
 import { problemMessage, problemOf } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
-import { OUTPUT_TYPES, OutputRequest, OutputResult, OutputType, StockProductOption } from './inventory.model';
+import { OutputRequest, OutputResult, OutputType, StockProductOption } from './inventory.model';
 import { InventoryService } from './inventory.service';
 import { PRODUCT_REQUIRED, QUANTITY_INTEGER, QUANTITY_POSITIVE } from './lot-in-form';
 
@@ -29,7 +29,8 @@ export function quantityOverAvailable(available: number): string {
 interface LotOutModel {
   /** Id del producto como texto (valor del select); vacío = sin elegir. */
   productId: string;
-  type: OutputType | '';
+  /** Id del tipo como texto (valor del select); vacío = sin elegir. */
+  type: string;
   quantity: number;
   note: string;
 }
@@ -51,12 +52,13 @@ export class LotOutForm {
   readonly saved = output<OutputResult>();
   readonly cancelled = output<void>();
 
-  protected readonly types = OUTPUT_TYPES;
+  /** Solo los tipos activos (HU-25 CA2). */
+  protected readonly types = signal<readonly OutputType[]>([]);
   protected readonly products = signal<readonly StockProductOption[]>([]);
   protected readonly loadingProducts = signal(true);
   protected readonly submitting = signal(false);
 
-  protected readonly model = signal<LotOutModel>({ productId: '', type: 'WASTE_OUT', quantity: 0, note: '' });
+  protected readonly model = signal<LotOutModel>({ productId: '', type: '', quantity: 0, note: '' });
 
   /** Producto elegido (o undefined) para mostrar y validar su vigente. */
   protected readonly selected = computed(() => this.#productById(this.model().productId));
@@ -84,6 +86,7 @@ export class LotOutForm {
 
   constructor() {
     void this.#loadProducts();
+    void this.#loadTypes();
   }
 
   /** Primer error visible de un campo (tras tocarlo o al intentar guardar). */
@@ -120,12 +123,20 @@ export class LotOutForm {
     }
   }
 
+  async #loadTypes(): Promise<void> {
+    try {
+      this.types.set(await this.#inventory.outputTypes(true));
+    } catch (e) {
+      this.#toast.error(problemMessage(e));
+    }
+  }
+
   #body(): OutputRequest {
     const m = this.model();
     return {
       productId: Number(m.productId),
       quantity: m.quantity,
-      type: m.type as OutputType,
+      outputTypeId: Number(m.type),
       note: m.note.trim(),
     };
   }
@@ -155,7 +166,7 @@ export class LotOutForm {
     const fields: Record<string, FieldTree<unknown>> = {
       productId: f.productId,
       quantity: f.quantity,
-      type: f.type,
+      outputTypeId: f.type,
       note: f.note,
     };
     return fields[apiField] ?? null;

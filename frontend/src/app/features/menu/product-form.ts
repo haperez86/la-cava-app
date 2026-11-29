@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, Injector, OnInit, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 import {
   FieldTree,
   FormField,
@@ -25,10 +25,10 @@ export const LOT_EXPIRY_PAST = 'El vencimiento no puede ser anterior a hoy.';
 
 interface ProductFormModel {
   name: string;
-  categoryName: string;
+  /** Id de la categoría como texto (valor del <select>); '' = sin elegir. */
+  categoryId: string;
   price: number;
   description: string;
-  icon: string;
   minStock: number;
   seasonName: string;
   seasonUntil: string;
@@ -38,10 +38,9 @@ interface ProductFormModel {
 
 const EMPTY_MODEL: ProductFormModel = {
   name: '',
-  categoryName: '',
+  categoryId: '',
   price: 0,
   description: '',
-  icon: '',
   minStock: 5,
   seasonName: '',
   seasonUntil: '',
@@ -53,8 +52,8 @@ const hasText = (value: string) => value.trim() !== '';
 /** Un input numérico vacío deja NaN en el modelo: se trata como "sin valor". */
 const hasQuantity = (value: number) => Number.isFinite(value) && value > 0;
 
-/** Longitudes máximas de docs/02-modelo-datos.md (product y category). */
-export const MAX_LENGTHS = { name: 60, categoryName: 40, description: 120, icon: 16, seasonName: 40 } as const;
+/** Longitudes máximas de docs/02-modelo-datos.md (product). */
+export const MAX_LENGTHS = { name: 60, description: 120, seasonName: 40 } as const;
 export const PRICE_REQUIRED = 'Ingresa un precio mayor que cero.';
 const maxLengthMessage = (max: number) => `Máximo ${max} caracteres.`;
 
@@ -71,6 +70,8 @@ const maxLengthMessage = (max: number) => `Máximo ${max} caracteres.`;
 export class ProductForm implements OnInit {
   readonly #products = inject(ProductsService);
   readonly #toast = inject(ToastService);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
 
   /** Producto a editar; null para crear uno nuevo. */
   readonly product = input<Product | null>(null);
@@ -80,15 +81,16 @@ export class ProductForm implements OnInit {
 
   protected readonly editing = computed(() => this.product() !== null);
   protected readonly submitting = signal(false);
+  /** HU-23 CA2: secciones desplegables, cerradas por defecto. */
+  protected readonly seasonOpen = signal(false);
+  protected readonly lotOpen = signal(false);
 
   protected readonly model = signal<ProductFormModel>({ ...EMPTY_MODEL });
   protected readonly productForm = form(this.model, (p) => {
     required(p.name, { message: 'Ingresa el nombre del producto.' });
     maxLength(p.name, MAX_LENGTHS.name, { message: maxLengthMessage(MAX_LENGTHS.name) });
-    required(p.categoryName, { message: 'Indica la categoría.' });
-    maxLength(p.categoryName, MAX_LENGTHS.categoryName, { message: maxLengthMessage(MAX_LENGTHS.categoryName) });
+    required(p.categoryId, { message: 'Selecciona la categoría.' });
     maxLength(p.description, MAX_LENGTHS.description, { message: maxLengthMessage(MAX_LENGTHS.description) });
-    maxLength(p.icon, MAX_LENGTHS.icon, { message: maxLengthMessage(MAX_LENGTHS.icon) });
     maxLength(p.seasonName, MAX_LENGTHS.seasonName, { message: maxLengthMessage(MAX_LENGTHS.seasonName) });
     // Precio > 0 (especificación §2); 0 inicial o vacío (NaN) cuentan como faltante.
     validate(p.price, ({ value }) => (hasQuantity(value()) ? null : { kind: 'price', message: PRICE_REQUIRED }));
@@ -119,20 +121,33 @@ export class ProductForm implements OnInit {
     );
   });
 
+  /** Títulos de los toggles: resumen de lo cargado para que nada se envíe sin que el usuario lo vea. */
+  protected readonly seasonTitle = computed(() => {
+    const m = this.model();
+    const name = m.seasonName.trim();
+    return name ? `Temporada · ${name}${m.seasonUntil ? ` hasta ${m.seasonUntil}` : ''}` : 'Temporada';
+  });
+  protected readonly lotTitle = computed(() => {
+    const m = this.model();
+    return hasQuantity(m.lotQuantity)
+      ? `Lote inicial · ${m.lotQuantity} u.${m.lotExpiresOn ? `, vence ${m.lotExpiresOn}` : ''}`
+      : 'Lote inicial';
+  });
+
   ngOnInit(): void {
     const product = this.product();
     if (product) {
       this.model.set({
         ...EMPTY_MODEL,
         name: product.name,
-        categoryName: product.categoryName,
+        categoryId: String(product.categoryId),
         price: product.price,
         description: product.description ?? '',
-        icon: product.icon ?? '',
         minStock: product.minStock,
         seasonName: product.seasonName ?? '',
         seasonUntil: product.seasonUntil ?? '',
       });
+      this.seasonOpen.set(!!product.seasonName);
     }
   }
 
@@ -143,6 +158,20 @@ export class ProductForm implements OnInit {
   }
 
   protected async onSubmit(): Promise<void> {
+    await this.#submit();
+    // HU-23 CA2/CA3: un error en una sección colapsada la abre para que sea visible.
+    const f = this.productForm;
+    if ([f.seasonName, f.seasonUntil].some((x) => x().errors().length)) this.seasonOpen.set(true);
+    if ([f.lotQuantity, f.lotExpiresOn].some((x) => x().errors().length)) this.lotOpen.set(true);
+    // Foco al primer campo con error, ya visible.
+    afterNextRender(
+      () => this.#host.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"], .field-error')
+        ?.closest('.field')?.querySelector<HTMLElement>('input, select')?.focus(),
+      { injector: this.#injector },
+    );
+  }
+
+  async #submit(): Promise<void> {
     await submit(this.productForm, async () => {
       this.submitting.set(true);
       try {
@@ -162,12 +191,14 @@ export class ProductForm implements OnInit {
   #requestBody(): ProductRequest {
     const m = this.model();
     const seasonName = m.seasonName.trim();
+    // HU-23 CA1: el ícono ya no se edita; al editar se reenvía el actual para que el PUT no lo borre.
+    const icon = this.product()?.icon;
     return {
       name: m.name.trim(),
-      categoryName: m.categoryName.trim(),
+      categoryId: Number(m.categoryId),
       price: m.price,
       description: m.description.trim(),
-      icon: m.icon.trim(),
+      ...(icon ? { icon } : {}),
       minStock: m.minStock,
       seasonName: seasonName || null,
       seasonUntil: seasonName ? m.seasonUntil : null,
@@ -209,10 +240,9 @@ export class ProductForm implements OnInit {
     const f = this.productForm;
     const fields: Record<string, FieldTree<unknown>> = {
       name: f.name,
-      categoryName: f.categoryName,
+      categoryId: f.categoryId,
       price: f.price,
       description: f.description,
-      icon: f.icon,
       minStock: f.minStock,
       seasonName: f.seasonName,
       seasonUntil: f.seasonUntil,

@@ -12,6 +12,9 @@ export interface NavItem {
   readonly labelByRole?: Partial<Record<Role, string>>;
 }
 
+/** HU-34 (D59): accesos fijos en la barra móvil; el resto va en la hoja "Más" (solo si el rol tiene más de SLOTS + 1). */
+export const BOTTOM_NAV_SLOTS = 4;
+
 export const NAV_ITEMS: readonly NavItem[] = [
   { path: 'dashboard', label: 'Dashboard', icon: 'home', title: 'Dashboard', roles: ['ADMIN', 'CASHIER'] },
   {
@@ -24,6 +27,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   { path: 'pedidos', label: 'Pedidos', icon: 'orders', title: 'Pedidos', roles: ['ADMIN', 'CASHIER'] },
   { path: 'caja', label: 'Caja', icon: 'cash', title: 'Caja', roles: ['ADMIN', 'CASHIER'] },
+  { path: 'arqueo', label: 'Arqueo de caja', icon: 'cash', title: 'Arqueo de caja', roles: ['ADMIN'] },
   { path: 'preparacion', label: 'Comandas', icon: 'kitchen', title: 'Comandas', roles: ['ADMIN', 'KITCHEN'] },
   { path: 'menu', label: 'Menú', icon: 'menu', title: 'Menú y productos', roles: ['ADMIN'] },
   { path: 'inventario', label: 'Inventario', icon: 'inventory', title: 'Inventario', roles: ['ADMIN'] },

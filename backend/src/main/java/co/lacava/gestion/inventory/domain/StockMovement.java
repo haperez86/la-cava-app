@@ -30,6 +30,9 @@ public class StockMovement {
     @Column(nullable = false, length = 24)
     private MovementType type;
 
+    @Column(name = "output_type_id")
+    private Long outputTypeId;
+
     @Column(nullable = false)
     private int quantity;
 
@@ -50,6 +53,12 @@ public class StockMovement {
 
     public StockMovement(Long productId, Long lotId, MovementType type, int quantity, String note, Long orderId,
             Long userId, Instant createdAt) {
+        this(productId, lotId, type, null, quantity, note, orderId, userId, createdAt);
+    }
+
+    public StockMovement(Long productId, Long lotId, MovementType type, Long outputTypeId, int quantity, String note,
+            Long orderId, Long userId, Instant createdAt) {
+        this.outputTypeId = outputTypeId;
         this.productId = productId;
         this.lotId = lotId;
         this.type = type;
@@ -74,6 +83,10 @@ public class StockMovement {
 
     public MovementType getType() {
         return type;
+    }
+
+    public Long getOutputTypeId() {
+        return outputTypeId;
     }
 
     public int getQuantity() {

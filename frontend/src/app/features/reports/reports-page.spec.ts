@@ -14,8 +14,8 @@ import { filenameFromDisposition } from '../../shared/files/download-file';
 import { Bill } from '../billing/billing.model';
 import { billUrl } from '../billing/billing.service';
 import { MonthlyReport } from './report.model';
-import { ReportsPage, monthLabel, RANGE_ORDER, RANGE_TOO_LONG, RANGE_INCOMPLETE } from './reports-page';
-import { MONTHLY_EXCEL_URL, MONTHLY_REPORT_URL } from './reports.service';
+import { CSV_ERROR, ReportsPage, monthLabel, RANGE_ORDER, RANGE_TOO_LONG, RANGE_INCOMPLETE } from './reports-page';
+import { EXPORT_URL, MONTHLY_EXCEL_URL, MONTHLY_REPORT_URL } from './reports.service';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -300,6 +300,66 @@ describe('ReportsPage (LCV-HU-20)', () => {
     await flush();
 
     expect(error).toHaveBeenCalledWith('No se pudo exportar el Excel.');
+  });
+
+  it('HU-26 CA1/CA2 the four CSV buttons download each file with the selected month and the Content-Disposition name', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn().mockReturnValue('blob:csv'), revokeObjectURL: vi.fn() }));
+    const downloads: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push(this.download);
+    });
+    await open();
+    const kinds = ['sales', 'inventory', 'movements', 'cash'];
+    expect(kinds.map((k) => text(`[data-testid="export-csv-${k}"]`))).toEqual([
+      'Exportar ventas (CSV)',
+      'Exportar inventario (CSV)',
+      'Exportar movimientos (CSV)',
+      'Exportar caja (CSV)',
+    ]);
+
+    for (const kind of kinds) {
+      ($(`[data-testid="export-csv-${kind}"]`) as HTMLButtonElement).click();
+      await flush();
+      const request = http.expectOne((r) => r.url === `${EXPORT_URL}/${kind}.csv`);
+      expect(request.request.responseType).toBe('blob');
+      // El inventario es una foto del momento: no lleva periodo.
+      expect(request.request.params.get('month')).toBe(kind === 'inventory' ? null : businessToday().slice(0, 7));
+      request.flush(new Blob(['x']), { headers: { 'Content-Disposition': `attachment; filename="${kind}-x.csv"` } });
+      await flush();
+    }
+    expect(downloads).toEqual(['sales-x.csv', 'inventory-x.csv', 'movements-x.csv', 'cash-x.csv']);
+  });
+
+  it('HU-26 CA1 the CSV buttons use the free range when one is selected and are disabled when it is invalid', async () => {
+    await open();
+    await type('report-from', '2026-11-10');
+    await type('report-to', '2026-11-20');
+    monthlyRequests();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn().mockReturnValue('blob:csv'), revokeObjectURL: vi.fn() }));
+
+    ($('[data-testid="export-csv-cash"]') as HTMLButtonElement).click();
+    await flush();
+    const request = http.expectOne((r) => r.url === `${EXPORT_URL}/cash.csv`);
+    expect(request.request.params.get('from')).toBe('2026-11-10');
+    expect(request.request.params.get('to')).toBe('2026-11-20');
+    expect(request.request.params.get('month')).toBeNull();
+    request.flush(new Blob(['x']));
+    await flush();
+
+    await type('report-to', '2026-11-01');
+    expect(($('[data-testid="export-csv-sales"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('HU-26 a failing CSV export shows a toast', async () => {
+    const error = vi.spyOn(toast, 'error');
+    await open();
+    ($('[data-testid="export-csv-sales"]') as HTMLButtonElement).click();
+    await flush();
+    http.expectOne((r) => r.url === `${EXPORT_URL}/sales.csv`).flush(new Blob(['x']), { status: 500, statusText: 'x' });
+    await flush();
+
+    expect(error).toHaveBeenCalledWith(CSV_ERROR);
   });
 
   it('CA1 a failing report shows the backend message', async () => {

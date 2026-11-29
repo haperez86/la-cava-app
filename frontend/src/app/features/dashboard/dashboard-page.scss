@@ -1,4 +1,7 @@
 @use 'styles/breakpoints' as bp;
+@use '../tables/table-grid' as table-grid;
+
+@include table-grid.table-grid;
 
 // Celular primero (390px): indicadores en 1 columna, 2 compactas ≤ 380px, 2 en tablet y 4 en escritorio.
 .page-head {
@@ -27,6 +30,57 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-bottom: 20px;
+}
+
+.section-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 12px;
+  font-family: var(--font-title);
+  font-size: 18px;
+  font-weight: 600;
+
+  h3 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+  }
+}
+
+.layout2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.list {
+  display: grid;
+}
+
+.order-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.row-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.money {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .card {
@@ -71,8 +125,24 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .page-head h2 {
+    font-size: 22px;
+  }
+
   .stat-value {
     font-size: 19px;
+  }
+}
+
+@media (max-width: bp.$bp-mobile-max) {
+  .section-title > .btn {
+    flex: 1 1 100%;
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .order-row {
+    padding: 14px 0;
   }
 }
 
@@ -92,6 +162,14 @@
 }
 
 @media (min-width: bp.$bp-desktop-min) {
+  .layout2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .page-head h2 {
+    font-size: 29px;
+  }
+
   .stats {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }

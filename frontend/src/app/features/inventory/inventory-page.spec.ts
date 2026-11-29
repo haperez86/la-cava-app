@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ToastService } from '../../core/notifications/toast.service';
 import { businessToday } from '../../shared/dates/business-date';
+import { EXPORT_URL } from '../reports/reports.service';
 import { INVENTORY_PAGE_SIZE, InventoryPage, NO_EXPIRED_LOTS, SEARCH_DEBOUNCE_MS, WRITE_OFF_CONFIRM } from './inventory-page';
 import { InventoryRow, InventorySummary, Lot, Movement, OutputResult } from './inventory.model';
 import {
@@ -11,6 +12,7 @@ import {
   INVENTORY_URL,
   LOTS_URL,
   MOVEMENTS_URL,
+  OUTPUT_TYPES_URL,
   OUTPUTS_URL,
   PRODUCTS_URL,
   productLotsUrl,
@@ -170,6 +172,48 @@ describe('InventoryPage', () => {
     await fixture.whenStable();
     expect(root.querySelector<HTMLSelectElement>('#inv-state')!.value).toBe(state);
     expect(button(`stat-filter-${key}`).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('LCV-HU-24 CA1 a second click on the active card clears the filter', async () => {
+    button('stat-filter-out').click();
+    http.expectOne((r) => r.url === INVENTORY_URL).flush(pageOf([]));
+    await settle();
+    await fixture.whenStable();
+    button('stat-filter-out').click();
+    const request = http.expectOne((r) => r.url === INVENTORY_URL);
+    expect(request.request.params.has('state')).toBe(false);
+    expect(request.request.params.get('page')).toBe('0');
+    request.flush(pageOf(ROWS));
+    await settle();
+    await fixture.whenStable();
+    expect(root.querySelector<HTMLSelectElement>('#inv-state')!.value).toBe('');
+    expect(button('stat-filter-out').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('LCV-HU-24 CA1 "Ver todos" appears only with filters and resets every filter', async () => {
+    expect(root.querySelector('[data-testid="clear-filters"]')).toBeNull();
+    const cat = root.querySelector<HTMLSelectElement>('#inv-category')!;
+    cat.value = '7';
+    cat.dispatchEvent(new Event('change'));
+    http.expectOne((r) => r.url === INVENTORY_URL).flush(pageOf([]));
+    await settle();
+    await fixture.whenStable();
+    button('stat-filter-low').click();
+    http.expectOne((r) => r.url === INVENTORY_URL).flush(pageOf([]));
+    await settle();
+    await fixture.whenStable();
+    expect(button('clear-filters').textContent?.trim()).toBe('Ver todos');
+    button('clear-filters').click();
+    const request = http.expectOne((r) => r.url === INVENTORY_URL);
+    expect(request.request.params.has('state')).toBe(false);
+    expect(request.request.params.has('categoryId')).toBe(false);
+    expect(request.request.params.get('page')).toBe('0');
+    request.flush(pageOf(ROWS));
+    await settle();
+    await fixture.whenStable();
+    expect(root.querySelector<HTMLSelectElement>('#inv-state')!.value).toBe('');
+    expect(root.querySelector<HTMLSelectElement>('#inv-category')!.value).toBe('');
+    expect(root.querySelector('[data-testid="clear-filters"]')).toBeNull();
   });
 
   it('CA1 the counter write-off button opens the same confirmation', async () => {
@@ -418,6 +462,14 @@ describe('InventoryPage', () => {
     expect(detail.textContent).toContain('27/11/2026'); // recibido, día de Bogotá
   });
 
+  it('HU-25 CA1 a MANUAL_OUT movement shows its outputTypeName; legacy types keep their historic label', async () => {
+    await openSangria(LOTS, [
+      { ...move(1, 'MANUAL_OUT', -2), outputTypeName: 'Cortesía' },
+      move(2, 'WASTE_OUT', -1),
+    ]);
+    expect(texts('movement-type')).toEqual(['Cortesía', 'Merma']);
+  });
+
   it('CA4 the detail lists recent movements with Spanish types, signed quantity, Bogotá time, note and user', async () => {
     await openSangria();
     expect(texts('movement-type')).toEqual([
@@ -567,13 +619,19 @@ describe('InventoryPage', () => {
       totalElements: 1,
       totalPages: 1,
     });
+    http.expectOne((r) => r.url === OUTPUT_TYPES_URL).flush([{ id: 1, name: 'Merma', active: true }]);
     await settle();
     await fixture.whenStable();
 
-    const select = root.querySelector<HTMLSelectElement>('#lo-product')!;
-    select.value = '3';
-    select.dispatchEvent(new Event('input'));
-    select.dispatchEvent(new Event('change'));
+    for (const [id, value] of [
+      ['lo-product', '3'],
+      ['lo-type', '1'],
+    ]) {
+      const select = root.querySelector<HTMLSelectElement>(`#${id}`)!;
+      select.value = value;
+      select.dispatchEvent(new Event('input'));
+      select.dispatchEvent(new Event('change'));
+    }
     for (const [id, value] of [
       ['lo-qty', String(result.quantity)],
       ['lo-note', 'Merma de la noche'],
@@ -596,7 +654,9 @@ describe('InventoryPage', () => {
   const OUTPUT: OutputResult = {
     productId: 3,
     productName: 'Copa de Malbec',
-    type: 'WASTE_OUT',
+    type: 'MANUAL_OUT',
+    outputTypeId: 1,
+    outputTypeName: 'Merma',
     quantity: 5,
     consumed: [
       { lotId: 7, expiresOn: '2026-12-01', quantity: 3 },
@@ -618,6 +678,18 @@ describe('InventoryPage', () => {
     await registerOutput({ ...OUTPUT, quantity: 2, consumed: [{ lotId: 7, expiresOn: '2026-12-01', quantity: 2 }] });
 
     expect(toastsOf()).toEqual([['success', 'Salida registrada: 2 × Copa de Malbec']]);
+  });
+
+  it('HU-25 CA1 the "Tipos de salida" button opens the management dialog and loads all the types', async () => {
+    button('open-output-types').click();
+    await fixture.whenStable();
+    const request = http.expectOne((r) => r.url === OUTPUT_TYPES_URL);
+    expect(request.request.params.has('active')).toBe(false);
+    request.flush([{ id: 1, name: 'Merma', active: true }]);
+    await settle();
+    await fixture.whenStable();
+    expect(root.querySelector('[aria-labelledby="output-type-modal-title"]')).not.toBeNull();
+    expect(root.querySelectorAll('[data-testid="output-type-row"]').length).toBe(1);
   });
 
   async function askWriteOff(): Promise<void> {
@@ -688,5 +760,33 @@ describe('InventoryPage', () => {
     await fixture.whenStable();
 
     expect(toastsOf()).toEqual([['error', 'No tienes permiso.']]);
+  });
+
+  it('HU-26 CA1 "Exportar movimientos (CSV)" downloads the current month movements', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn().mockReturnValue('blob:csv'), revokeObjectURL: vi.fn() }));
+    let downloaded = '';
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloaded = this.download;
+    });
+    expect(button('export-movements-csv').textContent?.trim()).toBe('Exportar movimientos (CSV)');
+
+    button('export-movements-csv').click();
+    await settle();
+    const request = http.expectOne((r) => r.url === `${EXPORT_URL}/movements.csv`);
+    expect(request.request.params.get('month')).toBe(businessToday().slice(0, 7));
+    request.flush(new Blob(['x']), { headers: { 'Content-Disposition': 'attachment; filename="movimientos-la-cava-a_b.csv"' } });
+    await settle();
+
+    expect(downloaded).toBe('movimientos-la-cava-a_b.csv');
+  });
+
+  it('HU-26 a failing movements export shows a toast', async () => {
+    button('export-movements-csv').click();
+    await settle();
+    http.expectOne((r) => r.url === `${EXPORT_URL}/movements.csv`).flush(new Blob(['x']), { status: 500, statusText: 'x' });
+    await settle();
+    await fixture.whenStable();
+
+    expect(toastsOf()).toEqual([['error', 'No se pudo exportar el CSV.']]);
   });
 });

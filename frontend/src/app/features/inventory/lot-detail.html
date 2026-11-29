@@ -59,7 +59,7 @@
         @for (move of movements(); track move.id) {
           <li class="move" data-testid="detail-movement">
             <div class="move-text">
-              <strong data-testid="movement-type">{{ movementLabels[move.type] }}</strong>
+              <strong data-testid="movement-type">{{ movementLabel(move) }}</strong>
               <small>
                 {{ formatDateTime(move.createdAt) }}@if (move.userName) { · {{ move.userName }}}@if (move.note) { · {{ move.note }}}
               </small>

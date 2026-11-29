@@ -84,9 +84,10 @@ class InventoryController {
 
     @PostMapping("/inventory/outputs")
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Salida manual (merma, dañado, consumo interno, ajuste) consumida en FEFO; exige observación")
+    @Operation(summary = "Salida manual con un tipo de salida activo (outputTypeId) consumida en FEFO; exige "
+            + "observación; tipo inexistente o inactivo: 422")
     OutputResponse registerOutput(@RequestBody RegisterOutputRequest request, @AuthenticationPrincipal Jwt jwt) {
-        return OutputResponse.from(inventory.registerOutput(request.productId(), request.quantity(), request.type(),
+        return OutputResponse.from(inventory.registerOutput(request.productId(), request.quantity(), request.outputTypeId(),
                 request.note(), CurrentUser.id(jwt)));
     }
 

@@ -134,28 +134,56 @@ class ProductIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("CA1 la categoría nueva se crea al vuelo y se reutiliza sin distinguir mayúsculas ni espacios")
-    void ca1CategoryCreatedOnTheFlyAndReused() throws Exception {
-        long first = createProduct(body("Copa de vino tinto", "Vinos"));
-        long second = createProduct(body("Vino botella", "  vinos "));
+    @DisplayName("CA3 el producto se guarda con el categoryId elegido y al editar puede cambiar de categoría")
+    void ca3ProductUsesChosenCategory() throws Exception {
+        long vinos = categoryId("Vinos");
+        long bodega = categoryId("Bodega");
+        long id = createProduct(body("Copa de vino tinto", "Vinos"));
+        assertThat(jdbcTemplate.queryForObject("SELECT category_id FROM product WHERE id = ?", Long.class, id))
+                .isEqualTo(vinos);
 
-        assertThat(count("SELECT count(*) FROM category")).isEqualTo(1);
-        Long firstCategory = jdbcTemplate.queryForObject("SELECT category_id FROM product WHERE id = ?", Long.class, first);
-        Long secondCategory = jdbcTemplate.queryForObject("SELECT category_id FROM product WHERE id = ?", Long.class, second);
-        assertThat(secondCategory).isEqualTo(firstCategory);
-
-        as(Role.ADMIN, put(PRODUCTS + "/" + second), body("Vino botella", "Bodega"))
+        as(Role.ADMIN, put(PRODUCTS + "/" + id), body("Copa de vino tinto", "Bodega"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categoryId").value(bodega))
                 .andExpect(jsonPath("$.categoryName").value("Bodega"));
         assertThat(count("SELECT count(*) FROM category")).isEqualTo(2);
     }
 
     @Test
-    @DisplayName("CA1 validación por campo: nombre, categoría, precio, descripción, ícono y stock mínimo")
+    @DisplayName("CA3 un categoryId inexistente da 422 al crear y al editar, y no crea categorías ni productos")
+    void ca3UnknownCategoryIs422() throws Exception {
+        Map<String, Object> unknown = body("Copa de vino tinto", "Vinos");
+        unknown.put("categoryId", 9999);
+        as(Role.ADMIN, post(PRODUCTS), unknown)
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("La categoría no existe."));
+        assertNothingCreated();
+
+        long id = createProduct(body("Vino botella", "Vinos"));
+        as(Role.ADMIN, put(PRODUCTS + "/" + id), unknown)
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("La categoría no existe."));
+        assertThat(count("SELECT count(*) FROM category")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("CA3 sin categoryId (o con el viejo categoryName) el producto da 400 'La categoría es obligatoria.'")
+    void ca3CategoryIdRequired() throws Exception {
+        Map<String, Object> missing = body("Copa de vino tinto", "Vinos");
+        missing.remove("categoryId");
+        missing.put("categoryName", "Vinos");
+        as(Role.ADMIN, post(PRODUCTS), missing)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[?(@.field == 'categoryId')].message")
+                        .value(hasItem("La categoría es obligatoria.")));
+        assertNothingCreated();
+    }
+
+    @Test
+    @DisplayName("CA1 validación por campo: nombre, categoría (obligatoria), precio, descripción, ícono y stock mínimo")
     void ca1FieldValidation() throws Exception {
         Map<String, Object> invalid = new HashMap<>();
         invalid.put("name", "");
-        invalid.put("categoryName", "x".repeat(41));
         invalid.put("price", 0);
         invalid.put("description", "x".repeat(121));
         invalid.put("icon", "x".repeat(17));
@@ -166,8 +194,8 @@ class ProductIntegrationTest extends IntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Revisa los datos enviados."))
                 .andExpect(jsonPath("$.errors[?(@.field == 'name')].message").value(hasItem("El nombre es obligatorio.")))
-                .andExpect(jsonPath("$.errors[?(@.field == 'categoryName')].message")
-                        .value(hasItem("La categoría admite máximo 40 caracteres.")))
+                .andExpect(jsonPath("$.errors[?(@.field == 'categoryId')].message")
+                        .value(hasItem("La categoría es obligatoria.")))
                 .andExpect(jsonPath("$.errors[?(@.field == 'price')].message").value(hasItem("El precio debe ser mayor que 0.")))
                 .andExpect(jsonPath("$.errors[?(@.field == 'description')].message")
                         .value(hasItem("La descripción admite máximo 120 caracteres.")))
@@ -185,13 +213,12 @@ class ProductIntegrationTest extends IntegrationTest {
     void ca1MoreFieldValidation() throws Exception {
         Map<String, Object> invalid = new HashMap<>();
         invalid.put("name", "x".repeat(61));
-        invalid.put("categoryName", " ");
 
         as(Role.ADMIN, post(PRODUCTS), invalid)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[?(@.field == 'name')].message")
                         .value(hasItem("El nombre admite máximo 60 caracteres.")))
-                .andExpect(jsonPath("$.errors[?(@.field == 'categoryName')].message")
+                .andExpect(jsonPath("$.errors[?(@.field == 'categoryId')].message")
                         .value(hasItem("La categoría es obligatoria.")))
                 .andExpect(jsonPath("$.errors[?(@.field == 'price')].message").value(hasItem("El precio es obligatorio.")));
     }
@@ -688,10 +715,10 @@ class ProductIntegrationTest extends IntegrationTest {
         return value == null ? 0 : value;
     }
 
-    private static Map<String, Object> body(String name, String category) {
+    private Map<String, Object> body(String name, String category) {
         Map<String, Object> body = new HashMap<>();
         body.put("name", name);
-        body.put("categoryName", category);
+        body.put("categoryId", categoryId(category));
         body.put("price", 58000);
         body.put("description", "Quesos y charcutería");
         body.put("icon", "🧀");

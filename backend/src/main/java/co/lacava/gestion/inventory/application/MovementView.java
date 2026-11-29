@@ -12,6 +12,7 @@ public record MovementView(
         String productName,
         Long lotId,
         MovementType type,
+        String outputTypeName,
         int quantity,
         String note,
         Long orderId,

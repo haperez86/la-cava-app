@@ -1,3 +1,5 @@
+import { AuthService } from '../auth/auth.service';
+import { storeTestSession } from '../auth/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
@@ -134,5 +136,74 @@ describe('NotificationService (LCV-HU-14)', () => {
     http.expectOne(UNREAD_URL).flush(null, { status: 500, statusText: 'Error' });
     await done;
     expect(service.count()).toBe(1);
+  });
+});
+
+describe('NotificationService session scope (LCV-HU-28)', () => {
+  let http: HttpTestingController;
+  let stream: Subject<AppNotification>;
+
+  beforeEach(() => {
+    localStorage.clear();
+    storeTestSession('KITCHEN');
+    stream = new Subject<AppNotification>();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: SseClient, useValue: { connected: signal(false), notification$: stream.asObservable() } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.verify();
+    localStorage.clear();
+  });
+
+  it('CA1 logout clears unread, recent and the panel requests so the next user does not see them', () => {
+    const service = TestBed.inject(NotificationService);
+    TestBed.tick();
+    stream.next({ ...notice(1), type: 'ORDER_CREATED', message: 'Nuevo pedido #5 · Mesa 3' });
+    service.requestPanel();
+    expect(service.unread()).toHaveLength(1);
+    expect(service.recent()).toHaveLength(1);
+
+    TestBed.inject(AuthService).logout();
+    TestBed.tick();
+
+    expect(service.unread()).toEqual([]);
+    expect(service.recent()).toEqual([]);
+    expect(service.panelRequests()).toBe(0);
+  });
+
+  it('CA1 a tappable notice toast lasts 8 seconds', () => {
+    vi.useFakeTimers();
+    try {
+      const service = TestBed.inject(NotificationService);
+      TestBed.tick();
+      stream.next({ ...notice(1), type: 'ORDER_CREATED' });
+      const toast = TestBed.inject(ToastService);
+      vi.advanceTimersByTime(7999);
+      expect(toast.toasts()).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      expect(toast.toasts()).toHaveLength(0);
+      expect(service.unread()).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('CA1 a failed markRead keeps the notice counted', async () => {
+    const service = TestBed.inject(NotificationService);
+    TestBed.tick();
+    stream.next({ ...notice(1), type: 'ORDER_CREATED' });
+
+    const pending = service.markRead(1);
+    http.expectOne(readNotificationUrl(1)).flush(null, { status: 500, statusText: 'Server Error' });
+    await pending;
+
+    expect(service.unread()).toHaveLength(1);
   });
 });

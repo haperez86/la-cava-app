@@ -27,3 +27,22 @@
   color: var(--muted);
   font-size: 13px;
 }
+
+.notice {
+  margin: 12px 0 0;
+  background: var(--busy-bg);
+  color: var(--busy);
+  border-radius: var(--radius-btn);
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  padding-left: 6px;
+  font-weight: 700;
+  color: var(--busy);
+  text-decoration: underline;
+}

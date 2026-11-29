@@ -84,10 +84,8 @@ describe('Shell bell (LCV-HU-14)', () => {
     expect(bell.getAttribute('aria-label')).toBe('Avisos: 2 sin leer');
   });
 
-  it('CA1 (HU-15) the kitchen bell shows the unread counter and links to the board', async () => {
+  it('CA1 (HU-15) the kitchen bell shows the unread counter', async () => {
     const root = await open('KITCHEN');
-    const bell = root.querySelector<HTMLAnchorElement>('[data-testid="bell"]')!;
-    expect(bell.getAttribute('href')).toBe('/preparacion');
 
     stream.next({ ...notice(1), type: 'ORDER_CREATED', message: 'Nuevo pedido #1 · Mesa 3' });
     harness.detectChanges();
@@ -98,5 +96,20 @@ describe('Shell bell (LCV-HU-14)', () => {
   it('CA1 ADMIN does not get a bell', async () => {
     const root = await open('ADMIN');
     expect(root.querySelector('[data-testid="bell"]')).toBeNull();
+  });
+
+  it('HU-27 the topbar gets the elevation class only while the bell sheet is open', async () => {
+    const root = await open('WAITER');
+    const topbar = root.querySelector<HTMLElement>('.topbar')!;
+    const bell = root.querySelector<HTMLButtonElement>('[data-testid="bell"]')!;
+    expect(topbar.classList.contains('sheet-open')).toBe(false);
+
+    bell.click();
+    harness.detectChanges();
+    expect(topbar.classList.contains('sheet-open')).toBe(true);
+
+    bell.click();
+    harness.detectChanges();
+    expect(topbar.classList.contains('sheet-open')).toBe(false);
   });
 });

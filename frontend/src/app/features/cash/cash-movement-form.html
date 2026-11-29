@@ -22,21 +22,6 @@
       </div>
 
       <div class="field">
-        <label for="cm-amount">Valor (COP) *</label>
-        <input
-          id="cm-amount"
-          type="number"
-          inputmode="numeric"
-          step="1"
-          [formField]="movementForm.amount"
-          [attr.aria-invalid]="!!errorOf(movementForm.amount)"
-        />
-        @if (errorOf(movementForm.amount); as error) {
-          <p class="field-error" data-testid="error-amount">{{ error }}</p>
-        }
-      </div>
-
-      <div class="field">
         <label for="cm-reason">Concepto *</label>
         <input
           id="cm-reason"
@@ -46,6 +31,22 @@
         />
         @if (errorOf(movementForm.reason); as error) {
           <p class="field-error" data-testid="error-reason">{{ error }}</p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="cm-amount">Valor (COP) *</label>
+        <input
+          id="cm-amount"
+          type="number"
+          inputmode="numeric"
+          step="1"
+          (keydown)="blockKeys($event)"
+          [formField]="movementForm.amount"
+          [attr.aria-invalid]="!!errorOf(movementForm.amount)"
+        />
+        @if (errorOf(movementForm.amount); as error) {
+          <p class="field-error" data-testid="error-amount">{{ error }}</p>
         }
       </div>
 

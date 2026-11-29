@@ -67,36 +67,62 @@ table {
   }
 }
 
-.stats {
+.recon {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.recon-title {
+  font-family: var(--font-title);
+  font-weight: 600;
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+
+// Celular primero: campo, cifras y botón en una columna.
+.recon-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  margin-top: 15px;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+
+  .field {
+    margin: 0;
+  }
+
+  .field input {
+    width: 100%;
+  }
 }
 
-.stat-label {
-  font-size: 12px;
-  color: var(--muted);
-}
+.recon-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
 
-.stat-value {
-  font-size: 22px;
-  font-weight: 700;
-
-  &.result {
-    font-size: 18px;
+  dt {
+    font-size: 11px;
+    color: var(--muted);
   }
 
-  &.is-exact {
-    color: var(--ok);
-  }
+  dd {
+    margin: 2px 0 0;
+    font-weight: 700;
 
-  &.is-short {
-    color: var(--red);
-  }
+    &.is-exact {
+      color: var(--ok);
+    }
 
-  &.is-over {
-    color: var(--busy);
+    &.is-short {
+      color: var(--red);
+    }
+
+    &.is-over {
+      color: var(--busy);
+    }
   }
 }
 
@@ -111,21 +137,17 @@ table {
   }
 }
 
-@media (max-width: bp.$bp-xs-max) {
-  .stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 
 @media (min-width: #{bp.$bp-mobile-max + 1}) {
+  .recon-row {
+    grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto;
+    align-items: end;
+  }
+
   .section-title {
     flex-direction: row;
     justify-content: space-between;
     align-items: flex-start;
-  }
-
-  .stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .actions {
@@ -138,8 +160,3 @@ table {
   }
 }
 
-@media (min-width: bp.$bp-desktop-min) {
-  .stats {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}

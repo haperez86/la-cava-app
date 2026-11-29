@@ -4,7 +4,10 @@
     <h2>Menú y productos</h2>
     <p class="muted">Administra productos, precios, temporadas y disponibilidad en la carta</p>
   </div>
-  <button type="button" class="btn primary" data-testid="new-product" (click)="openCreate()">＋ Nuevo producto</button>
+  <div class="head-actions">
+    <button type="button" class="btn" data-testid="open-categories" (click)="openCategories()">Categorías</button>
+    <button type="button" class="btn primary" data-testid="new-product" (click)="openCreate()">＋ Nuevo producto</button>
+  </div>
 </div>
 
 <div class="toolbar">
@@ -105,4 +108,8 @@
       />
     </div>
   </div>
+}
+
+@if (categoriesOpen()) {
+  <app-category-dialog [categories]="categories()" (changed)="onCategoriesChanged()" (closed)="closeCategories()" />
 }

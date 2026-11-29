@@ -1,6 +1,9 @@
 <section class="card" aria-labelledby="issued-bills-title">
   <div class="section-title">
-    <h3 id="issued-bills-title">Facturas emitidas hoy</h3>
+    <div>
+      <h3 id="issued-bills-title">Facturas emitidas hoy</h3>
+      <p class="muted sub">Imprime la factura de venta si el cliente la solicita.</p>
+    </div>
     <span class="pill" data-testid="bills-count">{{ bills().length }} factura(s)</span>
   </div>
 
@@ -11,27 +14,51 @@
   @if (loading()) {
     <p class="muted">Cargando facturas…</p>
   } @else {
-    @for (b of bills(); track b.number) {
-      <div class="bill-row" data-testid="bill-row">
-        <span class="bill-info">
-          <strong data-testid="bill-number">{{ b.number }}</strong>
-          <small class="muted block">
-            {{ formatTime(b.createdAt) }} · Mesa {{ b.tableNumber }} · {{ methodLabels[b.paymentMethod] }}
-          </small>
-        </span>
-        <strong class="bill-total">{{ b.total | cop }}</strong>
-        <button
-          type="button"
-          class="btn small"
-          data-testid="reprint-bill"
-          [disabled]="printing() === b.number"
-          (click)="reprint(b.number)"
-        >
-          Reimprimir
-        </button>
-      </div>
-    } @empty {
-      <p class="muted" data-testid="no-bills">{{ emptyText }}</p>
-    }
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Número</th>
+            <th scope="col">Hora</th>
+            <th scope="col">Mesa</th>
+            <th scope="col">Cliente</th>
+            <th scope="col">Medio de pago</th>
+            <th scope="col">Total</th>
+            <th scope="col"><span class="sr-only">Imprimir</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (b of bills(); track b.number) {
+            <tr data-testid="bill-row">
+              <td>
+                <strong data-testid="bill-number">{{ b.number }}</strong>
+              </td>
+              <td>{{ hourOf(b.createdAt) }}</td>
+              <td>Mesa {{ b.tableNumber }}</td>
+              <td>{{ b.customerName || finalConsumer }}</td>
+              <td>{{ methodLabels[b.paymentMethod] }}</td>
+              <td class="bill-total">
+                <strong>{{ b.total | cop }}</strong>
+              </td>
+              <td>
+                <button
+                  type="button"
+                  class="btn small"
+                  data-testid="reprint-bill"
+                  [disabled]="printing() === b.number"
+                  (click)="reprint(b.number)"
+                >
+                  Imprimir
+                </button>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7" class="muted" data-testid="no-bills">{{ emptyText }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
   }
 </section>

@@ -26,6 +26,25 @@
   }
 }
 
+.csv-actions {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+
+  .btn {
+    width: 100%;
+  }
+
+  @media (min-width: #{bp.$bp-mobile-max + 1}) {
+    display: flex;
+    flex-wrap: wrap;
+
+    .btn {
+      width: auto;
+    }
+  }
+}
+
 .eyebrow {
   color: var(--eyebrow);
   text-transform: uppercase;

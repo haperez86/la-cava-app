@@ -32,6 +32,8 @@ describe('Shell', () => {
               { path: 'dashboard', component: Blank },
               { path: 'mesas', component: Blank },
               { path: 'pedidos', component: Blank },
+              { path: 'caja', component: Blank },
+              { path: 'arqueo', component: Blank },
               { path: 'preparacion', component: Blank },
               { path: 'menu', component: Blank },
               { path: 'inventario', component: Blank },
@@ -92,7 +94,7 @@ describe('Shell', () => {
   });
 
   it.each<[Role, string, string[]]>([
-    ['ADMIN', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Caja', 'Comandas', 'Menú', 'Inventario', 'Informes', 'Usuarios']],
+    ['ADMIN', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Caja', 'Arqueo de caja', 'Comandas', 'Menú', 'Inventario', 'Informes', 'Usuarios']],
     ['CASHIER', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Caja']],
     ['WAITER', '/mesas', ['Mis mesas']],
     ['KITCHEN', '/preparacion', ['Comandas']],
@@ -100,15 +102,19 @@ describe('Shell', () => {
     const harness = await open(role, url);
     const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
     expect(labels(root, '.nav a')).toEqual(expected);
-    expect(labels(root, '.mobile-nav a')).toEqual(expected);
+    // HU-34: con 5 accesos o menos la barra móvil los muestra todos; ADMIN (10) muestra 4 y el resto va en "Más".
+    const bar = labels(root, '.mobile-nav a');
+    expect(bar).toEqual(expected.length > 5 ? expected.slice(0, 4) : expected);
   });
 
   it('every navigation item (sidebar and mobile bar) renders an inline SVG icon instead of a Unicode glyph', async () => {
     const harness = await open('ADMIN', '/dashboard');
     const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
-    for (const selector of ['.nav a', '.mobile-nav a']) {
+    root.querySelector<HTMLButtonElement>('.more-btn')!.click();
+    harness.detectChanges();
+    for (const [selector, count] of [['.nav a', 10], ['.mobile-nav a', 4], ['.more-sheet a', 6]] as const) {
       const links = Array.from(root.querySelectorAll(selector));
-      expect(links.length).toBe(9);
+      expect(links.length).toBe(count);
       for (const a of links) {
         expect(a.querySelector('.ico svg path')).not.toBeNull();
         expect(a.querySelector('.ico')?.textContent?.trim()).toBe('');
@@ -189,5 +195,87 @@ describe('Shell', () => {
     await harness.fixture.whenStable();
     expect(TestBed.inject(AuthService).hasSession()).toBe(false);
     expect(TestBed.inject(Router).url).toBe('/login');
+  });
+
+  describe('LCV-HU-34 menú móvil con "Más"', () => {
+    async function adminShell() {
+      const harness = await open('ADMIN', '/dashboard');
+      const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
+      return { harness, root };
+    }
+
+    it('CA1 ADMIN shows 4 accesses plus "Más"; the rest opens in a bottom sheet with a backdrop', async () => {
+      const { harness, root } = await adminShell();
+      expect(labels(root, '.mobile-nav a')).toEqual(['Dashboard', 'Mesas', 'Pedidos', 'Caja']);
+      const more = root.querySelector<HTMLButtonElement>('.mobile-nav .more-btn')!;
+      expect(more.textContent).toContain('Más');
+      expect(root.querySelector('.more-sheet')).toBeNull();
+      more.click();
+      harness.detectChanges();
+      expect(labels(root, '.more-sheet a')).toEqual(['Arqueo de caja', 'Comandas', 'Menú', 'Inventario', 'Informes', 'Usuarios']);
+      expect(root.querySelector('.more-backdrop')).not.toBeNull();
+    });
+
+    it.each<[Role, string]>([
+      ['CASHIER', '/dashboard'],
+      ['WAITER', '/mesas'],
+      ['KITCHEN', '/preparacion'],
+    ])('CA2 %s has 5 accesses or fewer: all shown and no "Más"', async (role, url) => {
+      const harness = await open(role, url);
+      const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
+      expect(root.querySelector('.more-btn')).toBeNull();
+      expect(labels(root, '.mobile-nav a')).toEqual(labels(root, '.nav a'));
+    });
+
+    it('CA3 the sheet closes on picking an option, on the backdrop and on Escape (focus returns to "Más")', async () => {
+      const { harness, root } = await adminShell();
+      const more = root.querySelector<HTMLButtonElement>('.more-btn')!;
+      const open$ = () => {
+        more.click();
+        harness.detectChanges();
+      };
+
+      open$();
+      root.querySelector<HTMLElement>('.more-backdrop')!.click();
+      harness.detectChanges();
+      expect(root.querySelector('.more-sheet')).toBeNull();
+
+      open$();
+      root.querySelector<HTMLAnchorElement>('.more-sheet a')!.click();
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+      expect(root.querySelector('.more-sheet')).toBeNull();
+
+      open$();
+      // La barra móvil está oculta (display:none) fuera de ≤700px en el navegador de pruebas: se espía el foco.
+      const focus = vi.spyOn(more, 'focus');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      harness.detectChanges();
+      expect(root.querySelector('.more-sheet')).toBeNull();
+      expect(focus).toHaveBeenCalled();
+    });
+
+    it('CA3 "Más" exposes aria-expanded and aria-controls pointing at the sheet', async () => {
+      const { harness, root } = await adminShell();
+      const more = root.querySelector<HTMLButtonElement>('.more-btn')!;
+      expect(more.getAttribute('aria-expanded')).toBe('false');
+      expect(more.getAttribute('aria-controls')).toBe('more-sheet');
+      more.click();
+      harness.detectChanges();
+      expect(more.getAttribute('aria-expanded')).toBe('true');
+      expect(root.querySelector('#more-sheet')).not.toBeNull();
+    });
+
+    it('CA4 the sidebar keeps all 10 items for ADMIN (tablet and desktop unchanged)', async () => {
+      const { root } = await adminShell();
+      expect(root.querySelectorAll('.nav a').length).toBe(10);
+      expect(root.querySelector('.nav .more-btn')).toBeNull();
+    });
+
+    it('"Más" is marked active when the current page is inside the sheet', async () => {
+      const harness = await open('ADMIN', '/menu');
+      const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
+      expect(root.querySelector('.more-btn')?.classList.contains('active')).toBe(true);
+    });
   });
 });

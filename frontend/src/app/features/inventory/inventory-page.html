@@ -5,6 +5,10 @@
     <p class="muted">Existencias por producto, lotes, temporadas y fechas de vencimiento</p>
   </div>
   <div class="head-actions">
+    <button type="button" class="btn" data-testid="export-movements-csv" [disabled]="exportingCsv()" (click)="exportMovements()">
+      {{ exportingCsv() ? 'Exportando…' : 'Exportar movimientos (CSV)' }}
+    </button>
+    <button type="button" class="btn" data-testid="open-output-types" (click)="openTypes()">Tipos de salida</button>
     <button type="button" class="btn" data-testid="write-off-expired" [disabled]="writingOff()" (click)="askWriteOff()">
       Dar de baja vencidos
     </button>
@@ -36,7 +40,7 @@
   <div class="field">
     <label class="sr-only" for="inv-category">Categoría</label>
     <select id="inv-category" (change)="onCategory($any($event.target).value)">
-      <option value="">Todas las categorías</option>
+      <option value="" [selected]="categoryId() === null">Todas las categorías</option>
       @for (category of categories(); track category.id) {
         <option [value]="category.id" [selected]="category.id === categoryId()">{{ category.name }}</option>
       }
@@ -53,13 +57,19 @@
   <div class="field">
     <label class="sr-only" for="inv-season">Temporada</label>
     <select id="inv-season" (change)="onSeason($any($event.target).value)">
-      <option value="">Todas las temporadas</option>
+      <option value="" [selected]="season() === null">Todas las temporadas</option>
       @for (name of summary().seasons; track name) {
         <option [value]="name" [selected]="name === season()">{{ name }}</option>
       }
     </select>
   </div>
 </div>
+
+@if (hasFilters()) {
+  <div class="filter-actions">
+    <button type="button" class="btn small" data-testid="clear-filters" (click)="clearFilters()">Ver todos</button>
+  </div>
+}
 
 <div class="table-wrap" [attr.aria-busy]="loading()">
   <table data-testid="inventory-table">
@@ -176,6 +186,9 @@
         <app-lot-out-form (saved)="onOutputSaved($event)" (cancelled)="closeForm()" />
       </div>
     </div>
+  }
+  @case ('types') {
+    <app-output-type-dialog (closed)="closeTypes()" />
   }
   @case ('writeOff') {
     <app-confirm-dialog

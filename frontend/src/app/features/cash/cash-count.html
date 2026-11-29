@@ -4,7 +4,7 @@
       <h3 id="count-title">Conteo de efectivo por denominación</h3>
       <p class="muted">Ingresa cuántos billetes y monedas tienes físicamente.</p>
     </div>
-    <button type="button" class="btn small" data-testid="clear-count" (click)="clear()">Limpiar conteo</button>
+    <button type="button" class="btn small" data-testid="clear-count" (click)="clearAsked.set(true)">Limpiar conteo</button>
   </div>
 
   <div class="table-wrap">
@@ -26,6 +26,7 @@
               <input
                 type="number"
                 step="1"
+                (keydown)="blockKeys($event)"
                 inputmode="numeric"
                 placeholder="0"
                 [attr.aria-label]="'Cantidad de ' + line().value().denomination"
@@ -45,39 +46,102 @@
     </table>
   </div>
 
-  <div class="stats" aria-label="Resultado del conteo">
-    <div class="card">
-      <div class="stat-label">Total contado</div>
-      <div class="stat-value" data-testid="count-total">{{ counted() | cop }}</div>
-    </div>
-    <div class="card">
-      <div class="stat-label">Efectivo esperado</div>
-      <div class="stat-value" data-testid="count-expected">{{ session().expectedCash | cop }}</div>
-    </div>
-    <div class="card">
-      <div class="stat-label">Diferencia</div>
-      <div
-        class="stat-value"
-        data-testid="count-difference"
-        [class.is-exact]="result() === 'EXACT'"
-        [class.is-short]="result() === 'SHORT'"
-        [class.is-over]="result() === 'OVER'"
-      >
-        {{ difference() | cop }}
+  <div class="recon" data-testid="reconciliation">
+    <h4 class="recon-title">Conciliación de datáfono y transferencias</h4>
+    <p class="muted">
+      Digita lo que reporta el datáfono (cierre de lote) y el banco (transferencias). El esperado sale de las facturas
+      del turno.
+    </p>
+    @for (row of rows(); track row.method) {
+      <div class="recon-row" [attr.data-testid]="'recon-' + row.method">
+        <div class="field">
+          @if (row.method === 'CARD') {
+            <label for="reported-card">Reportado datáfono</label>
+            <input
+              id="reported-card"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              placeholder="Sin reportar"
+              data-testid="reported-card"
+              [formField]="countForm.cardReported"
+              [attr.aria-invalid]="countForm.cardReported().touched() && countForm.cardReported().invalid()"
+            />
+            @if (countForm.cardReported().touched() && countForm.cardReported().errors().length) {
+              <p class="field-error" data-testid="error-reported-card">
+                {{ countForm.cardReported().errors()[0].message }}
+              </p>
+            }
+          } @else {
+            <label for="reported-transfer">Reportado transferencias</label>
+            <input
+              id="reported-transfer"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              placeholder="Sin reportar"
+              data-testid="reported-transfer"
+              [formField]="countForm.transferReported"
+              [attr.aria-invalid]="countForm.transferReported().touched() && countForm.transferReported().invalid()"
+            />
+            @if (countForm.transferReported().touched() && countForm.transferReported().errors().length) {
+              <p class="field-error" data-testid="error-reported-transfer">
+                {{ countForm.transferReported().errors()[0].message }}
+              </p>
+            }
+          }
+        </div>
+        <dl class="recon-figures">
+          <div>
+            <dt>Esperado ({{ row.billsCount }} {{ row.billsCount === 1 ? 'factura' : 'facturas' }})</dt>
+            <dd [attr.data-testid]="'recon-expected-' + row.method">{{ row.expected | cop }}</dd>
+          </div>
+          <div>
+            <dt>Diferencia</dt>
+            <dd
+              [attr.data-testid]="'recon-difference-' + row.method"
+              [class.is-short]="row.status === 'SHORT'"
+              [class.is-over]="row.status === 'OVER'"
+              [class.is-exact]="row.status === 'EXACT'"
+            >
+              {{ money(row.difference) }}
+            </dd>
+          </div>
+          <div>
+            <dt>Estado</dt>
+            <dd>
+              <span
+                class="pill"
+                [attr.data-testid]="'recon-status-' + row.method"
+                [class.danger]="row.status === 'SHORT'"
+                [class.busy]="row.status === 'OVER'"
+                [class.ready]="row.status === 'PENDING'"
+              >
+                {{ statusLabels[row.status] }}
+              </span>
+            </dd>
+          </div>
+        </dl>
+        <button
+          type="button"
+          class="btn small"
+          [attr.data-testid]="'view-bills-' + row.method"
+          [disabled]="row.billsCount === 0"
+          [attr.aria-expanded]="viewingBills() === row.method"
+          (click)="toggleBills(row.method)"
+        >
+          {{ viewingBills() === row.method ? 'Ocultar facturas' : 'Ver facturas' }}
+        </button>
       </div>
-    </div>
-    <div class="card">
-      <div class="stat-label">Resultado</div>
-      <div
-        class="stat-value result"
-        data-testid="count-result"
-        [class.is-exact]="result() === 'EXACT'"
-        [class.is-short]="result() === 'SHORT'"
-        [class.is-over]="result() === 'OVER'"
-      >
-        {{ resultLabels[result()] }}
-      </div>
-    </div>
+    }
+    @if (viewingBills(); as method) {
+      <app-reconciliation-bills
+        [sessionId]="session().id"
+        [method]="method"
+        [label]="labelOf(method)"
+        (closed)="viewingBills.set(null)"
+      />
+    }
   </div>
 
   <div class="actions">
@@ -89,3 +153,13 @@
     </button>
   </div>
 </section>
+
+@if (clearAsked()) {
+  <app-confirm-dialog
+    heading="Limpiar conteo"
+    [message]="clearMessage"
+    confirmLabel="Limpiar conteo"
+    (confirmed)="clear()"
+    (cancelled)="clearAsked.set(false)"
+  />
+}

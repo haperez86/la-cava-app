@@ -20,6 +20,12 @@ export const RECEIVED_REQUIRED = 'Indica el valor recibido.';
 export const RECEIVED_DECIMALS = 'El valor admite máximo 2 decimales.';
 export const RECEIVED_BELOW_TOTAL = 'El valor recibido es menor que el total.';
 export const APPROVAL_REQUIRED = 'Indica el número de aprobación del datáfono.';
+/** HU-32 CA1 (D55): la referencia bancaria es obligatoria al cobrar por transferencia (máximo 40, como el backend). */
+export const TRANSFER_REFERENCE_REQUIRED = 'Indica la referencia de la transferencia.';
+export const TRANSFER_REFERENCE_MAX_LENGTH = 40;
+/** HU-33 CA5: aprobación del datáfono hasta 40 caracteres y documento/NIT hasta 20 (igual que el backend). */
+export const APPROVAL_MAX_LENGTH = 40;
+export const DOC_MAX_LENGTH = 20;
 export const EMAIL_INVALID = 'El correo no es válido.';
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -28,6 +34,7 @@ interface PayModel {
   method: PaymentMethod;
   received: number;
   approvalCode: string;
+  transferReference: string;
   customerName: string;
   customerDoc: string;
   customerEmail: string;
@@ -67,6 +74,7 @@ export class PayDialog implements OnInit {
     method: 'CASH',
     received: 0,
     approvalCode: '',
+    transferReference: '',
     customerName: '',
     customerDoc: '',
     customerEmail: '',
@@ -93,9 +101,17 @@ export class PayDialog implements OnInit {
         ? { kind: 'approval', message: APPROVAL_REQUIRED }
         : undefined,
     );
-    maxLength(p.approvalCode, 30, { message: 'Máximo 30 caracteres.' });
+    validate(p.transferReference, ({ value, valueOf }) =>
+      valueOf(p.method) === 'TRANSFER' && !value().trim()
+        ? { kind: 'transferReference', message: TRANSFER_REFERENCE_REQUIRED }
+        : undefined,
+    );
+    maxLength(p.transferReference, TRANSFER_REFERENCE_MAX_LENGTH, {
+      message: `Máximo ${TRANSFER_REFERENCE_MAX_LENGTH} caracteres.`,
+    });
+    maxLength(p.approvalCode, APPROVAL_MAX_LENGTH, { message: `Máximo ${APPROVAL_MAX_LENGTH} caracteres.` });
     maxLength(p.customerName, 80, { message: 'Máximo 80 caracteres.' });
-    maxLength(p.customerDoc, 30, { message: 'Máximo 30 caracteres.' });
+    maxLength(p.customerDoc, DOC_MAX_LENGTH, { message: `Máximo ${DOC_MAX_LENGTH} caracteres.` });
     validate(p.customerEmail, ({ value }) => {
       const email = value().trim();
       return email && !EMAIL_PATTERN.test(email) ? { kind: 'email', message: EMAIL_INVALID } : undefined;
@@ -104,6 +120,7 @@ export class PayDialog implements OnInit {
 
   protected readonly isCash = computed(() => this.model().method === 'CASH');
   protected readonly isCard = computed(() => this.model().method === 'CARD');
+  protected readonly isTransfer = computed(() => this.model().method === 'TRANSFER');
   protected readonly change = computed(() => changeOf(this.model().received, this.account().total));
 
   ngOnInit(): void {
@@ -145,6 +162,7 @@ export class PayDialog implements OnInit {
       paymentMethod: m.method,
       ...(m.method === 'CASH' ? { receivedAmount: m.received } : {}),
       ...(m.method === 'CARD' ? { approvalCode: m.approvalCode.trim() } : {}),
+      ...(m.method === 'TRANSFER' ? { transferReference: m.transferReference.trim() } : {}),
       ...(name ? { customerName: name } : {}),
       ...(doc ? { customerDoc: doc } : {}),
       ...(email ? { customerEmail: email } : {}),
@@ -162,6 +180,7 @@ export class PayDialog implements OnInit {
     const targets: Record<string, FieldTree<unknown>> = {
       receivedAmount: this.payForm.received,
       approvalCode: this.payForm.approvalCode,
+      transferReference: this.payForm.transferReference,
       customerName: this.payForm.customerName,
       customerDoc: this.payForm.customerDoc,
       customerEmail: this.payForm.customerEmail,

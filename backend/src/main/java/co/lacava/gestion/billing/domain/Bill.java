@@ -38,8 +38,11 @@ public class Bill {
     @Column(name = "payment_method", nullable = false, length = 10, updatable = false)
     private PaymentMethod paymentMethod;
 
-    @Column(name = "approval_code", length = 30, updatable = false)
+    @Column(name = "approval_code", length = 40, updatable = false)
     private String approvalCode;
+
+    @Column(name = "transfer_reference", length = 40, updatable = false)
+    private String transferReference;
 
     @Column(name = "received_amount", precision = 14, scale = 2, updatable = false)
     private BigDecimal receivedAmount;
@@ -69,14 +72,15 @@ public class Bill {
     }
 
     public Bill(String number, Long tableId, Long cashSessionId, Long cashierId, PaymentMethod paymentMethod,
-            String approvalCode, BigDecimal receivedAmount, BigDecimal changeAmount, BigDecimal total,
-            String customerName, String customerDoc, String customerEmail, Instant createdAt) {
+            String approvalCode, String transferReference, BigDecimal receivedAmount, BigDecimal changeAmount,
+            BigDecimal total, String customerName, String customerDoc, String customerEmail, Instant createdAt) {
         this.number = number;
         this.tableId = tableId;
         this.cashSessionId = cashSessionId;
         this.cashierId = cashierId;
         this.paymentMethod = paymentMethod;
         this.approvalCode = approvalCode;
+        this.transferReference = transferReference;
         this.receivedAmount = receivedAmount;
         this.changeAmount = changeAmount;
         this.total = total;
@@ -112,6 +116,10 @@ public class Bill {
 
     public String getApprovalCode() {
         return approvalCode;
+    }
+
+    public String getTransferReference() {
+        return transferReference;
     }
 
     public BigDecimal getReceivedAmount() {

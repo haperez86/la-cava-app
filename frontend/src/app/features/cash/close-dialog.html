@@ -1,0 +1,64 @@
+<div class="modal-back" (click)="onCancel()">
+  <div
+    class="modal"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="close-title"
+    aria-describedby="close-message"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="modal-head">
+      <h3 id="close-title">Cerrar turno de caja</h3>
+    </div>
+    <p id="close-message" class="message">{{ message() }}</p>
+
+    <h4 class="recon-title">Datáfono y transferencias</h4>
+    <div class="recon" data-testid="close-reconciliations">
+      @for (r of session().reconciliations; track r.paymentMethod) {
+        <div class="recon-row" [attr.data-testid]="'close-recon-' + r.paymentMethod">
+          <strong>{{ r.label }}</strong>
+          <span class="line">Esperado <b>{{ r.expected | cop }}</b></span>
+          <span class="line">Reportado <b>{{ r.reported === null ? '—' : (r.reported | cop) }}</b></span>
+          <span class="line">
+            Diferencia <b>{{ r.difference === null ? '—' : (r.difference | cop) }}</b>
+          </span>
+          <span class="line">
+            <span
+              class="pill"
+              data-testid="close-recon-status"
+              [class.danger]="r.result === 'SHORT'"
+              [class.busy]="r.result === 'OVER'"
+              [class.ready]="r.result === 'PENDING'"
+            >
+              {{ statusLabels[r.result] }}
+            </span>
+            @if (r.result === 'SHORT' || r.result === 'OVER') {
+              <span class="review" data-testid="close-recon-review">Por revisar</span>
+            }
+          </span>
+        </div>
+      }
+    </div>
+
+    @if (missing().length) {
+      <p class="form-error" role="alert" data-testid="close-blocked">{{ blockedText() }}</p>
+    }
+
+    <div class="modal-actions">
+      <button type="button" class="btn" data-testid="confirm-cancel" [disabled]="busy()" (click)="onCancel()">
+        Cancelar
+      </button>
+      <button
+        type="button"
+        class="btn primary"
+        data-testid="confirm-accept"
+        [disabled]="busy() || missing().length > 0"
+        (click)="confirmed.emit()"
+      >
+        Confirmar cierre
+      </button>
+    </div>
+  </div>
+</div>

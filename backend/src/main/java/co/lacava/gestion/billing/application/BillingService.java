@@ -48,9 +48,11 @@ public class BillingService {
     public static final String AMOUNT_DECIMALS = "El valor admite máximo 2 decimales.";
     public static final String AMOUNT_TOO_LARGE = "El valor es demasiado grande.";
     public static final String APPROVAL_REQUIRED = "Indica el código de aprobación del datáfono.";
-    public static final String APPROVAL_TOO_LONG = "El código de aprobación admite máximo 30 caracteres.";
+    public static final String APPROVAL_TOO_LONG = "El código de aprobación admite máximo 40 caracteres.";
+    public static final String TRANSFER_REFERENCE_REQUIRED = "Indica la referencia de la transferencia.";
+    public static final String TRANSFER_REFERENCE_TOO_LONG = "La referencia de la transferencia admite máximo 40 caracteres.";
     public static final String NAME_TOO_LONG = "El nombre admite máximo 80 caracteres.";
-    public static final String DOC_TOO_LONG = "El documento admite máximo 30 caracteres.";
+    public static final String DOC_TOO_LONG = "El documento admite máximo 20 caracteres.";
     public static final String EMAIL_INVALID = "El correo no es válido.";
     public static final String BILL_NOT_FOUND = "La factura no existe.";
     public static final String RANGE_INVALID = "La fecha inicial no puede ser posterior a la final.";
@@ -119,7 +121,7 @@ public class BillingService {
 
         Instant now = clock.instant();
         Bill bill = bills.saveAndFlush(new Bill(billNumber(now), tableId, sessionId, cashierId,
-                command.paymentMethod(), payment.approvalCode(), payment.received(), payment.change(), total,
+                command.paymentMethod(), payment.approvalCode(), payment.transferReference(), payment.received(), payment.change(), total,
                 payment.customerName(), payment.customerDoc(), payment.customerEmail(), now));
         orderService.closeOrders(open.stream().map(OrderView::id).toList(), bill.getId());
         billLines.saveAll(lines.stream()
@@ -130,8 +132,8 @@ public class BillingService {
         AppUser cashier = users.findById(cashierId)
                 .orElseThrow(() -> BusinessException.unauthorized("El usuario de la sesión no existe."));
         return new BillView(bill.getId(), bill.getNumber(), tableId, open.getFirst().tableNumber(),
-                bill.getPaymentMethod(), bill.getApprovalCode(), bill.getReceivedAmount(), bill.getChangeAmount(),
-                total, bill.getCustomerName(), bill.getCustomerDoc(), bill.getCustomerEmail(),
+                bill.getPaymentMethod(), bill.getApprovalCode(), bill.getTransferReference(), bill.getReceivedAmount(),
+                bill.getChangeAmount(), total, bill.getCustomerName(), bill.getCustomerDoc(), bill.getCustomerEmail(),
                 cashier.getFullName(), now, lines,
                 open.stream().map(OrderView::waiterName).distinct().toList(), business);
     }
@@ -176,8 +178,8 @@ public class BillingService {
                 ? tables.findById(bill.getTableId()).map(DiningTable::getNumber).orElse(0)
                 : billed.getFirst().tableNumber();
         return new BillView(bill.getId(), bill.getNumber(), bill.getTableId(), tableNumber, bill.getPaymentMethod(),
-                bill.getApprovalCode(), bill.getReceivedAmount(), bill.getChangeAmount(), bill.getTotal(),
-                bill.getCustomerName(), bill.getCustomerDoc(), bill.getCustomerEmail(), cashier, bill.getCreatedAt(),
+                bill.getApprovalCode(), bill.getTransferReference(), bill.getReceivedAmount(), bill.getChangeAmount(),
+                bill.getTotal(), bill.getCustomerName(), bill.getCustomerDoc(), bill.getCustomerEmail(), cashier, bill.getCreatedAt(),
                 lines, billed.stream().map(OrderView::waiterName).distinct().toList(), business);
     }
 
@@ -216,7 +218,7 @@ public class BillingService {
         return "LC-%d-%05d".formatted(year, bills.nextNumber());
     }
 
-    private record Payment(String approvalCode, BigDecimal received, BigDecimal change, String customerName,
+    private record Payment(String approvalCode, String transferReference, BigDecimal received, BigDecimal change, String customerName,
             String customerDoc, String customerEmail) {
     }
 
@@ -225,6 +227,7 @@ public class BillingService {
         List<FieldError> errors = new ArrayList<>();
         PaymentMethod method = command.paymentMethod();
         String approval = null;
+        String transferReference = null;
         BigDecimal received = null;
         BigDecimal change = null;
         if (method == PaymentMethod.CASH) {
@@ -245,8 +248,16 @@ public class BillingService {
             approval = blankToNull(command.approvalCode());
             if (approval == null) {
                 errors.add(new FieldError("approvalCode", APPROVAL_REQUIRED));
-            } else if (approval.length() > 30) {
+            } else if (approval.length() > 40) {
                 errors.add(new FieldError("approvalCode", APPROVAL_TOO_LONG));
+            }
+        } else if (method == PaymentMethod.TRANSFER) {
+            // CA1 de HU-32 (D55): la referencia bancaria es obligatoria y queda en la factura.
+            transferReference = blankToNull(command.transferReference());
+            if (transferReference == null) {
+                errors.add(new FieldError("transferReference", TRANSFER_REFERENCE_REQUIRED));
+            } else if (transferReference.length() > 40) {
+                errors.add(new FieldError("transferReference", TRANSFER_REFERENCE_TOO_LONG));
             }
         }
         String name = blankToNull(command.customerName());
@@ -255,7 +266,7 @@ public class BillingService {
         if (name != null && name.length() > 80) {
             errors.add(new FieldError("customerName", NAME_TOO_LONG));
         }
-        if (doc != null && doc.length() > 30) {
+        if (doc != null && doc.length() > 20) {
             errors.add(new FieldError("customerDoc", DOC_TOO_LONG));
         }
         if (email != null && (email.length() > 120 || !EMAIL.matcher(email).matches())) {
@@ -265,7 +276,7 @@ public class BillingService {
             throw new BusinessException(HttpStatus.UNPROCESSABLE_CONTENT, Problems.VALIDATION,
                     Map.of("errors", errors));
         }
-        return new Payment(approval, received, change, name, doc, email);
+        return new Payment(approval, transferReference, received, change, name, doc, email);
     }
 
     private static String blankToNull(String value) {

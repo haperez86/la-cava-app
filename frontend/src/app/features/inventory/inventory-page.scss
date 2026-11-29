@@ -55,6 +55,23 @@
   }
 }
 
+// "Ver todos": a todo el ancho y táctil en móvil.
+.filter-actions {
+  margin: -6px 0 14px;
+
+  .btn {
+    width: 100%;
+    min-height: 42px;
+  }
+}
+
+@media (min-width: #{bp.$bp-mobile-max + 1}) {
+  .filter-actions .btn {
+    width: auto;
+    min-height: 0;
+  }
+}
+
 // --- Tabla: tarjetas apiladas en móvil, tabla desde tablet (scroll solo dentro de su contenedor) ---
 table {
   width: 100%;

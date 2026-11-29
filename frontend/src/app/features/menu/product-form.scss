@@ -1,8 +1,30 @@
 @use 'styles/breakpoints' as bp;
 
-h4 {
-  margin: 16px 0 2px;
+.collapsible {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.collapsible-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
   font-size: 14px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
 }
 
 .form2 {

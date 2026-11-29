@@ -189,8 +189,8 @@ describe('IssuedBills (LCV-HU-18 CA3)', () => {
 
   afterEach(() => http.verify());
 
-  it('CA3 lists "Facturas emitidas hoy" with number, time, table, method and total', async () => {
-    await create([SUMMARY, { ...SUMMARY, number: 'LC-2026-00002', paymentMethod: 'CARD', total: 50000 }]);
+  it('CA3 lists "Facturas emitidas hoy" as a table with number, time, table, customer, method and total', async () => {
+    await create([SUMMARY, { ...SUMMARY, number: 'LC-2026-00002', paymentMethod: 'CARD', total: 50000, customerName: 'Ana Pérez' }]);
 
     expect(text('#issued-bills-title')).toBe('Facturas emitidas hoy');
     const rows = Array.from(root.querySelectorAll('[data-testid="bill-row"]'));
@@ -199,7 +199,9 @@ describe('IssuedBills (LCV-HU-18 CA3)', () => {
     expect(rows[0].textContent).toContain('Mesa 3');
     expect(rows[0].textContent).toContain('Efectivo');
     expect(rows[0].textContent).toContain('112.000');
+    expect(rows[0].textContent).toContain('Consumidor final');
     expect(rows[1].textContent).toContain('Datáfono');
+    expect(rows[1].textContent).toContain('Ana Pérez');
   });
 
   it('CA3 shows the empty message when there are no bills today', async () => {
@@ -208,7 +210,7 @@ describe('IssuedBills (LCV-HU-18 CA3)', () => {
     expect(text('[data-testid="no-bills"]')).toBe(NO_BILLS_TODAY);
   });
 
-  it('CA3 "Reimprimir" fetches the full bill and prints its ticket through HtmlPrinter', async () => {
+  it('CA3 "Imprimir" fetches the full bill and prints its ticket through HtmlPrinter', async () => {
     await create([SUMMARY]);
 
     ($('[data-testid="reprint-bill"]') as HTMLButtonElement).click();

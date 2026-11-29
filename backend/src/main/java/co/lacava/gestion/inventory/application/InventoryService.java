@@ -6,18 +6,18 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import co.lacava.gestion.inventory.domain.MovementType;
+import co.lacava.gestion.inventory.domain.OutputType;
 import co.lacava.gestion.inventory.domain.StockLot;
 import co.lacava.gestion.inventory.domain.StockMovement;
+import co.lacava.gestion.inventory.infrastructure.OutputTypeRepository;
 import co.lacava.gestion.inventory.infrastructure.StockLotRepository;
 import co.lacava.gestion.inventory.infrastructure.StockMovementRepository;
 import co.lacava.gestion.menu.domain.Product;
@@ -40,26 +40,24 @@ public class InventoryService {
     public static final String PRODUCT_NOT_FOUND = "El producto no existe.";
     /** {@code stock_movement.note} es {@code varchar(140)} (V3). */
     public static final int NOTE_MAX = 140;
-    public static final String OUTPUT_TYPE_INVALID =
-            "El tipo de salida no es válido (WASTE_OUT, DAMAGED_OUT, INTERNAL_USE_OUT o ADJUSTMENT_OUT).";
+    public static final String OUTPUT_TYPE_REQUIRED = "El tipo de salida es obligatorio.";
+    public static final String OUTPUT_TYPE_INVALID = "El tipo de salida no existe o está inactivo.";
     public static final String NOTE_REQUIRED = "La observación es obligatoria.";
     public static final String NOTE_TOO_LONG = "La observación admite máximo " + NOTE_MAX + " caracteres.";
-
-    /** Tipos admitidos en una salida manual (D33). */
-    public static final Set<MovementType> OUTPUT_TYPES = EnumSet.of(MovementType.WASTE_OUT,
-            MovementType.DAMAGED_OUT, MovementType.INTERNAL_USE_OUT, MovementType.ADJUSTMENT_OUT);
 
     private final StockLotRepository lots;
     private final StockMovementRepository movements;
     private final ProductRepository products;
+    private final OutputTypeRepository outputTypes;
     private final Clock clock;
     private final ZoneId businessZone;
 
     public InventoryService(StockLotRepository lots, StockMovementRepository movements, ProductRepository products,
-            Clock clock, ZoneId businessZone) {
+            OutputTypeRepository outputTypes, Clock clock, ZoneId businessZone) {
         this.lots = lots;
         this.movements = movements;
         this.products = products;
+        this.outputTypes = outputTypes;
         this.clock = clock;
         this.businessZone = businessZone;
     }
@@ -160,14 +158,21 @@ public class InventoryService {
      * {@code OptimisticLockException}.</li>
      * </ul>
      *
-     * @param type {@code SALE} o uno de {@link #OUTPUT_TYPES}; cualquier otro es un error de programación
+     * @param type {@code SALE} o {@code MANUAL_OUT}; cualquier otro es un error de programación
      * @return cuánto tomó de cada lote, en orden FEFO
      * @throws IllegalArgumentException si {@code type} no es un tipo de consumo
      */
     @Transactional
     public List<LotAllocation> consume(long productId, Integer quantity, MovementType type, String note, long userId,
             Long orderId) {
-        if (type != MovementType.SALE && !OUTPUT_TYPES.contains(type)) {
+        return consume(productId, quantity, type, null, note, userId, orderId);
+    }
+
+    /** Igual que el consumo sin tipo de salida; {@code outputTypeId} se guarda en cada movimiento (D58). */
+    @Transactional
+    public List<LotAllocation> consume(long productId, Integer quantity, MovementType type, Long outputTypeId,
+            String note, long userId, Long orderId) {
+        if (type != MovementType.SALE && type != MovementType.MANUAL_OUT) {
             throw new IllegalArgumentException("Tipo de movimiento no admitido en un consumo: " + type);
         }
         if (quantity == null || quantity <= 0) {
@@ -188,7 +193,8 @@ public class InventoryService {
             int taken = lot.take(pending);
             pending -= taken;
             allocations.add(new LotAllocation(lot.getId(), lot.getExpiresOn(), taken));
-            movements.save(new StockMovement(productId, lot.getId(), type, -taken, note, orderId, userId, now));
+            movements.save(new StockMovement(productId, lot.getId(), type, outputTypeId, -taken, note, orderId,
+                    userId, now));
         }
         return allocations;
     }
@@ -215,12 +221,13 @@ public class InventoryService {
     }
 
     /**
-     * Salida manual (LCV-HU-05 CA2): {@code type} en {@link #OUTPUT_TYPES}, observación obligatoria (recortada,
+     * Salida manual (LCV-HU-05 CA2, D58): {@code outputTypeId} de un tipo activo, observación obligatoria (recortada,
      * máximo {@link #NOTE_MAX}) y cantidad {@code > 0} y {@code <=} la vigente; si no, 400 por campo.
-     * Producto inexistente: 404. Consume en FEFO con {@link #consume}.
+     * Producto inexistente: 404; tipo inexistente o inactivo: 422. Consume en FEFO
+     * con {@link #consume} y guarda {@code MANUAL_OUT} con el tipo elegido.
      */
     @Transactional
-    public OutputView registerOutput(Long productId, Integer quantity, String type, String note, long userId) {
+    public OutputView registerOutput(Long productId, Integer quantity, Long outputTypeId, String note, long userId) {
         List<FieldError> errors = new ArrayList<>();
         if (productId == null) {
             errors.add(new FieldError("productId", "El producto es obligatorio."));
@@ -228,9 +235,8 @@ public class InventoryService {
         if (quantity == null || quantity <= 0) {
             errors.add(new FieldError("quantity", QUANTITY_POSITIVE));
         }
-        MovementType movementType = outputType(type);
-        if (movementType == null) {
-            errors.add(new FieldError("type", OUTPUT_TYPE_INVALID));
+        if (outputTypeId == null) {
+            errors.add(new FieldError("outputTypeId", OUTPUT_TYPE_REQUIRED));
         }
         String trimmedNote = note == null ? "" : note.trim();
         if (trimmedNote.isEmpty()) {
@@ -242,8 +248,12 @@ public class InventoryService {
             throw new InvalidFieldsException(errors);
         }
         Product product = findProduct(productId);
-        List<LotAllocation> consumed = consume(productId, quantity, movementType, trimmedNote, userId, null);
-        return new OutputView(productId, product.getName(), movementType, quantity, consumed, available(productId));
+        OutputType outputType = outputTypes.findById(outputTypeId).filter(OutputType::isActive)
+                .orElseThrow(() -> BusinessException.rule(OUTPUT_TYPE_INVALID));
+        List<LotAllocation> consumed = consume(productId, quantity, MovementType.MANUAL_OUT, outputTypeId,
+                trimmedNote, userId, null);
+        return new OutputView(productId, product.getName(), MovementType.MANUAL_OUT, outputType.getId(),
+                outputType.getName(), quantity, consumed, available(productId));
     }
 
     /**
@@ -268,13 +278,6 @@ public class InventoryService {
     /** Mensaje de cantidad mayor que la existencia vigente. */
     public static String notEnough(int available) {
         return "Solo hay " + available + " disponibles.";
-    }
-
-    private static MovementType outputType(String type) {
-        if (type == null) {
-            return null;
-        }
-        return OUTPUT_TYPES.stream().filter(t -> t.name().equals(type.trim())).findFirst().orElse(null);
     }
 
     private Product findProduct(long productId) {

@@ -14,16 +14,11 @@
   </aside>
 
   <div class="main">
-    <header class="topbar">
+    <header class="topbar" [class.sheet-open]="bellOpen()">
       <b class="crumb">{{ title() }}</b>
       <div class="user" data-testid="user">
         @if (hasBell()) {
-          <a class="bell" [routerLink]="bellLink()" [fragment]="bellFragment()" data-testid="bell" [attr.aria-label]="bellLabel()">
-            <app-icon name="bell" [size]="20" />
-            @if (unreadCount() > 0) {
-              <span class="bell-count" data-testid="bell-count">{{ unreadCount() }}</span>
-            }
-          </a>
+          <app-waiter-bell [kind]="isWaiter() ? 'waiter' : 'kitchen'" [(open)]="bellOpen" />
         }
         <div class="avatar" aria-hidden="true">{{ initials() }}</div>
         <div class="user-info">
@@ -51,11 +46,37 @@
   </div>
 
   <nav class="mobile-nav" aria-label="Menú principal (móvil)">
-    @for (item of items(); track item.path) {
-      <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">
+    @for (item of bottomItems(); track item.path) {
+      <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="closeMore()">
         <span class="ico"><app-icon [name]="item.icon" [size]="18" /></span>
         <span>{{ item.label }}</span>
       </a>
     }
+    @if (moreItems().length > 0) {
+      <button
+        #moreBtn
+        type="button"
+        class="more-btn"
+        [class.active]="moreActive()"
+        [attr.aria-expanded]="moreOpen()"
+        aria-controls="more-sheet"
+        (click)="toggleMore()"
+      >
+        <span class="ico" aria-hidden="true">&#8943;</span>
+        <span>Más</span>
+      </button>
+    }
   </nav>
+
+  @if (moreOpen()) {
+    <div class="more-backdrop" (click)="closeMore()" aria-hidden="true"></div>
+    <nav id="more-sheet" class="more-sheet" aria-label="Más opciones">
+      @for (item of moreItems(); track item.path) {
+        <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="closeMore()">
+          <span class="ico"><app-icon [name]="item.icon" [size]="18" /></span>
+          <span>{{ item.label }}</span>
+        </a>
+      }
+    </nav>
+  }
 </div>

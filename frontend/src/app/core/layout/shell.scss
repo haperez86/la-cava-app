@@ -1,5 +1,12 @@
 @use 'styles/breakpoints' as bp;
 
+:host {
+  // Capas compartidas: la barra móvil, el telón y las hojas inferiores (campana del mesero; HU-34 "Más") usan estas.
+  --z-mobile-nav: 5;
+  --z-sheet-backdrop: 19;
+  --z-sheet: 20;
+}
+
 .app {
   display: grid;
   grid-template-columns: var(--side-width) minmax(0, 1fr);
@@ -146,7 +153,9 @@
   overflow-x: clip;
 }
 
-.mobile-nav {
+.mobile-nav,
+.more-backdrop,
+.more-sheet {
   display: none;
 }
 
@@ -164,6 +173,11 @@
     height: 60px;
     padding: 0 12px;
     justify-content: flex-end;
+  }
+
+  // La topbar es contexto de apilamiento: solo con la hoja de la campana abierta se eleva sobre la barra inferior.
+  .topbar.sheet-open {
+    z-index: var(--z-sheet);
   }
 
   .crumb {
@@ -189,13 +203,14 @@
     left: 0;
     right: 0;
     width: 100%;
-    z-index: 5;
+    z-index: var(--z-mobile-nav);
     justify-content: space-around;
     background: var(--white);
     border-top: 1px solid var(--line);
     padding: 7px 3px calc(7px + env(safe-area-inset-bottom));
 
-    a {
+    a,
+    .more-btn {
       flex: 1;
       min-width: 0;
       min-height: 48px;
@@ -206,6 +221,10 @@
       color: var(--muted);
       font-size: 10px;
       text-decoration: none;
+      background: none;
+      border: 0;
+      font-family: inherit;
+      cursor: pointer;
 
       &.active {
         color: var(--green);
@@ -215,6 +234,46 @@
 
     .ico {
       font-size: 18px;
+    }
+  }
+
+  // HU-34 (D59): hoja "Más" sobre la barra, con telón; capas compartidas con la campana.
+  .more-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-sheet-backdrop);
+    background: color-mix(in srgb, var(--ink) 40%, transparent);
+  }
+
+  .more-sheet {
+    display: grid;
+    gap: 4px;
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    z-index: var(--z-sheet);
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow);
+    padding: 8px;
+
+    a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      padding: 10px 12px;
+      border-radius: var(--radius-nav);
+      color: var(--ink);
+      text-decoration: none;
+
+      &.active {
+        color: var(--green);
+        font-weight: 700;
+      }
     }
   }
 }

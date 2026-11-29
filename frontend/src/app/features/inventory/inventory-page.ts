@@ -1,10 +1,12 @@
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, DestroyRef, inject, signal, viewChild } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
-import { formatIsoDate } from '../../shared/dates/business-date';
+import { businessToday, formatIsoDate } from '../../shared/dates/business-date';
+import { downloadBlob } from '../../shared/files/download-file';
 import { DEFAULT_PAGE_SIZE, Pagination } from '../../shared/pagination/pagination';
+import { ReportsService } from '../reports/reports.service';
 import { ConfirmDialog } from './confirm-dialog';
 import {
   CategoryOption,
@@ -23,8 +25,10 @@ import { EXPIRY_WARN_DAYS, InventoryStats } from './inventory-stats';
 import { LotDetail } from './lot-detail';
 import { LotInForm } from './lot-in-form';
 import { LotOutForm } from './lot-out-form';
+import { OutputTypeDialog } from './output-type-dialog';
 
 export const WRITE_OFF_CONFIRM = 'Se dejarán en 0 todos los lotes vencidos. ¿Continuar?';
+export const CSV_ERROR = 'No se pudo exportar el CSV.';
 export const NO_EXPIRED_LOTS = 'No hay lotes vencidos.';
 export const INVENTORY_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 /** Espera de la búsqueda por texto antes de pedir la tabla (CA3). */
@@ -57,7 +61,7 @@ export function initialState(value: string | null): InventoryStateFilter | null 
   return INVENTORY_STATE_FILTERS.find((f) => f.value !== null && f.value === value)?.value ?? null;
 }
 
-type OpenDialog = 'none' | 'entry' | 'output' | 'writeOff';
+type OpenDialog = 'none' | 'entry' | 'output' | 'writeOff' | 'types';
 
 /**
  * "Inventario" (D32, D34). HU-04: "Registrar entrada"; HU-05: "Registrar salida" y "Dar de baja vencidos";
@@ -65,18 +69,22 @@ type OpenDialog = 'none' | 'entry' | 'output' | 'writeOff';
  */
 @Component({
   selector: 'app-inventory-page',
-  imports: [InventoryStats, LotInForm, LotOutForm, ConfirmDialog, LotDetail, Pagination, CdkTrapFocus],
+  imports: [InventoryStats, LotInForm, LotOutForm, OutputTypeDialog, ConfirmDialog, LotDetail, Pagination, CdkTrapFocus],
   templateUrl: './inventory-page.html',
   styleUrl: './inventory-page.scss',
   host: { '(document:keydown.escape)': 'closeForm()' },
 })
 export class InventoryPage {
   readonly #inventory = inject(InventoryService);
+  readonly #reports = inject(ReportsService);
   readonly #toast = inject(ToastService);
+  readonly #router = inject(Router);
+  readonly #route = inject(ActivatedRoute);
 
   protected readonly writeOffConfirm = WRITE_OFF_CONFIRM;
   protected readonly open = signal<OpenDialog>('none');
   protected readonly writingOff = signal(false);
+  protected readonly exportingCsv = signal(false);
   /** Se incrementa tras cada cambio de existencias; cada incremento recarga contadores y tabla. */
   readonly reloadTick = signal(0);
 
@@ -92,10 +100,14 @@ export class InventoryPage {
   protected readonly categoryId = signal<number | null>(null);
   /** Filtro inicial desde `?state=` (enlaces del dashboard, D48); un valor desconocido se ignora. */
   protected readonly state = signal<InventoryStateFilter | null>(
-    initialState(inject(ActivatedRoute).snapshot.queryParamMap.get('state')),
+    initialState(this.#route.snapshot.queryParamMap.get('state')),
   );
   protected readonly season = signal<string | null>(null);
   protected readonly page = signal(0);
+  /** Hay algún filtro activo (estado, búsqueda, categoría o temporada): muestra "Ver todos". */
+  protected readonly hasFilters = computed(
+    () => this.state() !== null || this.q().trim() !== '' || this.categoryId() !== null || this.season() !== null,
+  );
   protected readonly rows = signal<readonly InventoryRow[]>([]);
   protected readonly totalElements = signal(0);
   protected readonly loading = signal(false);
@@ -127,8 +139,31 @@ export class InventoryPage {
 
   /** CA1: un contador aplica su filtro de estado y vuelve a la primera página. */
   protected applyStat(filter: InventoryStateFilter): void {
+    if (this.state() === filter) {
+      this.clearFilters();
+      return;
+    }
     this.state.set(filter);
     this.page.set(0);
+    void this.load();
+  }
+
+  /** HU-24 CA1: "Ver todos" o un segundo clic en la tarjeta activa vuelve al estado inicial. */
+  protected clearFilters(): void {
+    clearTimeout(this.#searchTimer);
+    this.q.set('');
+    this.categoryId.set(null);
+    this.state.set(null);
+    this.season.set(null);
+    this.page.set(0);
+    if (this.#route.snapshot.queryParamMap.has('state')) {
+      void this.#router.navigate([], {
+        relativeTo: this.#route,
+        queryParams: { state: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    }
     void this.load();
   }
 
@@ -179,6 +214,31 @@ export class InventoryPage {
 
   protected openOutput(): void {
     this.open.set('output');
+  }
+
+  protected openTypes(): void {
+    this.open.set('types');
+  }
+
+  protected closeTypes(): void {
+    this.open.set('none');
+  }
+
+  /** HU-26 CA1: CSV de los movimientos del mes en curso (el rango libre se elige en Informes). */
+  protected async exportMovements(): Promise<void> {
+    this.exportingCsv.set(true);
+    try {
+      const { blob, filename } = await this.#reports.csv('movements', {
+        month: businessToday().slice(0, 7),
+        from: '',
+        to: '',
+      });
+      downloadBlob(blob, filename);
+    } catch (e) {
+      this.#toast.error(problemMessage(e, CSV_ERROR));
+    } finally {
+      this.exportingCsv.set(false);
+    }
   }
 
   protected askWriteOff(): void {

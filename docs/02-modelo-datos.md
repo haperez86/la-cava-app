@@ -58,7 +58,10 @@ erDiagram
 | version | bigint | `@Version` |
 
 ### stock_movement
-`id`, `product_id`, `lot_id` (nullable solo en eventos agregados), `type` (`LOT_IN`, `SALE`, `ORDER_CANCEL_RETURN`, `WASTE_OUT`, `DAMAGED_OUT`, `INTERNAL_USE_OUT`, `ADJUSTMENT_OUT`, `EXPIRED_WRITE_OFF`), `quantity` integer con signo, `note`, `order_id` nullable, `user_id`, `created_at`.
+`id`, `product_id`, `lot_id` (nullable solo en eventos agregados), `type` (`LOT_IN`, `SALE`, `ORDER_CANCEL_RETURN`, `WASTE_OUT`, `DAMAGED_OUT`, `INTERNAL_USE_OUT`, `ADJUSTMENT_OUT`, `MANUAL_OUT`, `EXPIRED_WRITE_OFF`), `output_type_id` (FK → `output_type`, nullable, con índice), `quantity` integer con signo, `note`, `order_id` nullable, `user_id`, `created_at`. Las salidas manuales nuevas se guardan como `MANUAL_OUT` con su `output_type_id`; los cuatro tipos `*_OUT` anteriores solo existen en movimientos históricos, que conservan su `type` y a los que la migración V9 les completó `output_type_id` (D58).
+
+### output_type
+`id`, `name` varchar(40) (único sin distinguir mayúsculas), `active` boolean. Sembrada con Merma, Producto dañado, Consumo interno y Ajuste (HU-25, D53). Un tipo con movimientos no se elimina, solo se desactiva.
 
 ### dining_table
 `id`, `number` integer único, `qr_token` varchar(64) único (HMAC), `pin` char(4), `active` boolean, `token_rotated_at`.
@@ -92,6 +95,9 @@ Los avisos de `ORDER_CREATED` van a cada usuario activo con rol `KITCHEN`.
 ### cash_session, cash_movement, cash_count
 Igual que en Proto: un solo turno `OPEN` (índice único parcial), base, apertura y cierre, esperado/contado/diferencia, movimientos `IN`/`OUT` con concepto y conteo por denominación.
 
+### cash_reconciliation (HU-32, D55)
+Conciliación de datáfono y transferencias por turno (V11). PK `(cash_session_id, payment_method)` con `payment_method` en `TRANSFER`, `CARD`; `expected` = suma de las facturas del turno por ese medio, `reported` = lo que digita el Administrador (datáfono: cierre de lote; transferencias: extracto del banco), `difference` = `reported − expected` (CHECK), `bills_count`; todos `NUMERIC(14,2)` salvo el conteo. No hay fila mientras el reportado está pendiente. Al guardar el arqueo se crea o actualiza (o se borra si se deja vacío); al cerrar se recalcula el esperado y los medios sin facturas ni reportado cierran con 0. El estado (Pendiente, Exacto, Faltante, Sobrante) se calcula y no se guarda.
+
 ### bill (factura)
 | Columna | Tipo | Reglas |
 |---|---|---|
@@ -101,7 +107,8 @@ Igual que en Proto: un solo turno `OPEN` (índice único parcial), base, apertur
 | cash_session_id | FK | |
 | cashier_id | FK → app_user | |
 | payment_method | `CASH`, `TRANSFER`, `CARD` | |
-| approval_code | varchar(30) | obligatorio si `CARD` |
+| approval_code | varchar(40) | obligatorio si `CARD` (V10 lo ensancha a 40) |
+| transfer_reference | varchar(40) | referencia bancaria; la exige el servicio de cobro si `TRANSFER` (V11, HU-32, D55); sin CHECK para no invalidar facturas previas |
 | received_amount, change_amount | numeric(14,2) | solo `CASH` |
 | total | numeric(14,2) | |
 | customer_name, customer_doc, customer_email | varchar | opcionales |
