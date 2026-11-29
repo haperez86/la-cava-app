@@ -216,6 +216,13 @@ describe('OrderDialog', () => {
     expect(names()).toHaveLength(4);
   });
 
+  it('HU-41 CA4 each product shows its description and price in the picker', async () => {
+    await render('waiter');
+    const row = root.querySelector('[data-testid="product-row"][data-product-id="5"]')!;
+    expect(row.querySelector('[data-testid="product-description"]')?.textContent?.trim()).toBe('Quesos maduros');
+    expect(row.textContent).toContain('42.000');
+  });
+
   it('CA1 the search filters by name, description or category, ignoring accents and case', async () => {
     await render('waiter');
 

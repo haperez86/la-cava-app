@@ -108,6 +108,9 @@
               <span class="pick-icon" aria-hidden="true">{{ product.icon || '•' }}</span>
               <div class="pick-info">
                 <strong data-testid="product-name">{{ product.name }}</strong>
+                @if (product.description) {
+                  <span class="pick-desc" data-testid="product-description">{{ product.description }}</span>
+                }
                 <small>
                   {{ product.price | cop }} ·
                   @if (product.orderable) {
