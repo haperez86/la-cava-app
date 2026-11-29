@@ -1,0 +1,20 @@
+# Temporary HTTP-only Nginx site for ${APP_NAME} (D69). Rendered by deploy/render.sh.
+# Used only to answer the Let's Encrypt HTTP-01 challenge (certbot --webroot -w /var/www/html)
+# before the certificate exists. Replace it with ${APP_NAME}.nginx.conf afterwards.
+# Install: sudo cp ${APP_NAME}.http.nginx.conf /etc/nginx/sites-available/${APP_NAME}.conf
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${DOMAIN};
+    server_tokens off;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/html;
+    }
+
+    location / {
+        default_type text/plain;
+        return 200 '${APP_NAME} ok';
+    }
+}

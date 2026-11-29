@@ -13,7 +13,7 @@ Los comandos con `<...>` se reemplazan a mano. Esta guía nunca contiene valores
 | Puerto del backend | **8081**, solo en `127.0.0.1` (Nginx es el único que llega a él) |
 | Dominio | `lacava.innovaql.com` |
 | Servicio | `lacava.service` (systemd), usuario de sistema `lacava` |
-| Base de datos | PostgreSQL local: rol `lacava`, base `la_cava` |
+| Base de datos | PostgreSQL local: rol `lacava`, base `lacava` |
 | Docker | No se usa |
 
 ```
@@ -21,7 +21,7 @@ Internet ──443──▶ Nginx ──┬── /                     → /opt
           (80 → 301)      ├── /api/v1/notifications/stream → 127.0.0.1:8081 (SSE, sin buffer)
                           └── /api/...              → 127.0.0.1:8081     (lacava.service)
                                                          │
-                                                         └── PostgreSQL (localhost) · base la_cava
+                                                         └── PostgreSQL (localhost) · base lacava
 ```
 
 Archivos del repositorio que intervienen (carpeta `deploy/`):
@@ -29,7 +29,7 @@ Archivos del repositorio que intervienen (carpeta `deploy/`):
 | Archivo | Dónde corre | Para qué |
 |---|---|---|
 | `apps/lacava.conf` | PC | Parámetros: `APP_NAME`, `PORT`, `DOMAIN`, `DB_NAME`, `DEPLOY_HOST`, `SSH_PORT` |
-| `render.sh` | PC | Genera `lacava.service`, `lacava.nginx.conf` y `lacava.env.example` en `deploy/out/lacava/` |
+| `render.sh` | PC | Genera `lacava.service`, `lacava.nginx.conf`, `lacava.http.nginx.conf` (sitio HTTP temporal) y `lacava.env.example` en `deploy/out/lacava/` |
 | `build-release.sh` | PC | Compila jar y frontend y arma `deploy/out/lacava-<versión>.tar.gz` |
 | `deploy.sh` | PC | Sube el paquete por `scp` a un `mktemp -d` remoto y ejecuta por `ssh` el instalador fijado con `sudo` |
 | `remote-install.sh` | Servidor (copiado una vez a `/opt/deploy/remote-install-lacava`, sección 2.4) | Instala, reinicia, comprueba el health y revierte si falla |
@@ -107,7 +107,7 @@ d=$(ssh deploy@lacava.innovaql.com mktemp -d); echo "$d"
 scp deploy/out/lacava/* deploy/nginx/rate-limit.conf deploy@lacava.innovaql.com:"$d"/
 ```
 
-Quedan en ese directorio temporal del servidor (`<d>`): `lacava.service`, `lacava.nginx.conf`, `lacava.env.example` y `rate-limit.conf`. Los pasos siguientes los instalan desde `<d>` como `root`; al terminar bórralo (`rm -rf <d>`). Antes de ejecutar estos `scp`, confirma que `lacava.innovaql.com` ya resuelve (3.1); si aún no, usa `deploy@<ip-del-vps>`.
+Quedan en ese directorio temporal del servidor (`<d>`): `lacava.service`, `lacava.nginx.conf`, `lacava.http.nginx.conf`, `lacava.env.example` y `rate-limit.conf`. Los pasos siguientes los instalan desde `<d>` como `root`; al terminar bórralo (`rm -rf <d>`). Antes de ejecutar estos `scp`, confirma que `lacava.innovaql.com` ya resuelve (3.1); si aún no, usa `deploy@<ip-del-vps>`.
 
 ### 3.3. Usuario de sistema y carpetas (en el servidor)
 
@@ -119,7 +119,7 @@ sudo install -d -o root -g lacava -m 750 /etc/lacava
 
 ### 3.4. Rol y base de PostgreSQL
 
-La base se llama **`la_cava`** (con guion bajo) y el rol **`lacava`**. La tabla de `server-setup.md` de Proto dice `lacava` como nombre de base: está desactualizada, lo correcto para esta app es `la_cava` (así lo fijan `deploy/apps/lacava.conf` y `DB_URL`).
+La base y el rol se llaman **`lacava`** (decisión del dueño, D69; así lo fijan `deploy/apps/lacava.conf` y `DB_URL=jdbc:postgresql://127.0.0.1:5432/lacava`). Si la tabla de `server-setup.md` de Proto difiere, vale lo de esta guía.
 
 1. Genera la contraseña de la base y guárdala en tu gestor de contraseñas: `openssl rand -base64 24`.
 2. Crea el rol y la base:
@@ -127,12 +127,12 @@ La base se llama **`la_cava`** (con guion bajo) y el rol **`lacava`**. La tabla 
 ```bash
 sudo -u postgres psql <<'EOF'
 CREATE ROLE lacava LOGIN PASSWORD '<DB_PASSWORD>';
-CREATE DATABASE la_cava OWNER lacava;
-REVOKE CONNECT ON DATABASE la_cava FROM PUBLIC;
+CREATE DATABASE lacava OWNER lacava;
+REVOKE CONNECT ON DATABASE lacava FROM PUBLIC;
 EOF
 ```
 
-Flyway crea las tablas en el primer arranque. El rol `lacava` solo se conecta a su base. El respaldo diario existente de Proto ya incluye `la_cava`, porque respalda todas las bases (ver sección 7).
+Flyway crea las tablas en el primer arranque. El rol `lacava` solo se conecta a su base. El respaldo diario existente de Proto ya incluye `lacava`, porque respalda todas las bases (ver sección 7).
 
 ### 3.5. Variables de entorno: `/etc/lacava/lacava.env`
 
@@ -152,7 +152,7 @@ openssl rand -base64 48     # otra vez para QR_SECRET
 
 | Variable | Obligatoria | Qué poner |
 |---|---|---|
-| `DB_URL` | sí | `jdbc:postgresql://127.0.0.1:5432/la_cava` (ya viene así) |
+| `DB_URL` | sí | `jdbc:postgresql://127.0.0.1:5432/lacava` (ya viene así) |
 | `DB_USER` | sí | `lacava` (ya viene así) |
 | `DB_PASSWORD` | sí | La contraseña del rol, del paso 3.4 |
 | `JWT_SECRET` | sí | Secreto generado con `openssl` |
@@ -180,19 +180,31 @@ La unidad activa el perfil `prod` (`-Dspring.profiles.active=prod`), fija `PORT=
 
 ### 3.7. Certificado y sitio Nginx
 
-1. Emite el certificado (el DNS del paso 3.1 ya debe resolver):
+No se tocan los sitios ni los certificados de `protosport.innovaql.com` / `protosport.tech`: certbot se usa con `certonly --webroot`, sin `--nginx`, para que no edite ningún archivo de Nginx.
 
-```bash
-sudo certbot certonly --nginx -d lacava.innovaql.com --agree-tos -m <tu-correo> --no-eff-email
-```
-
-2. Instala la configuración compartida. `rate-limit.conf` es **el mismo archivo que usa Proto** (el contenido es idéntico) y define la zona `login` y `server_tokens off` para todo el servidor. Si ya está en `/etc/nginx/conf.d/rate-limit.conf` por Proto, no lo reinstales; si no existe, instálalo:
+1. Instala la configuración compartida y el sitio HTTP temporal (solo puerto 80, responde `lacava ok` y sirve `/.well-known/acme-challenge/` desde `/var/www/html`). `rate-limit.conf` es **el mismo archivo que usa Proto** (el contenido es idéntico) y define la zona `login` y `server_tokens off` para todo el servidor. Si ya está en `/etc/nginx/conf.d/rate-limit.conf` por Proto, no lo reinstales:
 
 ```bash
 ls /etc/nginx/conf.d/rate-limit.conf || sudo install -m 644 <d>/rate-limit.conf /etc/nginx/conf.d/rate-limit.conf
+sudo mkdir -p /var/www/html
+sudo install -m 644 <d>/lacava.http.nginx.conf /etc/nginx/sites-available/lacava.conf
+sudo ln -sf /etc/nginx/sites-available/lacava.conf /etc/nginx/sites-enabled/lacava.conf
+sudo nginx -t && sudo systemctl reload nginx
 ```
 
-3. Instala el sitio y valida:
+2. Comprueba que el dominio responde por HTTP (el DNS del paso 3.1 ya debe resolver):
+
+```bash
+curl -I http://lacava.innovaql.com
+```
+
+3. Emite el certificado:
+
+```bash
+sudo certbot certonly --webroot -w /var/www/html -d lacava.innovaql.com -m <tu-correo> --agree-tos --no-eff-email
+```
+
+4. Reemplaza el sitio temporal por el HTTPS completo y valida:
 
 ```bash
 sudo install -m 644 <d>/lacava.nginx.conf /etc/nginx/sites-available/lacava.conf
@@ -295,15 +307,15 @@ O vuelve a desplegar con `deploy.sh` el `.tar.gz` de la versión anterior (queda
 
 ### 7.1. Respaldo diario (ya existe para Proto)
 
-`pg-backup.timer` corre todos los días a las 03:30 y `backup.sh` hace un `pg_dump -Fc` de **cada base no plantilla** (menos `postgres`) en `/var/backups/postgresql/<base>/`, con rotación de 14 días. Como La Cava es una base más, `la_cava` queda respaldada sin instalar nada. Comprueba:
+`pg-backup.timer` corre todos los días a las 03:30 y `backup.sh` hace un `pg_dump -Fc` de **cada base no plantilla** (menos `postgres`) en `/var/backups/postgresql/<base>/`, con rotación de 14 días. Como La Cava es una base más, `lacava` queda respaldada sin instalar nada. Comprueba:
 
 ```bash
 systemctl list-timers pg-backup.timer
 sudo systemctl start pg-backup.service
-sudo ls -l /var/backups/postgresql/la_cava/
+sudo ls -l /var/backups/postgresql/lacava/
 ```
 
-Debe aparecer un archivo `la_cava-<fecha>.dump`.
+Debe aparecer un archivo `lacava-<fecha>.dump`.
 
 Si todavía no existe `pg-backup.timer` en el servidor, instálalo con los archivos de Proto (`../proto-inventario-app/deploy/backup.sh` y `deploy/systemd/pg-backup.{service,timer}`) siguiendo el paso A7 de su `server-setup.md`. La Cava no trae copia propia de esos archivos.
 
@@ -325,8 +337,8 @@ Descarga ese archivo a tu PC (por ejemplo con `scp root@...` si tu acceso lo per
 Como `root` en la consola de Hostinger:
 
 ```bash
-install -d -o postgres -g postgres -m 700 /var/backups/postgresql/la_cava    # puede no existir si el respaldo diario aún no corrió
-sudo -u postgres pg_dump -Fc -Z 6 -d la_cava -f /var/backups/postgresql/la_cava/la_cava-manual-$(date +%F_%H%M).dump
+install -d -o postgres -g postgres -m 700 /var/backups/postgresql/lacava    # puede no existir si el respaldo diario aún no corrió
+sudo -u postgres pg_dump -Fc -Z 6 -d lacava -f /var/backups/postgresql/lacava/lacava-manual-$(date +%F_%H%M).dump
 ```
 
 ### 7.4. Restauración
@@ -337,12 +349,12 @@ Como `root` en la consola de Hostinger:
 2. Restaura el respaldo elegido:
 
 ```bash
-sudo -u postgres pg_restore --clean --if-exists -d la_cava /var/backups/postgresql/la_cava/<archivo>.dump
+sudo -u postgres pg_restore --clean --if-exists -d lacava /var/backups/postgresql/lacava/<archivo>.dump
 ```
 
 3. Arranca de nuevo: `sudo systemctl start lacava` y comprueba el health (sección 8).
 
-Prueba una restauración en una base de prueba (`CREATE DATABASE la_cava_restore;`) al menos una vez por trimestre, y bórrala después.
+Prueba una restauración en una base de prueba (`CREATE DATABASE lacava_restore;`) al menos una vez por trimestre, y bórrala después.
 
 ## 8. Verificación y problemas comunes
 
@@ -372,7 +384,7 @@ Los comandos con `sudo` de esta tabla se ejecutan como `root` desde la consola d
 | El servicio no arranca y el log dice `Could not resolve placeholder '...'` | Falta una variable obligatoria o está vacía (`DB_*`, `JWT_SECRET`, `QR_SECRET`, `BUSINESS_*`) | Completarla en `/etc/lacava/lacava.env`, `sudo systemctl restart lacava` |
 | `deploy.sh` termina con "no existe /etc/lacava/lacava.env" | El archivo de entorno no se creó | Repetir el paso 3.5 |
 | El arranque falla por `seed/carta.json` | El archivo falta o tiene un formato inválido y el perfil `prod` aborta (D68) | Corregir el archivo en el código, volver a empaquetar y desplegar. Mientras tanto, `MENU_SEED_ENABLED=false` permite arrancar sin carta |
-| Error de conexión a la base | `DB_PASSWORD` distinta a la del rol, o base mal nombrada | Comprobar `DB_URL` (`la_cava`) y la contraseña del rol; `sudo -u postgres psql -c '\l'` |
+| Error de conexión a la base | `DB_PASSWORD` distinta a la del rol, o base mal nombrada | Comprobar `DB_URL` (`lacava`) y la contraseña del rol; `sudo -u postgres psql -c '\l'` |
 | Los avisos en tiempo real no llegan o se cortan | Nginx con buffer o timeout corto en el SSE | Comprobar que el sitio instalado trae `location ^~ /api/v1/notifications/stream` con `proxy_buffering off` y `proxy_read_timeout 3600s` (`sudo nginx -T \| grep -A12 notifications/stream`); recargar Nginx |
 | 429 al iniciar sesión | Límite de 5 intentos por minuto por IP | Esperar un minuto |
 | La página queda sin estilos o en blanco y la consola del navegador menciona la CSP | El sitio envía `script-src 'self'`: un script en línea del build se bloquearía (se evita con `inlineCritical: false` en `angular.json`) | Comprobar que `dist/index.html` no tenga `onload=` ni `<script>` en línea; revisar la consola |
@@ -391,7 +403,7 @@ El cliente pide un ticket de un solo uso (`POST /api/v1/notifications/stream-tic
 - [ ] Instalador fijado `/opt/deploy/remote-install-lacava` y su sudoers instalados (sección 2.4).
 - [ ] DNS de `lacava.innovaql.com` apunta a la IP del VPS.
 - [ ] Usuario `lacava`, `/opt/lacava` y `/etc/lacava` creados.
-- [ ] Rol `lacava` y base `la_cava` creados.
+- [ ] Rol `lacava` y base `lacava` creados.
 - [ ] `/etc/lacava/lacava.env` en `root:lacava`, 640, con todas las variables llenas (secretos de al menos 32 bytes, `BUSINESS_*` no vacías).
 - [ ] Certificado emitido y `nginx -t` correcto; sitio habilitado.
 - [ ] `lacava.service` instalado y habilitado.
@@ -414,7 +426,7 @@ El cliente pide un ticket de un solo uso (`POST /api/v1/notifications/stream-tic
 
 **Respaldo**
 
-- [ ] `pg-backup.timer` activo y `la_cava-<fecha>.dump` presente.
+- [ ] `pg-backup.timer` activo y `lacava-<fecha>.dump` presente.
 - [ ] Primera copia fuera del VPS realizada.
 - [ ] Restauración probada en una base de prueba.
 

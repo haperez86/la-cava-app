@@ -256,8 +256,8 @@ class LocalDataSeeder implements ApplicationRunner {
 
     /**
      * Host de una URL {@code jdbc:...}, o {@code null} si no se puede extraer (URL malformada, varios hosts o host
-     * fijado por la propiedad {@code PGHOST}). Las URL PostgreSQL sin host ({@code jdbc:postgresql:la_cava},
-     * {@code jdbc:postgresql:///la_cava}) las resuelve el driver a {@code localhost}.
+     * fijado por la propiedad {@code PGHOST}). Las URL PostgreSQL sin host ({@code jdbc:postgresql:lacava},
+     * {@code jdbc:postgresql:///lacava}) las resuelve el driver a {@code localhost}.
      */
     static String hostOf(String jdbcUrl) {
         if (jdbcUrl == null || !jdbcUrl.startsWith("jdbc:")) {
