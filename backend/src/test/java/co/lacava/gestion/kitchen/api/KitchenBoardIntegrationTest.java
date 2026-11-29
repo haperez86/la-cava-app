@@ -132,10 +132,9 @@ class KitchenBoardIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("CA2 transiciones inválidas y doble start responden 409; inexistente 404")
+    @DisplayName("CA2 transiciones inválidas y doble start responden 409; inexistente 404 (HU-36: PENDING → READY ya es válida)")
     void ca2InvalidTransitionsAndMissingOrder() throws Exception {
         long id = createOrder(null);
-        as("jorge", post(ORDERS + "/" + id + "/ready"), null).andExpect(status().isConflict());
         as("jorge", post(ORDERS + "/" + id + "/start"), null).andExpect(status().isOk());
         as("jorge", post(ORDERS + "/" + id + "/start"), null).andExpect(status().isConflict());
         as("jorge", post(ORDERS + "/" + id + "/ready"), null).andExpect(status().isOk());
@@ -146,7 +145,7 @@ class KitchenBoardIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("CA2 start y ready responden 403 al mesero y al cajero y no cambian el pedido")
+    @DisplayName("CA2 start responde 403 al mesero y al cajero, ready al cajero (el mesero dueño puede, HU-36), sin cambiar el pedido")
     void ca2StartAndReadyForbiddenForWaiterAndCashier() throws Exception {
         long id = createOrder(null);
         as("laura", post(ORDERS + "/" + id + "/start"), null).andExpect(status().isForbidden());

@@ -226,14 +226,16 @@ public class OrderService {
     }
 
     /**
-     * Preparación lo marca listo: {@code IN_PREPARATION → READY} con {@code ready_at}. En la misma transacción crea el
-     * aviso {@code ORDER_READY} del mesero, que sale por SSE solo a sus conexiones después del commit (HU-14, D42).
+     * El mesero (solo su pedido; ajeno → 404, D38), Preparación o el administrador lo marca listo:
+     * {@code PENDING | IN_PREPARATION → READY} con {@code ready_at} y {@code order-changed} (HU-36, D63). Ya no crea
+     * el aviso "pedido listo" al mesero.
      */
     @Transactional
-    public OrderView ready(long id) {
-        OrderView view = advance(id, OrderStatus.READY);
-        notifications.notifyOrderReady(view.waiterId(), view.id(), view.tableNumber());
-        return view;
+    public OrderView ready(long id, long actorId, Role actorRole) {
+        CustomerOrder order = orders.findById(id)
+                .filter(o -> actorRole != Role.WAITER || o.getWaiterId() == actorId)
+                .orElseThrow(() -> BusinessException.notFound(ORDER_NOT_FOUND));
+        return advance(order.getId(), OrderStatus.READY);
     }
 
     /** Preparación reenvía el aviso: solo en {@code READY} (si no, 409); crea un aviso nuevo igual (CA4, D42). */

@@ -77,7 +77,7 @@ Mesa: `{id, number, active, status, stage, openOrders, total, waiterName}`; `sta
 | GET | `/orders/mine` | M | Pedidos propios no entregados (`PENDING`, `IN_PREPARATION`, `READY`): arreglo de `OrderResponse`, del más antiguo al más reciente (HU-14, D42) |
 | GET | `/orders/{id}` | todos | El mesero solo los suyos |
 | POST | `/orders/{id}/start` | P, A | `PENDING → IN_PREPARATION`; guarda `startedAt`; devuelve el `OrderResponse` (HU-12, D40) |
-| POST | `/orders/{id}/ready` | P, A | `IN_PREPARATION → READY`; guarda `readyAt`; devuelve el `OrderResponse`. En la misma transacción crea el aviso `ORDER_READY` del mesero y, tras el commit, lo envía por SSE solo a sus conexiones (HU-14, D42) |
+| POST | `/orders/{id}/ready` | M (propio), P, A | `PENDING → READY` (o `IN_PREPARATION → READY` en pedidos históricos); guarda `readyAt`; emite `order-changed`; devuelve el `OrderResponse`. Ya no crea aviso al mesero. Ajeno para el mesero → 404 (como `deliver`); otro estado → 409 (HU-36, D63; antes solo P, A y con aviso, HU-14) |
 | POST | `/orders/{id}/notify-again` | P, A | Solo en `READY` (otro estado → 409): crea un aviso nuevo igual y lo envía al mesero; 204 sin cuerpo (HU-14, D42) |
 | POST | `/orders/{id}/deliver` | M (propio), A | `READY → DELIVERED`; guarda `delivered_at`, marca leídos sus avisos y emite `order-changed`; devuelve el `OrderResponse`. Ajeno para el mesero → 404; fuera de `READY` → 409 (HU-14, D42) |
 | POST | `/orders/{id}/cancel` | A, C | `{reason}`; solo `PENDING`; devuelve el stock a sus lotes |
@@ -94,7 +94,7 @@ Pedido (`OrderResponse`): `{id, tableId, tableNumber, waiterId, waiterName, stat
 | POST | `/notifications/{id}/read` | todos | Marca leído un aviso propio; ajeno o inexistente → 404; uno ya leído no falla (200 sin cuerpo) |
 
 HU-13 (D41): ticket aleatorio de un solo uso; un ticket vencido, reutilizado, inexistente o de un usuario inactivo → 401 `ProblemDetail`. El stream envía un comentario `:connected` al abrir y `order-changed` a todos los conectados solo después del commit (crear, iniciar, marcar listo y cancelar).
-HU-14 (D42): `ready` y `notify-again` guardan en `notification` un aviso `ORDER_READY` con el mensaje "Pedido #N listo · Mesa M" y, tras el commit, lo envían como evento SSE `notification` solo a las conexiones del mesero del pedido. Forma del aviso (evento y `unread`): `{id, type: "ORDER_READY"|"ORDER_CREATED", orderId, tableNumber, message, createdAt, readAt}` (`readAt` es `null` hasta que se lee). Los avisos `ORDER_CREATED` a Preparación se describen en HU-15.
+HU-14 (D42; desde HU-36 `ready` ya no crea aviso): `notify-again` guarda en `notification` un aviso `ORDER_READY` con el mensaje "Pedido #N listo · Mesa M" y, tras el commit, lo envía como evento SSE `notification` solo a las conexiones del mesero del pedido. Forma del aviso (evento y `unread`): `{id, type: "ORDER_READY"|"ORDER_CREATED", orderId, tableNumber, message, createdAt, readAt}` (`readAt` es `null` hasta que se lee). Los avisos `ORDER_CREATED` a Preparación se describen en HU-15.
 HU-15 (D43): `POST /orders` guarda, en la misma transacción, un aviso `ORDER_CREATED` con el mensaje "Nuevo pedido #N · Mesa M" para cada usuario activo con rol `KITCHEN` y, tras el commit, lo envía como evento `notification` solo a sus conexiones; un pedido rechazado (422 u otro error) no crea avisos ni emite. Se marcan leídos con `POST /notifications/{id}/read` (sin endpoint nuevo).
 
 Al reconectar, el cliente pide un ticket nuevo y vuelve a consultar `unread` y los datos de la vista.

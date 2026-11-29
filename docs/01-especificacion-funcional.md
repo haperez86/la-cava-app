@@ -30,10 +30,13 @@ Restaurante/bar de copas y tablas con 12 mesas (configurable). Los meseros toman
 ### 3.2 Máquina de estados
 
 ```
-PENDIENTE ──(Preparación: iniciar)──▶ EN_PREPARACION ──(Preparación: marcar listo)──▶ LISTO ──(Mesero: confirmar entrega)──▶ ENTREGADO
-    │                                                                                                                     │
-    └──(Admin/Cajero: cancelar, con motivo)──▶ CANCELADO              (Cajero: cobrar cuenta) ──▶ CERRADO ◀───────────────┘
+PENDIENTE ──(Mesero: marcar listo)──▶ LISTO ──(Mesero: confirmar entrega)──▶ ENTREGADO
+    │                                                                                │
+    └──(Admin/Cajero: cancelar, con motivo)──▶ CANCELADO   (Cajero: cobrar cuenta) ──▶ CERRADO ◀┘
 ```
+
+- D63: el mesero dueño del pedido (o el Administrador) lo pasa de `PENDIENTE` a `LISTO` y de `LISTO` a `ENTREGADO`; los pedidos nuevos ya no pasan por `EN_PREPARACION`.
+- Se conservan `PENDIENTE → EN_PREPARACION → LISTO` (Preparación) solo para el histórico y el tablero inactivo; los pedidos históricos `EN_PREPARACION` se siguen mostrando.
 
 - `CANCELADO` solo desde `PENDIENTE`; devuelve a sus lotes las cantidades consumidas (si el lote ya venció, la cantidad devuelta queda vencida).
 - Cobrar la cuenta pasa a `CERRADO` todos los pedidos abiertos de la mesa (`PENDIENTE`, `EN_PREPARACION`, `LISTO`, `ENTREGADO`). La caja muestra cuántos no han sido entregados como advertencia, sin bloquear.
@@ -47,8 +50,7 @@ PENDIENTE ──(Preparación: iniciar)──▶ EN_PREPARACION ──(Preparaci
 ## 4. Preparación y avisos en tiempo real
 
 - Tablero con pedidos `PENDIENTE`, `EN_PREPARACION` y `LISTO`, ordenados por estado y antigüedad, con mesa, mesero, ítems, observaciones y hora.
-- **Marcar listo** pasa el pedido a `LISTO` y crea un aviso para **el mesero del pedido**. **Reenviar aviso** crea un aviso nuevo.
-- El mesero recibe el aviso al instante (SSE): toast "Pedido #N listo · Mesa M", vibración en el celular, contador en la campana y la sección "Listos para recoger" con el botón **Recogido y entregado**.
+- **Marcar listo** pasa el pedido a `LISTO` y ya **no crea aviso** al mesero (D63: es el mesero quien lo marca); solo se emite `order-changed` para refrescar pantallas. **Reenviar aviso** (Preparación, histórico) sigue creando un aviso.
 - Preparación recibe al instante los pedidos nuevos (aviso y contador de pendientes).
 - Todas las pantallas abiertas (mesas, caja, tablero) se actualizan solas ante cambios de pedidos.
 - Los avisos se guardan: si el mesero estaba desconectado, al volver ve sus avisos no leídos. Confirmar la entrega marca como leídos los avisos de ese pedido.

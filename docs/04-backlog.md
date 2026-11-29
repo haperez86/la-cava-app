@@ -274,11 +274,12 @@ Origen: revisión del dueño del 2026-11-29 (`docs/07-revision-cuenta-abierta.md
 - **Riesgo:** alto (migración y contrato). Commit propio y verificador independiente.
 - **Desviaciones:** migración `V12` aditiva (verificada de forma independiente). Se agregó `GET /tables/tabs` (A, C, M) para que el mesero liste sus cuentas en HU-37. `customerName` de 1 a 80 caracteres; error 422 con el formato de billing. `GET /tables` y la hoja de QR solo traen mesas fijas; rotar el token o activar una cuenta de cliente → 404. Caja e informes leen `COALESCE(t.number, 0)` y la ocupación excluye las cuentas de cliente. Las vistas con `tableNumber` entero muestran 0 para la cuenta de cliente ("Mesa 0" en factura y avisos hasta HU-38 y HU-39). Pendientes no bloqueantes: reformatear el Javadoc de `invalidName` en `TableService`; pruebas de 403 para Preparación en `/tables/tabs`, del orden mixto de `open-accounts` y del 404 de `rotate-token`/`active` sobre una cuenta de cliente; carrera menor entre crear un pedido y cobrar la cuenta (bloquear la fila de la cuenta); quitar el `null` sobrante en `LocalDataSeeder`.
 
-### LCV-HU-36 · El mesero marca Listo y Entregado
-- **CA1** El mesero dueño del pedido lo pasa de Pendiente a **Listo** (`PENDING → READY`) y de Listo a **Entregado** (D63); otro mesero → 403; otra transición → 409.
+### LCV-HU-36 · El mesero marca Listo y Entregado ✅
+- **CA1** El mesero dueño del pedido lo pasa de Pendiente a **Listo** (`PENDING → READY`) y de Listo a **Entregado** (D63); otro mesero → 404 (mismo patrón que entregar, D38); otra transición → 409.
 - **CA2** Los pedidos nuevos no pasan por "En preparación"; los históricos con ese estado se siguen mostrando.
 - **CA3** Se retira el aviso "pedido listo" al mesero.
 - **CA4** Cancelar sigue igual: solo en Pendiente y devuelve las cantidades a sus lotes (D11).
+- **Desviaciones:** se extendió `POST /orders/{id}/ready` (A, P, M) en lugar de crear un endpoint; acepta `PENDING` e `IN_PREPARATION`; cajero → 403. `notify-again` de Preparación conserva su aviso hasta HU-38. Pendientes no bloqueantes: prueba de que Preparación marca `PENDING → READY`; prueba por API de una transición inválida desde `PENDING` (hoy cubierta en `OrderStateMachineTest`); limpiar §1 de la spec sobre Preparación en HU-38.
 
 ### LCV-HU-37 · Pantalla de cuentas (frontend)
 - **CA1** El mesero ve "Mis cuentas" con un botón "Abrir cuenta" que pide el nombre del cliente (obligatorio) y muestra el ticket asignado.

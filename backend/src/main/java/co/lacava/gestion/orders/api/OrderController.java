@@ -81,10 +81,11 @@ class OrderController {
     }
 
     @PostMapping("/{id}/ready")
-    @PreAuthorize("hasAnyRole('ADMIN', 'KITCHEN')")
-    @Operation(summary = "Marca el pedido listo: IN_PREPARATION → READY con readyAt; otro estado: 409")
-    OrderView ready(@PathVariable long id) {
-        return orderService.ready(id);
+    @PreAuthorize("hasAnyRole('ADMIN', 'KITCHEN', 'WAITER')")
+    @Operation(summary = "Marca el pedido listo: PENDING o IN_PREPARATION → READY con readyAt, sin aviso; mesero solo "
+            + "los suyos (404 si es ajeno); otro estado: 409")
+    OrderView ready(@PathVariable long id, @AuthenticationPrincipal Jwt jwt, Authentication authentication) {
+        return orderService.ready(id, CurrentUser.id(jwt), roleOf(authentication));
     }
 
     @PostMapping("/{id}/notify-again")
