@@ -53,6 +53,11 @@ export class OrdersService {
     return firstValueFrom(this.#http.post<Order>(`${ORDERS_URL}/${id}/deliver`, null));
   }
 
+  /** HU-36 (D63): el mesero dueño marca su pedido listo (`PENDING → READY`; también `IN_PREPARATION → READY` en históricos). */
+  ready(id: number): Promise<Order> {
+    return firstValueFrom(this.#http.post<Order>(`${ORDERS_URL}/${id}/ready`, null));
+  }
+
   /** CA4: meseros activos para asignar el pedido (A, C). */
   waiters(): Promise<Waiter[]> {
     return firstValueFrom(this.#http.get<Waiter[]>(WAITERS_URL));

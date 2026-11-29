@@ -66,10 +66,10 @@ public class CsvExportService {
 
     @Transactional(readOnly = true)
     public CsvFile sales(ReportPeriod period) {
-        CsvWriter csv = new CsvWriter().row("Factura", "Fecha", "Mesa", "Mesero(s)", "Cajero", "Cliente",
+        CsvWriter csv = new CsvWriter().row("Factura", "Fecha", "Cuenta", "Mesero(s)", "Cajero", "Cliente",
                 "Documento", "Medio de pago", "Referencia / aprobación", "Total");
         queries.salesRows(period.start(), period.end()).forEach(r -> csv.row(r.number(), time(r.createdAt()),
-                r.tableNumber(), r.waiters(), r.cashierName(), r.customerName(), r.customerDoc(),
+                r.accountLabel(), r.waiters(), r.cashierName(), r.customerName(), r.customerDoc(),
                 METHOD_LABELS.get(r.paymentMethod()), r.reference(), r.total()));
         return new CsvFile("ventas-la-cava-" + range(period) + ".csv", csv.toBytes());
     }

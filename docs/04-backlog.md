@@ -261,3 +261,63 @@ Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Dec
 - **CA4** En tablet y escritorio la navegación no cambia (barra lateral).
 - **Desviaciones:** alcance según D59; copiado y adaptado de Proto `core/layout/shell` con el estilo activo de La Cava y cierre con Escape. Solo el Administrador (9 accesos) usa "Más"; "Más" se marca activo si la página actual está en la hoja. Pendientes no bloqueantes: cerrar la hoja en `NavigationEnd` (botón atrás); foco al abrir la hoja y al cerrarla por fondo u opción; pruebas de Escape con la hoja cerrada y del caso negativo de "Más" activo.
 
+## Épica 10 · Cuenta abierta
+
+Origen: revisión del dueño del 2026-11-29 (`docs/07-revision-cuenta-abierta.md`). Decisiones D61 a D65. Rama `feat/lcv-e10-cuenta-abierta`, después de fusionar la Épica 9.
+
+### LCV-HU-35 · Cuenta de cliente (backend) ✅
+- **CA1** Migración aditiva según D62: `dining_table` gana `kind`, `customer_name`, `ticket_number` (secuencia continua) y `closed_at`; las filas existentes quedan `TABLE` y no se modifica ningún dato.
+- **CA2** El Administrador, el Cajero y el Mesero abren una cuenta de cliente sin QR, con nombre obligatorio (vacío → 422 en el campo); recibe el siguiente número de ticket.
+- **CA3** El mesero crea pedidos en una cuenta de cliente sin escanear QR; sigue operando solo sus pedidos.
+- **CA4** El listado de cuentas abiertas incluye las cuentas de cliente con nombre y ticket.
+- **CA5** Al cobrar una cuenta de cliente se cierra (`closed_at`) y sale del listado; el cobro, la factura y la caja funcionan igual que hoy (D14).
+- **Riesgo:** alto (migración y contrato). Commit propio y verificador independiente.
+- **Desviaciones:** migración `V12` aditiva (verificada de forma independiente). Se agregó `GET /tables/tabs` (A, C, M) para que el mesero liste sus cuentas en HU-37. `customerName` de 1 a 80 caracteres; error 422 con el formato de billing. `GET /tables` y la hoja de QR solo traen mesas fijas; rotar el token o activar una cuenta de cliente → 404. Caja e informes leen `COALESCE(t.number, 0)` y la ocupación excluye las cuentas de cliente. Las vistas con `tableNumber` entero muestran 0 para la cuenta de cliente ("Mesa 0" en factura y avisos hasta HU-38 y HU-39). Pendientes no bloqueantes: reformatear el Javadoc de `invalidName` en `TableService`; pruebas de 403 para Preparación en `/tables/tabs`, del orden mixto de `open-accounts` y del 404 de `rotate-token`/`active` sobre una cuenta de cliente; carrera menor entre crear un pedido y cobrar la cuenta (bloquear la fila de la cuenta); quitar el `null` sobrante en `LocalDataSeeder`.
+
+### LCV-HU-36 · El mesero marca Listo y Entregado ✅
+- **CA1** El mesero dueño del pedido lo pasa de Pendiente a **Listo** (`PENDING → READY`) y de Listo a **Entregado** (D63); otro mesero → 404 (mismo patrón que entregar, D38); otra transición → 409.
+- **CA2** Los pedidos nuevos no pasan por "En preparación"; los históricos con ese estado se siguen mostrando.
+- **CA3** Se retira el aviso "pedido listo" al mesero.
+- **CA4** Cancelar sigue igual: solo en Pendiente y devuelve las cantidades a sus lotes (D11).
+- **Desviaciones:** se extendió `POST /orders/{id}/ready` (A, P, M) en lugar de crear un endpoint; acepta `PENDING` e `IN_PREPARATION`; cajero → 403. `notify-again` de Preparación conserva su aviso hasta HU-38. Pendientes no bloqueantes: prueba de que Preparación marca `PENDING → READY`; prueba por API de una transición inválida desde `PENDING` (hoy cubierta en `OrderStateMachineTest`); limpiar §1 de la spec sobre Preparación en HU-38.
+
+### LCV-HU-37 · Pantalla de cuentas (frontend) ✅
+- **CA1** El mesero ve "Mis cuentas" con un botón "Abrir cuenta" que pide el nombre del cliente (obligatorio) y muestra el ticket asignado.
+- **CA2** En cada pedido el mesero tiene los botones "Listo" y "Entregado" según su estado.
+- **CA3** Las mesas fijas y el escaneo de QR no se muestran (D65).
+- **CA4** Caja lista las cuentas por nombre y ticket; los textos "Mesa" pasan a "Cuenta" donde corresponde.
+- **CA5** Usable a 390 px.
+- **Desviaciones:** la ruta `/mesas` se conserva; el mesero ve allí "Mis cuentas" (`waiter-tabs`). Los pedidos de la cuenta salen de `GET /orders/mine` filtrado por cuenta, así que los entregados desaparecen del detalle. El código de mesas y QR del mesero queda sin enrutar (D65). La campana no cambia. Pendientes no bloqueantes: probar 390 px en navegador (la prueba de CA5 solo revisa clases); pruebas de 409 al marcar "Entregado", del refresco por `order-changed` en `waiter-tabs` y del título "Cobrar cuenta · …"; el Cajero y el Administrador siguen viendo "Mesas" con mesas fijas y el selector de pedido dice "Mesa N" (pasa a HU-38).
+
+### LCV-HU-38 · Tres roles y aviso al Cajero ✅
+- **CA1** Preparación no aparece en la navegación, en el menú móvil ni en el alta de usuarios (D64).
+- **CA2** Cuando todos los pedidos de una cuenta quedan entregados, el Cajero y el Administrador reciben el aviso "Cuenta lista para cobrar · <nombre> (ticket N)" en tiempo real y en la campana.
+- **CA3** Los datos de ejemplo del perfil `local` usan cuentas de cliente y no crean usuarios de Preparación.
+- **CA4** El Cajero y el Administrador ven las cuentas de cliente en lugar del tablero de mesas fijas (acceso "Cuentas"), pueden abrir una cuenta y crear pedidos en ella asignando el mesero; el selector del pedido muestra "Nombre · Ticket N" (D65).
+- **Desviaciones:** el aviso "Cuenta lista para cobrar" se guarda con tipo `ORDER_READY` (sin migración), dirigido por usuario a Cajero y Administrador activos; se marca leído al cobrar. Abrir una cuenta publica `order-changed` para refrescar las pantallas. Cajero y Administrador reutilizan la vista de cuentas del mesero con estados de solo lectura. Dashboard: `occupiedTables` y `tables` se reemplazan por `openAccounts` y `accounts`; `receivable.tables` → `receivable.accounts`; `activity[].tableNumber` → `account`; `OrderView` gana `accountLabel`. La campana se muestra a todos los roles. Gestión y tablero de mesas sin rutas para nadie (D65). Pendientes no bloqueantes: carrera si dos meseros entregan a la vez los dos últimos pedidos de una cuenta (bloquear la fila de la cuenta, como en HU-35); sin aviso si el último pedido abierto se cancela; tope para el panel de cuentas del dashboard; toast si se cobra una cuenta mientras su detalle está abierto; `tableOccupancy()` sin uso; imports totalmente calificados en `NotificationService` y `UserService`; vibración del aviso en el Cajero no pedida; no se observó RED.
+
+### LCV-HU-39 · Tirilla, informes y CSV con cuenta de cliente ✅
+- **CA1** La factura en tirilla muestra el nombre del cliente y el ticket en lugar de la mesa.
+- **CA2** Informes, facturas de hoy y exportaciones CSV muestran la cuenta (nombre y ticket); las facturas históricas siguen mostrando su mesa.
+- **Desviaciones:** `AccountLabels.of` (en `shared`) es la única fuente del texto de cuenta ("Nombre · Ticket N" o "Mesa N"); las vistas de factura, conciliación e informes suman `accountLabel` y conservan `tableNumber`. La tirilla imprime "Cuenta: Nombre · Ticket N" para cuentas de cliente y "Mesa: N" para mesas fijas. Cambio de formato frente a D60: en `sales.csv` y en la hoja "Detalle" del Excel mensual la columna "Mesa" pasa a "Cuenta" con texto. Sin migraciones. Pendientes no bloqueantes: prueba de extremo a extremo de un nombre de cliente que empiece con `=` en `sales.csv` (hoy lo cubre `CsvWriterTest`); prueba del Excel con una cuenta de cliente; exponer el tipo de cuenta en lugar de inferirlo por `tableNumber == 0` en la tirilla; orden de imports de `AccountLabels` en `BillingService` y `CashService`; `labelOf(null)` devuelve "Mesa 0".
+
+### LCV-HU-40 · Ajustes del recorrido completo ✅
+Origen: recorrido de punta a punta en Chrome del 2026-11-29 (Admin abre caja, mesera abre cuenta y entrega, cajera cobra).
+- **CA1** Al cobrar una cuenta, la campana del Cajero y del Administrador descuenta al instante el aviso "Cuenta lista para cobrar" de esa cuenta, sin recargar la página.
+- **CA2** En el detalle de la cuenta, los pedidos entregados siguen visibles con su estado "Entregado" (solo lectura) hasta que se cobra la cuenta; el mensaje "Esta cuenta aún no tiene pedidos en curso" solo aparece si la cuenta no tiene ningún pedido. El mesero sigue viendo solo cuentas y pedidos que puede operar hoy.
+- **CA3** Sin textos de Preparación ni de mesas para pedidos nuevos: el botón del pedido dice "Enviar pedido", el aviso dice "Pedido #N enviado." y la pestaña del navegador de Cuentas dice "Cuentas · La Cava".
+- **CA4** El diálogo "Cuenta abierta" cierra con "Cerrar" (no "Listo").
+- **CA5** En Arqueo, recién abierto el turno y sin conteo guardado, el resultado dice "Pendiente" (no "Faltante" ni diferencia negativa); el campo de base inicial arranca vacío, no en 0.
+- **Desviaciones:** CA1 sin evento SSE nuevo: el frontend recarga `GET /notifications/unread` cuando llega `order-changed` con estado `CLOSED` (todos los usuarios conectados recargan; petición liviana). CA2: `GET /tables/{id}/account` admite al mesero en modo lectura solo para cuentas de cliente (mesa fija → 403); el mesero ve sus pedidos en curso y sus propios pedidos entregados. Pendientes no bloqueantes: guarda contra respuestas desordenadas en la recarga de no leídos; toast si se abre una cuenta recién cobrada; pruebas del 404 de cuenta inexistente para el mesero y de que el cajero sigue leyendo una mesa fija.
+
+### LCV-HU-41 · Carta real en el perfil local ✅
+Origen: pedido del dueño, 2026-11-29 (D66). Fuente: https://lacavamongui.netlify.app/
+- **CA1** La carta queda en un archivo de datos del backend (categoría, nombre, descripción, precio) con los 8 combos de la carta, en la categoría **Combos**: Copa de vino + Tabla mini de quesos y frutos secos; Cerveza + Tapa española; Bebida de temporada; Sangría argentina + Mini choripán; Cuba libre + Patacones con guacamole y pico de gallo; Guaro tropical + Arepitas con chorizo en melao; Vino caliente + Tabla mini de quesos y frutos secos (todos $15.000); Alternativa sin alcohol + Un bocado a tu elección ($13.000). Nombres de #1 y #7 acortados por el límite de 60 caracteres (aprobado por el dueño, 2026-11-29); el detalle "quesos, frutas, charcutería y frutos secos" va en su descripción. Descripción del Cuba libre acortada a: "El dulce y cítrico del Cuba Libre con la frescura del guacamole y el pico de gallo, y patacones crocantes con tocineta."
+- **CA2** Al arrancar con el perfil `local`, los combos se crean si no existen (idempotente, por nombre), con un lote inicial de ejemplo para que se puedan vender; en una base nueva los datos de ejemplo (cuentas, pedidos, facturas) usan los combos.
+- **CA3** Los productos de ejemplo anteriores del perfil `local` se desactivan para que Menú y el pedido del mesero muestren la carta; no se borran.
+- **CA4** El mesero ve los combos con su descripción y precio en "Nuevo pedido", filtrables por la categoría Combos.
+- **Desviaciones:** la carta vive en `backend/src/main/resources/seed/carta.json` (leída por `MenuSeedData`), con stock mínimo 5 y lote inicial de 30 por combo (vencimiento a 365 días por el `Clock`). Los 11 productos de ejemplo se desactivan solo en el primer arranque en que se crean los combos; si el dueño reactiva uno, queda activo. El diálogo de pedido muestra la descripción del producto. Pendientes no bloqueantes: los pedidos de ejemplo toman los combos por posición en el archivo (frágil si se reordena); no se observó RED.
+
+## Pendientes de despliegue
+
+- **Cargar la carta real en producción.** Fuente: https://lacavamongui.netlify.app/ (dato del dueño, 2026-11-29). Se carga una sola vez en el servidor, no en la base local. Un agente lee la carta y crea categorías y productos (nombre, categoría, precio); antes confirma con el dueño lo que la carta no trae (stock mínimo y lotes iniciales). Si son muchos productos, evaluar un importador CSV copiado de Proto.

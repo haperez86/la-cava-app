@@ -6,10 +6,12 @@ Restaurante/bar de copas y tablas con 12 mesas (configurable). Los meseros toman
 
 | Rol | Puede |
 |---|---|
-| **Administrador** | Todo. |
-| **Cajero** | Dashboard, ver mesas y cuentas, crear pedidos para cualquier mesa (asignando mesero), cobrar cuentas, facturas y reimpresión con el turno de caja abierto por el Administrador. No abre ni cierra la caja, ni registra movimientos ni arqueo (D52). |
-| **Mesero** | Solo "Mis mesas": escanear el QR de una mesa, ver su cuenta, asignarle pedidos, recibir avisos de pedidos listos y confirmar la entrega. **No puede abrir una mesa sin escanear su QR.** Ve sus pedidos en curso. |
-| **Preparación** | Tablero de comandas: iniciar preparación, marcar listo (avisa al mesero), reenviar aviso, imprimir comanda. |
+| **Administrador** | Todo (excepto lo retirado en D64 y D65: Preparación y las mesas fijas con QR no aparecen en la interfaz). |
+| **Cajero** | Dashboard, "Cuentas" (todas las cuentas de cliente abiertas con el estado de sus pedidos), abrir cuentas, crear pedidos en una cuenta (asignando mesero), recibir el aviso "Cuenta lista para cobrar", cobrar cuentas, facturas y reimpresión con el turno de caja abierto por el Administrador. No abre ni cierra la caja, ni registra movimientos ni arqueo (D52). |
+| **Mesero** | Solo "Mis cuentas": abrir una cuenta con el nombre del cliente, agregarle pedidos y marcar sus pedidos Listo y Entregado (D63). Ve sus pedidos en curso. |
+| ~~Preparación~~ | **Inactivo desde HU-38 (D64):** no aparece en la navegación ni se asigna a usuarios nuevos; los usuarios existentes y la ruta `/preparacion` se conservan sin enlace. El tablero de comandas queda como histórico. |
+
+Los roles activos son tres: Administrador, Cajero y Mesero.
 
 ## 2. Menú y productos
 
@@ -30,10 +32,13 @@ Restaurante/bar de copas y tablas con 12 mesas (configurable). Los meseros toman
 ### 3.2 Máquina de estados
 
 ```
-PENDIENTE ──(Preparación: iniciar)──▶ EN_PREPARACION ──(Preparación: marcar listo)──▶ LISTO ──(Mesero: confirmar entrega)──▶ ENTREGADO
-    │                                                                                                                     │
-    └──(Admin/Cajero: cancelar, con motivo)──▶ CANCELADO              (Cajero: cobrar cuenta) ──▶ CERRADO ◀───────────────┘
+PENDIENTE ──(Mesero: marcar listo)──▶ LISTO ──(Mesero: confirmar entrega)──▶ ENTREGADO
+    │                                                                                │
+    └──(Admin/Cajero: cancelar, con motivo)──▶ CANCELADO   (Cajero: cobrar cuenta) ──▶ CERRADO ◀┘
 ```
+
+- D63: el mesero dueño del pedido (o el Administrador) lo pasa de `PENDIENTE` a `LISTO` y de `LISTO` a `ENTREGADO`; los pedidos nuevos ya no pasan por `EN_PREPARACION`.
+- Se conservan `PENDIENTE → EN_PREPARACION → LISTO` (Preparación) solo para el histórico y el tablero inactivo; los pedidos históricos `EN_PREPARACION` se siguen mostrando.
 
 - `CANCELADO` solo desde `PENDIENTE`; devuelve a sus lotes las cantidades consumidas (si el lote ya venció, la cantidad devuelta queda vencida).
 - Cobrar la cuenta pasa a `CERRADO` todos los pedidos abiertos de la mesa (`PENDIENTE`, `EN_PREPARACION`, `LISTO`, `ENTREGADO`). La caja muestra cuántos no han sido entregados como advertencia, sin bloquear.
@@ -47,14 +52,16 @@ PENDIENTE ──(Preparación: iniciar)──▶ EN_PREPARACION ──(Preparaci
 ## 4. Preparación y avisos en tiempo real
 
 - Tablero con pedidos `PENDIENTE`, `EN_PREPARACION` y `LISTO`, ordenados por estado y antigüedad, con mesa, mesero, ítems, observaciones y hora.
-- **Marcar listo** pasa el pedido a `LISTO` y crea un aviso para **el mesero del pedido**. **Reenviar aviso** crea un aviso nuevo.
-- El mesero recibe el aviso al instante (SSE): toast "Pedido #N listo · Mesa M", vibración en el celular, contador en la campana y la sección "Listos para recoger" con el botón **Recogido y entregado**.
+- **Marcar listo** pasa el pedido a `LISTO` y ya **no crea aviso** al mesero (D63: es el mesero quien lo marca); solo se emite `order-changed` para refrescar pantallas. **Reenviar aviso** (Preparación, histórico) sigue creando un aviso.
 - Preparación recibe al instante los pedidos nuevos (aviso y contador de pendientes).
-- Todas las pantallas abiertas (mesas, caja, tablero) se actualizan solas ante cambios de pedidos.
+- **Cuenta lista para cobrar (HU-38):** cuando un pedido pasa a `ENTREGADO` y con eso ningún pedido abierto de la cuenta queda `PENDIENTE`, `EN_PREPARACION` ni `LISTO`, se guarda un aviso para cada Cajero y Administrador activo con el texto "Cuenta lista para cobrar · <nombre> (ticket N)" (cuenta fija histórica: "Cuenta lista para cobrar · Mesa N"). Se envía por SSE tras el commit, aparece en la campana y en un toast, y se marca leído al cobrar la cuenta.
+- Todas las pantallas abiertas (cuentas, caja, dashboard) se actualizan solas ante cambios de pedidos; abrir una cuenta también emite `order-changed`.
 - Los avisos se guardan: si el mesero estaba desconectado, al volver ve sus avisos no leídos. Confirmar la entrega marca como leídos los avisos de ese pedido.
 - Limitación conocida: con la app cerrada no llega aviso (Web Push está fuera de alcance).
 
 ## 5. Mesas y QR
+
+> **Oculto en la interfaz desde HU-38 (D65):** las mesas fijas, el QR y su administración no tienen acceso para ningún rol; el código y los endpoints se conservan. El servicio se organiza por cuentas de cliente (nombre y ticket).
 
 - Mesas con número único y estado activo. El administrador puede agregar o desactivar mesas.
 - Cada mesa tiene un **QR** cuyo contenido es `LACAVA:MESA:<número>:<token>`, donde el token es un HMAC del número con `QR_SECRET`. Esto evita que alguien abra una mesa con un QR inventado.
@@ -94,7 +101,7 @@ PENDIENTE ──(Preparación: iniciar)──▶ EN_PREPARACION ──(Preparaci
 - Dashboard: ventas cobradas hoy, pedidos activos (y cuántos listos), mesas ocupadas, por cobrar; estado de las mesas (primeras 8) y actividad reciente (últimos 6 pedidos) como en la demo; para el Administrador también el producto top del mes y las alertas de inventario.
 
 ## 9. Usuarios
-- Crear (usuario único, nombre, rol, contraseña de mínimo 8 caracteres), activar o desactivar y restablecer contraseña.
+- Crear (usuario único, nombre, rol Administrador, Cajero o Mesero —Preparación se rechaza con 422 en `role`—, contraseña de mínimo 8 caracteres), activar o desactivar y restablecer contraseña.
 - No se puede desactivar el último administrador activo.
 - Un mesero desactivado no aparece para asignar pedidos; sus pedidos abiertos se conservan.
 

@@ -1,0 +1,57 @@
+<div class="modal-back" (click)="close()">
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="open-tab-title"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    data-testid="open-tab-dialog"
+    (click)="$event.stopPropagation()"
+  >
+    @if (tab(); as created) {
+      <div class="modal-head">
+        <h3 id="open-tab-title">Cuenta abierta</h3>
+        <button type="button" class="close" aria-label="Cerrar" (click)="close()">×</button>
+      </div>
+      <div class="ticket-box" data-testid="tab-created">
+        <span class="ticket-label">Ticket asignado</span>
+        <strong class="ticket-number" data-testid="tab-ticket">{{ ticket(created.ticketNumber) }}</strong>
+        <span class="muted" data-testid="tab-name">{{ created.customerName }}</span>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-testid="tab-done" (click)="close()">Cerrar</button>
+        <button type="button" class="btn primary" data-testid="tab-add-order" (click)="addOrder.emit(created)">
+          ＋ Agregar pedido
+        </button>
+      </div>
+    } @else {
+      <div class="modal-head">
+        <h3 id="open-tab-title">Abrir cuenta</h3>
+        <button type="button" class="close" aria-label="Cerrar" (click)="close()">×</button>
+      </div>
+      <form (submit)="onSubmit(); $event.preventDefault()" novalidate>
+        <div class="field">
+          <label for="tab-name-input">Nombre del cliente *</label>
+          <input
+            id="tab-name-input"
+            type="text"
+            autocomplete="off"
+            [formField]="tabForm.customerName"
+            [attr.aria-invalid]="!!errorOf(tabForm.customerName)"
+          />
+          @if (errorOf(tabForm.customerName); as error) {
+            <p class="field-error" data-testid="error-customerName">{{ error }}</p>
+          }
+        </div>
+        <p class="muted hint">Se le asigna el siguiente número de ticket. No requiere QR.</p>
+        <div class="modal-actions">
+          <button type="button" class="btn" (click)="close()">Cancelar</button>
+          <button type="submit" class="btn primary" data-testid="save-tab" [disabled]="submitting()">
+            {{ submitting() ? 'Creando…' : 'Crear cuenta' }}
+          </button>
+        </div>
+      </form>
+    }
+  </div>
+</div>

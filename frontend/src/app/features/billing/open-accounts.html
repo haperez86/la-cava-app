@@ -26,7 +26,7 @@
       @for (a of accounts(); track a.tableId) {
         <article class="account" data-testid="account-card">
           <div class="account-head">
-            <h4>Mesa {{ a.tableNumber }}</h4>
+            <h4 data-testid="account-name">{{ labelOf(a) }}</h4>
             <span class="pill busy">Cuenta abierta</span>
             @if (a.undeliveredOrders > 0) {
               <span class="pill busy" data-testid="undelivered">{{

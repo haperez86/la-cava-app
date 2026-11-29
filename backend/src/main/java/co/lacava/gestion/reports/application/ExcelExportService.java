@@ -115,7 +115,7 @@ public class ExcelExportService {
 
     private void detail(Sheet sheet, Styles s, MonthlyReportView r) {
         Row head = sheet.createRow(0);
-        String[] titles = {"Factura", "Fecha", "Mesa", "Cajero", "Medio de pago", "Total"};
+        String[] titles = {"Factura", "Fecha", "Cuenta", "Cajero", "Medio de pago", "Total"};
         for (int i = 0; i < titles.length; i++) {
             text(head, i, titles[i], s.header);
         }
@@ -124,12 +124,12 @@ public class ExcelExportService {
             Row row = sheet.createRow(n++);
             text(row, 0, b.number(), null);
             text(row, 1, DATE_TIME.format(b.createdAt().atZone(businessZone)), null);
-            number(row, 2, b.tableNumber(), s.integer);
+            text(row, 2, b.accountLabel(), null);
             text(row, 3, b.cashierName(), null);
             text(row, 4, METHOD_LABELS.get(b.paymentMethod()), null);
             number(row, 5, b.total().doubleValue(), s.money);
         }
-        widths(sheet, 18, 18, 8, 24, 16, 16);
+        widths(sheet, 18, 18, 26, 24, 16, 16);
     }
 
     private static void text(Row row, int column, String value, CellStyle style) {

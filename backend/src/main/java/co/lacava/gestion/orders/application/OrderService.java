@@ -69,6 +69,7 @@ public class OrderService {
     public static final String WAITER_INVALID = "El mesero no existe o no está activo.";
     public static final String SCAN_AGAIN = "Escanea de nuevo el QR de la mesa.";
     public static final String TABLE_NOT_FOUND = "La mesa no existe.";
+    public static final String TAB_CLOSED = "La cuenta ya fue cobrada.";
     public static final String ORDER_NOT_FOUND = "El pedido no existe.";
     public static final String PRODUCT_NOT_FOUND = "El producto no existe.";
     public static final int CANCEL_REASON_MAX = 120;
@@ -130,17 +131,20 @@ public class OrderService {
         long waiterId;
         if (actorRole == Role.WAITER) {
             table = tables.findById(data.tableId)
-                    .filter(t -> passes.verify(request.tableCode(), t, actorId))
+                    .filter(t -> t.isTab() || passes.verify(request.tableCode(), t, actorId))
                     .orElseThrow(() -> new BusinessException(HttpStatus.FORBIDDEN, SCAN_AGAIN));
             waiterId = actorId;
         } else if (actorRole == Role.ADMIN || actorRole == Role.CASHIER) {
             waiterId = activeWaiter(request.waiterId()).getId();
             table = tables.findById(data.tableId).orElseThrow(() -> BusinessException.notFound(TABLE_NOT_FOUND));
             if (!table.isActive()) {
-                throw BusinessException.rule("La mesa " + table.getNumber() + " está inactiva.");
+                throw BusinessException.rule("La mesa " + table.displayNumber() + " está inactiva.");
             }
         } else {
             throw new AccessDeniedException("Rol sin permiso para crear pedidos: " + actorRole);
+        }
+        if (table.isClosed()) {
+            throw BusinessException.conflict(TAB_CLOSED);
         }
 
         // Cantidad pedida por producto, en orden ascendente de productId (D33).
@@ -179,7 +183,7 @@ public class OrderService {
             List<OrderItem> ofProduct = saved.stream().filter(i -> i.getProductId().equals(product.getId())).toList();
             itemLots.saveAll(distribute(ofProduct, allocations));
         }
-        notifications.notifyOrderCreated(order.getId(), table.getNumber());
+        notifications.notifyOrderCreated(order.getId(), table.displayNumber(), table.accountLabel());
         events.publishEvent(changed(order));
         return views.of(order);
     }
@@ -222,14 +226,16 @@ public class OrderService {
     }
 
     /**
-     * Preparación lo marca listo: {@code IN_PREPARATION → READY} con {@code ready_at}. En la misma transacción crea el
-     * aviso {@code ORDER_READY} del mesero, que sale por SSE solo a sus conexiones después del commit (HU-14, D42).
+     * El mesero (solo su pedido; ajeno → 404, D38), Preparación o el administrador lo marca listo:
+     * {@code PENDING | IN_PREPARATION → READY} con {@code ready_at} y {@code order-changed} (HU-36, D63). Ya no crea
+     * el aviso "pedido listo" al mesero.
      */
     @Transactional
-    public OrderView ready(long id) {
-        OrderView view = advance(id, OrderStatus.READY);
-        notifications.notifyOrderReady(view.waiterId(), view.id(), view.tableNumber());
-        return view;
+    public OrderView ready(long id, long actorId, Role actorRole) {
+        CustomerOrder order = orders.findById(id)
+                .filter(o -> actorRole != Role.WAITER || o.getWaiterId() == actorId)
+                .orElseThrow(() -> BusinessException.notFound(ORDER_NOT_FOUND));
+        return advance(order.getId(), OrderStatus.READY);
     }
 
     /** Preparación reenvía el aviso: solo en {@code READY} (si no, 409); crea un aviso nuevo igual (CA4, D42). */
@@ -239,8 +245,9 @@ public class OrderService {
         if (order.getStatus() != OrderStatus.READY) {
             throw BusinessException.conflict(ONLY_READY_NOTIFIABLE);
         }
-        int tableNumber = tables.findById(order.getTableId()).orElseThrow().getNumber();
-        notifications.notifyOrderReady(order.getWaiterId(), order.getId(), tableNumber);
+        DiningTable table = tables.findById(order.getTableId()).orElseThrow();
+        notifications.notifyOrderReady(order.getWaiterId(), order.getId(), table.displayNumber(),
+                table.accountLabel());
     }
 
     /**
@@ -254,6 +261,11 @@ public class OrderService {
                 .orElseThrow(() -> BusinessException.notFound(ORDER_NOT_FOUND));
         OrderView view = advance(order.getId(), OrderStatus.DELIVERED);
         notifications.markOrderRead(order.getId());
+        // HU-38 CA2: si con este quedan entregados todos los pedidos abiertos de la cuenta, avisa a Cajero y Admin.
+        if (!orders.existsByTableIdAndStatusIn(order.getTableId(), MINE_STATUSES)) {
+            DiningTable table = tables.findById(order.getTableId()).orElseThrow();
+            notifications.notifyAccountReady(order.getId(), table.displayNumber(), table.accountLabel());
+        }
         return view;
     }
 
@@ -297,6 +309,8 @@ public class OrderService {
             orders.saveAndFlush(order);
             events.publishEvent(changed(order));
         }
+        // HU-38: la cuenta cobrada ya no está "lista para cobrar": se leen los avisos de sus pedidos.
+        notifications.markOrdersRead(orderIds);
     }
 
     /** {@code order-changed} (HU-13): llega a los conectados solo si la transacción se confirma. */

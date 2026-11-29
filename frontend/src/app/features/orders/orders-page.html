@@ -29,7 +29,7 @@
     <input
       id="orders-search"
       type="search"
-      placeholder="Buscar por número, mesa o mesero…"
+      placeholder="Buscar por número, cuenta o mesero…"
       autocomplete="off"
       [value]="q()"
       (input)="onSearch($any($event.target).value)"
@@ -45,7 +45,7 @@
       <thead>
         <tr>
           <th scope="col">Pedido</th>
-          <th scope="col">Mesa</th>
+          <th scope="col">Cuenta</th>
           <th scope="col">Mesero</th>
           <th scope="col">Productos</th>
           <th scope="col">Total</th>
@@ -58,7 +58,7 @@
         @for (order of rows(); track order.id) {
           <tr class="row" data-testid="order-row">
             <td class="order-cell"><strong data-testid="row-number">#{{ order.id }}</strong></td>
-            <td data-label="Mesa" data-testid="row-table">Mesa {{ order.tableNumber }}</td>
+            <td data-label="Cuenta" data-testid="row-table">{{ order.accountLabel ?? 'Mesa ' + order.tableNumber }}</td>
             <td data-label="Mesero" data-testid="row-waiter">{{ order.waiterName }}</td>
             <td data-label="Productos">
               @for (item of order.items; track item.id) {

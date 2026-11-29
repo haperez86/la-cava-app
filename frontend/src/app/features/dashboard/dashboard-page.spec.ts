@@ -4,40 +4,22 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { fakeSseClient } from '../../core/notifications/testing';
 import { REFRESH_BURST_MS } from '../../core/notifications/sse-client';
-import { DiningTable } from '../tables/tables.model';
+import { CustomerTab } from '../tables/tables.model';
 import { Dashboard, DashboardActivity } from './dashboard.model';
 import { DashboardPage, NO_SALES_THIS_MONTH } from './dashboard-page';
 import { DASHBOARD_URL } from './dashboard.service';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const TABLES: readonly DiningTable[] = [
-  {
-    id: 1,
-    number: 1,
-    active: true,
-    status: 'OCCUPIED',
-    stage: 'READY',
-    openOrders: 2,
-    total: 76000,
-    waiterName: 'Laura Gómez',
-  },
-  {
-    id: 2,
-    number: 2,
-    active: true,
-    status: 'FREE',
-    stage: null,
-    openOrders: 0,
-    total: 0,
-    waiterName: null,
-  },
+const ACCOUNTS: readonly CustomerTab[] = [
+  { id: 1, customerName: 'Ana Pérez', ticketNumber: 7, openOrders: 2, total: 76000, stage: 'READY', waiterName: 'Laura Gómez' },
+  { id: 2, customerName: 'Luis Mora', ticketNumber: 8, openOrders: 0, total: 0, stage: null, waiterName: null },
 ];
 
 const ACTIVITY: readonly DashboardActivity[] = [
   {
     id: 9,
-    tableNumber: 1,
+    account: 'Ana Pérez · Ticket 7',
     waiterName: 'Laura Gómez',
     createdAt: '2026-11-30T22:10:00Z',
     status: 'READY',
@@ -45,7 +27,7 @@ const ACTIVITY: readonly DashboardActivity[] = [
   },
   {
     id: 8,
-    tableNumber: 2,
+    account: 'Mesa 2',
     waiterName: 'Camila Torres',
     createdAt: '2026-11-30T21:50:00Z',
     status: 'PENDING',
@@ -56,9 +38,9 @@ const ACTIVITY: readonly DashboardActivity[] = [
 const DAY: Omit<Dashboard, 'admin'> = {
   salesToday: { total: 125000, bills: 3 },
   activeOrders: { count: 5, ready: 2 },
-  occupiedTables: { occupied: 4, total: 8 },
-  receivable: { total: 96000, tables: 3 },
-  tables: TABLES,
+  openAccounts: { count: 4, ready: 1 },
+  receivable: { total: 96000, accounts: 3 },
+  accounts: ACCOUNTS,
   activity: ACTIVITY,
 };
 
@@ -101,7 +83,7 @@ describe('DashboardPage (LCV-HU-19)', () => {
   const text = (testId: string): string =>
     (root.querySelector(`[data-testid="${testId}"]`)?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
-  it('CA1 paints sales today, active orders, occupied tables and receivable', async () => {
+  it('CA1 paints sales today, active orders, open accounts and receivable', async () => {
     await open({ ...DAY });
 
     expect(text('card-sales')).toContain('Ventas cobradas hoy');
@@ -109,9 +91,11 @@ describe('DashboardPage (LCV-HU-19)', () => {
     expect(text('card-sales')).toContain('3 factura(s)');
     expect(text('card-active-value')).toBe('5');
     expect(text('card-active')).toContain('2 listo(s) para recoger');
-    expect(text('card-tables-value')).toBe('4 / 8');
+    expect(text('card-accounts-value')).toBe('4');
+    expect(text('card-accounts-note')).toBe('1 con pedidos listos');
+    expect(root.querySelector('[data-testid="card-tables"]')).toBeNull();
     expect(text('card-receivable-value')).toMatch(/96\.000/);
-    expect(text('card-receivable')).toContain('3 mesa(s)');
+    expect(text('card-receivable')).toContain('3 cuenta(s) por cobrar');
   });
 
   it('CA2 the cashier does not see the administrator block', async () => {
@@ -152,16 +136,18 @@ describe('DashboardPage (LCV-HU-19)', () => {
     expect(href('card-expired')).toBe('/inventario?state=HAS_EXPIRED');
   });
 
-  it('CA3 the dashboard shows the table states and a link to all tables', async () => {
+  it('LCV-HU-38 the dashboard lists open accounts by name and ticket instead of the tables board, with a link to /mesas', async () => {
     await open(ADMIN);
 
-    expect(text('tables-title')).toBe('Estado de las mesas');
-    const tiles = Array.from(root.querySelectorAll<HTMLElement>('[data-testid="dashboard-table"]'));
-    expect(tiles.length).toBe(2);
-    expect(tiles[0].textContent).toContain('Mesa 1');
-    expect(tiles[0].textContent).toContain('Listo para recoger');
-    expect(tiles[1].textContent).toContain('Sin pedidos abiertos');
-    expect(root.querySelector('[data-testid="tables-all"]')?.getAttribute('href')).toBe('/mesas');
+    expect(text('accounts-title')).toBe('Cuentas abiertas');
+    const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-testid="dashboard-account"]'));
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('Ana Pérez · Ticket 7');
+    expect(rows[0].textContent).toContain('Listo para recoger');
+    expect(rows[1].textContent).toContain('Sin pedidos');
+    expect(root.querySelector('[data-testid="accounts-all"]')?.getAttribute('href')).toBe('/mesas');
+    expect(root.querySelector('[data-testid="tables-panel"]')).toBeNull();
+    expect(root.textContent).not.toContain('Estado de las mesas');
   });
 
   it('CA3 the dashboard shows recent orders with their status and total', async () => {
@@ -170,7 +156,7 @@ describe('DashboardPage (LCV-HU-19)', () => {
     expect(text('activity-title')).toBe('Actividad reciente');
     const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-testid="activity-row"]'));
     expect(rows.length).toBe(2);
-    expect(rows[0].textContent).toContain('Pedido #9 · Mesa 1');
+    expect(rows[0].textContent).toContain('Pedido #9 · Ana Pérez · Ticket 7');
     expect(rows[0].textContent).toContain('Laura Gómez');
     expect(rows[0].textContent).toContain('Listo');
     expect(rows[0].textContent).toMatch(/76\.000/);

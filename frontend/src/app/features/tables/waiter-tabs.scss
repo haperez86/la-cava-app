@@ -1,0 +1,154 @@
+@use 'styles/breakpoints' as bp;
+@use '../inventory/modal';
+
+@include modal.modal-shell(480px);
+@include modal.modal-actions;
+
+// Celular primero (perfil mesero, 390px): encabezado en columna y "Abrir cuenta" al 100%.
+.page-head {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 20px;
+
+  h2 {
+    font-size: 25px;
+    margin: 4px 0;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.open-btn {
+  width: 100%;
+  min-height: 56px;
+  font-size: 16px;
+}
+
+.eyebrow {
+  color: var(--eyebrow);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+// Una columna en móvil; más desde tablet.
+.tab-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.tab-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 14px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.tab-top,
+.tab-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tab-name {
+  font-family: var(--font-title);
+  font-size: 18px;
+  min-width: 0;
+}
+
+.money {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.empty {
+  grid-column: 1 / -1;
+  padding: 28px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+// Pedido de la cuenta con su acción.
+.order-box {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  margin: 12px 0;
+  min-width: 0;
+}
+
+.order-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.order-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  small {
+    display: block;
+  }
+}
+
+.order-action {
+  width: 100%;
+  min-height: 42px;
+  margin-top: 10px;
+}
+
+.total-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 0 0;
+  font-size: 17px;
+  font-weight: 750;
+}
+
+@media (min-width: #{bp.$bp-mobile-max + 1}) {
+  .page-head {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .open-btn {
+    width: auto;
+    min-height: 0;
+    font-size: inherit;
+  }
+
+  .tab-grid {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 16px;
+  }
+
+  .order-action {
+    width: auto;
+  }
+}

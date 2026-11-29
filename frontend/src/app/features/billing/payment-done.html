@@ -13,7 +13,7 @@
       <button type="button" class="close" aria-label="Cerrar" (click)="closed.emit()">×</button>
     </div>
 
-    <p class="muted" data-testid="paid-number">Factura {{ bill().number }} · Mesa {{ bill().tableNumber }}</p>
+    <p class="muted" data-testid="paid-number">Factura {{ bill().number }} · {{ bill().accountLabel }}</p>
     <div class="order-row">
       <span>Medio de pago</span><strong data-testid="paid-method">{{ methodLabels[bill().paymentMethod] }}</strong>
     </div>

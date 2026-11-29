@@ -12,7 +12,7 @@
       <h3 id="cancel-title">Cancelar pedido #{{ order().id }}</h3>
       <button type="button" class="close" aria-label="Cerrar" [disabled]="submitting()" (click)="onClose()">×</button>
     </div>
-    <p class="message">Mesa {{ order().tableNumber }} · Las cantidades volverán a sus lotes.</p>
+    <p class="message">{{ order().accountLabel ?? 'Mesa ' + order().tableNumber }} · Las cantidades volverán a sus lotes.</p>
     <form (submit)="onSubmit(); $event.preventDefault()" novalidate>
       <div class="field">
         <label for="cancel-reason">Motivo *</label>

@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import co.lacava.gestion.billing.domain.Bill;
 import co.lacava.gestion.billing.domain.BillLine;
+import co.lacava.gestion.shared.AccountLabels;
 import co.lacava.gestion.billing.domain.PaymentMethod;
 import co.lacava.gestion.billing.infrastructure.BillLineRepository;
 import co.lacava.gestion.billing.infrastructure.BillRepository;
@@ -88,7 +90,10 @@ public class BillingService {
         this.businessZone = businessZone;
     }
 
-    /** Mesas con cuenta abierta (CA2): ítems consolidados, total y pedidos aún no entregados; por número de mesa. */
+    /**
+     * Cuentas abiertas (CA2): ítems consolidados, total y pedidos aún no entregados; primero las mesas por número y
+     * luego las cuentas de cliente por ticket (HU-35 CA4).
+     */
     @Transactional(readOnly = true)
     public List<OpenAccountView> openAccounts() {
         List<OrderView> open = views.of(orders.findByStatusInOrderByCreatedAtAscIdAsc(OrderStatus.OPEN));
@@ -96,9 +101,13 @@ public class BillingService {
         for (OrderView order : open) {
             byTable.computeIfAbsent(order.tableId(), id -> new ArrayList<>()).add(order);
         }
+        Map<Long, DiningTable> tabs = tables.findAllById(byTable.keySet()).stream().filter(DiningTable::isTab)
+                .collect(Collectors.toMap(DiningTable::getId, t -> t));
         return byTable.entrySet().stream()
-                .map(e -> account(e.getKey(), e.getValue()))
-                .sorted((a, b) -> Integer.compare(a.tableNumber(), b.tableNumber()))
+                .map(e -> account(e.getKey(), e.getValue(), tabs.get(e.getKey())))
+                .sorted(Comparator.comparing((OpenAccountView a) -> a.ticketNumber() != null)
+                        .thenComparingInt(OpenAccountView::tableNumber)
+                        .thenComparing(a -> a.ticketNumber() == null ? 0L : a.ticketNumber()))
                 .toList();
     }
 
@@ -124,6 +133,8 @@ public class BillingService {
                 command.paymentMethod(), payment.approvalCode(), payment.transferReference(), payment.received(), payment.change(), total,
                 payment.customerName(), payment.customerDoc(), payment.customerEmail(), now));
         orderService.closeOrders(open.stream().map(OrderView::id).toList(), bill.getId());
+        // HU-35 CA5: la cuenta de cliente se cierra en la misma transacción del cobro y deja de listarse.
+        tables.findById(tableId).filter(DiningTable::isTab).ifPresent(tab -> tab.close(now));
         billLines.saveAll(lines.stream()
                 .map(l -> new BillLine(bill.getId(), l.productId(), l.productName(), l.unitPrice(), l.quantity(),
                         l.subtotal()))
@@ -135,7 +146,8 @@ public class BillingService {
                 bill.getPaymentMethod(), bill.getApprovalCode(), bill.getTransferReference(), bill.getReceivedAmount(),
                 bill.getChangeAmount(), total, bill.getCustomerName(), bill.getCustomerDoc(), bill.getCustomerEmail(),
                 cashier.getFullName(), now, lines,
-                open.stream().map(OrderView::waiterName).distinct().toList(), business);
+                open.stream().map(OrderView::waiterName).distinct().toList(), business,
+                open.getFirst().accountLabel());
     }
 
     /**
@@ -155,12 +167,12 @@ public class BillingService {
                 start.atStartOfDay(businessZone).toInstant(), end.plusDays(1).atStartOfDay(businessZone).toInstant());
         Map<Long, String> cashiers = users.findAllById(found.stream().map(Bill::getCashierId).distinct().toList())
                 .stream().collect(Collectors.toMap(AppUser::getId, AppUser::getFullName));
-        Map<Long, Integer> tableNumbers = tables.findAllById(found.stream().map(Bill::getTableId).distinct().toList())
-                .stream().collect(Collectors.toMap(DiningTable::getId, DiningTable::getNumber));
+        Map<Long, DiningTable> accounts = tables.findAllById(found.stream().map(Bill::getTableId).distinct().toList())
+                .stream().collect(Collectors.toMap(DiningTable::getId, t -> t));
         return found.stream()
-                .map(b -> new BillSummary(b.getNumber(), tableNumbers.getOrDefault(b.getTableId(), 0),
+                .map(b -> new BillSummary(b.getNumber(), numberOf(accounts.get(b.getTableId())),
                         b.getPaymentMethod(), b.getTotal(), cashiers.get(b.getCashierId()), b.getCustomerName(),
-                        b.getCreatedAt()))
+                        b.getCreatedAt(), labelOf(accounts.get(b.getTableId()))))
                 .toList();
     }
 
@@ -174,13 +186,20 @@ public class BillingService {
                         l.getSubtotal()))
                 .toList();
         String cashier = users.findById(bill.getCashierId()).map(AppUser::getFullName).orElse("");
-        int tableNumber = billed.isEmpty()
-                ? tables.findById(bill.getTableId()).map(DiningTable::getNumber).orElse(0)
-                : billed.getFirst().tableNumber();
+        DiningTable account = tables.findById(bill.getTableId()).orElse(null);
+        int tableNumber = billed.isEmpty() ? numberOf(account) : billed.getFirst().tableNumber();
         return new BillView(bill.getId(), bill.getNumber(), bill.getTableId(), tableNumber, bill.getPaymentMethod(),
                 bill.getApprovalCode(), bill.getTransferReference(), bill.getReceivedAmount(), bill.getChangeAmount(),
                 bill.getTotal(), bill.getCustomerName(), bill.getCustomerDoc(), bill.getCustomerEmail(), cashier, bill.getCreatedAt(),
-                lines, billed.stream().map(OrderView::waiterName).distinct().toList(), business);
+                lines, billed.stream().map(OrderView::waiterName).distinct().toList(), business, labelOf(account));
+    }
+
+    private static int numberOf(DiningTable account) {
+        return account == null ? 0 : account.displayNumber();
+    }
+
+    private static String labelOf(DiningTable account) {
+        return account == null ? AccountLabels.of(false, null, null, null) : account.displayLabel();
     }
 
     /** {@code true} si ya hay alguna factura (idempotencia de los datos de ejemplo). */
@@ -189,12 +208,12 @@ public class BillingService {
         return bills.count() > 0;
     }
 
-    private OpenAccountView account(Long tableId, List<OrderView> tableOrders) {
+    private OpenAccountView account(Long tableId, List<OrderView> tableOrders, DiningTable tab) {
         List<AccountLine> lines = consolidate(tableOrders);
         BigDecimal total = lines.stream().map(AccountLine::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
         int undelivered = (int) tableOrders.stream().filter(o -> o.status() != OrderStatus.DELIVERED).count();
         return new OpenAccountView(tableId, tableOrders.getFirst().tableNumber(), lines, total, tableOrders.size(),
-                undelivered);
+                undelivered, tab == null ? null : tab.getCustomerName(), tab == null ? null : tab.getTicketNumber());
     }
 
     /** Ítems de todos los pedidos sumados por producto y precio unitario, en el orden en que aparecen. */

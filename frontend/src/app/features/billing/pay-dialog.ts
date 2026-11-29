@@ -13,7 +13,7 @@ import {
 import { problemMessage, problemOf } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
-import { Bill, OpenAccount, PAYMENT_METHOD_LABELS, PayRequest, PaymentMethod } from './billing.model';
+import { Bill, OpenAccount, PAYMENT_METHOD_LABELS, accountLabel, PayRequest, PaymentMethod } from './billing.model';
 import { BillingService } from './billing.service';
 
 export const RECEIVED_REQUIRED = 'Indica el valor recibido.';
@@ -46,7 +46,7 @@ export function changeOf(received: number, total: number): number {
 }
 
 /**
- * Modal "Cobrar mesa N" (LCV-HU-17 CA3, D46): medio de pago, valor recibido con vueltas, aprobación del datáfono y
+ * Modal "Cobrar cuenta · Mesa N / Nombre · Ticket N" (LCV-HU-17 CA3, D46): medio de pago, valor recibido con vueltas, aprobación del datáfono y
  * datos opcionales del cliente. Las reglas se validan antes de enviar y el backend las vuelve a validar (422 por
  * campo); un 409 (sin turno o mesa ya cobrada) avisa al padre para que recargue.
  */
@@ -62,6 +62,7 @@ export class PayDialog implements OnInit {
   readonly #toast = inject(ToastService);
 
   readonly account = input.required<OpenAccount>();
+  protected readonly label = computed(() => accountLabel(this.account()));
   readonly paid = output<Bill>();
   /** El cobro no procede (409): el padre cierra el modal y recarga las cuentas. */
   readonly stale = output<void>();

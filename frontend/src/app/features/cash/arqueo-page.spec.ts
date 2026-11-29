@@ -288,13 +288,25 @@ describe('ArqueoPage (LCV-HU-16, HU-33)', () => {
     expect(text('[data-testid="cash-expected"]')).toContain('135.000');
   });
 
+  it('HU-40 CA5 a just-opened shift with no saved count shows "Pendiente" and no negative difference', async () => {
+    await create(session({ openingAmount: 200000, expectedCash: 200000 }));
+
+    expect(text('[data-testid="count-result"]')).toBe('Pendiente');
+    expect(text('[data-testid="count-difference"]')).not.toContain('-');
+    expect(text('[data-testid="count-difference"]')).not.toContain('200.000');
+  });
+
+  it('HU-40 CA5 the opening base field starts empty, not 0', async () => {
+    await create(null);
+
+    expect(root.querySelector<HTMLInputElement>('#cash-opening')!.value).toBe('');
+  });
+
   it('CA1 the count shows one row per denomination and calculates counted, difference and result live', async () => {
     await create(session());
 
     expect(root.querySelectorAll('[data-testid="count-row"]')).toHaveLength(11);
     expect(text('[data-testid="count-total"]')).toContain('0');
-    expect(text('[data-testid="count-result"]')).toBe('Faltante');
-
     const inputs = root.querySelectorAll<HTMLInputElement>('[data-testid="count-row"] input');
     inputs[0].value = '1'; // 100.000
     inputs[0].dispatchEvent(new Event('input'));

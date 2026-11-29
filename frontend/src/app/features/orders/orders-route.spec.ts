@@ -7,7 +7,7 @@ import { routes } from '../../app.routes';
 import { Role } from '../../core/auth/role';
 import { storeTestSession } from '../../core/auth/testing';
 import { CATEGORIES_URL, PRODUCTS_URL } from '../menu/products.service';
-import { TABLES_URL } from '../tables/tables.service';
+import { TABS_URL } from '../tables/tables.service';
 import { ORDERS_EMPTY, OrdersPage } from './orders-page';
 import { ORDERS_URL, WAITERS_URL } from './orders.service';
 
@@ -61,7 +61,7 @@ describe('/pedidos route', () => {
     expect(root.querySelector('#order-waiter')).not.toBeNull();
     expect(http.match((r) => r.url === PRODUCTS_URL)).toHaveLength(1);
     expect(http.match(CATEGORIES_URL)).toHaveLength(1);
-    expect(http.match(TABLES_URL)).toHaveLength(1);
+    expect(http.match(TABS_URL)).toHaveLength(1);
     expect(http.match(WAITERS_URL)).toHaveLength(1);
   });
 

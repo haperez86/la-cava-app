@@ -33,9 +33,13 @@ export class Shell {
       .join(''),
   );
   /** HU-14: campana con los avisos no leídos (mesero, D42, y Preparación, D43). */
-  protected readonly isWaiter = computed(() => this.#auth.role() === 'WAITER');
   /** HU-15 (D43) y HU-28: Preparación también ve la campana; ambas son `app-waiter-bell` con contenido por rol. */
-  protected readonly hasBell = computed(() => this.#auth.role() === 'WAITER' || this.#auth.role() === 'KITCHEN');
+  protected readonly hasBell = computed(() => this.#auth.role() !== null);
+  /** HU-38: Cajero y Administrador reciben "Cuenta lista para cobrar" en la campana. */
+  protected readonly bellKind = computed<'waiter' | 'kitchen' | 'cashier'>(() => {
+    const role = this.#auth.role();
+    return role === 'WAITER' ? 'waiter' : role === 'KITCHEN' ? 'kitchen' : 'cashier';
+  });
   /** Hoja de la campana abierta: eleva la topbar sobre la barra móvil solo entonces (no tapa los modales). */
   protected readonly bellOpen = signal(false);
   protected readonly items = computed(() =>

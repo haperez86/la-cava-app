@@ -17,7 +17,7 @@ export function fakeSseClient() {
   };
   return {
     provider: { provide: SseClient, useValue: stub },
-    orderChanged: (orderId = 1) => lastOrderChange.set({ orderId, tableId: 1, status: 'PENDING' }),
+    orderChanged: (orderId = 1, status = 'PENDING') => lastOrderChange.set({ orderId, tableId: 1, status }),
     notify: (n: AppNotification) => notifications.next(n),
   };
 }

@@ -10,6 +10,8 @@ export const BELL_PANEL_TITLE = 'Pedidos por recoger';
 export const BELL_EMPTY = 'No tienes pedidos listos por recoger.';
 export const KITCHEN_PANEL_TITLE = 'Avisos de pedidos';
 export const KITCHEN_EMPTY = 'No hay avisos de pedidos nuevos.';
+export const CASHIER_PANEL_TITLE = 'Cuentas por cobrar';
+export const CASHIER_EMPTY = 'No hay cuentas listas para cobrar.';
 
 /**
  * Campana del mesero (LCV-HU-27): al tocarla abre un panel (hoja inferior en móvil) con sus pedidos listos para
@@ -20,6 +22,9 @@ export const KITCHEN_EMPTY = 'No hay avisos de pedidos nuevos.';
  * HU-28: con `kind="kitchen"` es la campana de Preparación: lista los avisos de pedido nuevo (`ORDER_CREATED`) con el
  * mensaje completo, la hora y la mesa; tocar uno lo marca leído y lleva al tablero. Un toque a un toast de aviso
  * abre esta misma lista.
+ *
+ * HU-38: con `kind="cashier"` (Cajero y Administrador) lista los avisos "Cuenta lista para cobrar · …" (llegan como
+ * `ORDER_READY` sin leer: el backend los marca leídos al cobrar); tocar uno lo marca leído y lleva a Caja.
  */
 @Component({
   selector: 'app-waiter-bell',
@@ -37,15 +42,20 @@ export class WaiterBell {
   readonly #toast = inject(ToastService);
   readonly #router = inject(Router);
 
-  /** `waiter`: pedidos por recoger (HU-27). `kitchen`: avisos de pedido nuevo (HU-28). */
-  readonly kind = input<'waiter' | 'kitchen'>('waiter');
+  /** `waiter`: pedidos por recoger (HU-27). `kitchen`: avisos de pedido nuevo (HU-28). `cashier`: cuentas listas (HU-38). */
+  readonly kind = input<'waiter' | 'kitchen' | 'cashier'>('waiter');
 
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
 
   protected readonly isKitchen = computed(() => this.kind() === 'kitchen');
-  protected readonly title = computed(() => (this.isKitchen() ? KITCHEN_PANEL_TITLE : BELL_PANEL_TITLE));
-  protected readonly emptyText = computed(() => (this.isKitchen() ? KITCHEN_EMPTY : BELL_EMPTY));
+  protected readonly isCashier = computed(() => this.kind() === 'cashier');
+  protected readonly title = computed(() =>
+    this.isKitchen() ? KITCHEN_PANEL_TITLE : this.isCashier() ? CASHIER_PANEL_TITLE : BELL_PANEL_TITLE,
+  );
+  protected readonly emptyText = computed(() =>
+    this.isKitchen() ? KITCHEN_EMPTY : this.isCashier() ? CASHIER_EMPTY : BELL_EMPTY,
+  );
   /** Hoja abierta: el shell lo lee para elevar la topbar solo mientras está abierta (`[(open)]`). */
   readonly open = model(false);
   protected readonly busy = signal<ReadonlySet<number>>(new Set());
@@ -62,11 +72,22 @@ export class WaiterBell {
   /** HU-28: avisos de pedido nuevo de la sesión, también los que el tablero ya marcó leídos. */
   protected readonly created = computed(() => this.#notifications.recent().filter((n) => n.type === 'ORDER_CREATED'));
 
+  /** HU-38: avisos "Cuenta lista para cobrar" sin leer, el más reciente primero. */
+  protected readonly accountsReady = computed(() =>
+    this.#notifications
+      .unread()
+      .filter((n) => n.type === 'ORDER_READY')
+      .slice()
+      .sort((a, b) => b.id - a.id),
+  );
+
   /** El contador es la lista deduplicada: un aviso reenviado no cuenta dos veces. */
   protected readonly count = computed(() =>
     this.isKitchen()
       ? this.#notifications.unread().filter((n) => n.type === 'ORDER_CREATED').length
-      : this.ready().length,
+      : this.isCashier()
+        ? this.accountsReady().length
+        : this.ready().length,
   );
 
   protected readonly label = computed(() => {
@@ -92,10 +113,10 @@ export class WaiterBell {
     return formatBusinessDateTime(value);
   }
 
-  /** HU-28: tocar un aviso lo marca leído y lleva al tablero (donde aparece el pedido). */
+  /** HU-28: tocar un aviso lo marca leído y lleva al tablero (Preparación) o a Caja (HU-38). */
   protected async openNotice(id: number): Promise<void> {
     this.close();
-    void this.#router.navigateByUrl('/preparacion');
+    void this.#router.navigateByUrl(this.isCashier() ? '/caja' : '/preparacion');
     await this.#notifications.markRead(id);
   }
 

@@ -7,7 +7,7 @@ import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { AppNotification } from './notification.model';
 import { NotificationService, UNREAD_URL, VIBRATION_PATTERN_MS, readNotificationUrl } from './notification.service';
-import { SseClient } from './sse-client';
+import { OrderChangedEvent, SseClient } from './sse-client';
 import { ToastService } from './toast.service';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -31,9 +31,11 @@ describe('NotificationService (LCV-HU-14)', () => {
   let vibrate: ReturnType<typeof vi.fn>;
   const connected = signal(false);
   let stream: Subject<AppNotification>;
+  const lastOrderChange = signal<OrderChangedEvent | null>(null);
 
   beforeEach(() => {
     connected.set(false);
+    lastOrderChange.set(null);
     stream = new Subject<AppNotification>();
     vibrate = vi.fn(() => true);
     Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true });
@@ -41,7 +43,7 @@ describe('NotificationService (LCV-HU-14)', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: SseClient, useValue: { connected, notification$: stream.asObservable() } },
+        { provide: SseClient, useValue: { connected, lastOrderChange, notification$: stream.asObservable() } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -52,6 +54,18 @@ describe('NotificationService (LCV-HU-14)', () => {
   afterEach(() => {
     http.verify();
     delete (navigator as { vibrate?: unknown }).vibrate;
+  });
+
+  it('HU-40 CA1 charging an account (order-changed CLOSED) reloads unread so the bell drops the paid notice', async () => {
+    stream.next(notice(1, 7, 4));
+    expect(service.count()).toBe(1);
+
+    lastOrderChange.set({ orderId: 7, tableId: 3, status: 'CLOSED' });
+    TestBed.tick();
+    http.expectOne(UNREAD_URL).flush([]);
+    await settle();
+
+    expect(service.count()).toBe(0);
   });
 
   it('CA1 an incoming notification shows the "ready" toast, vibrates and raises the bell counter', () => {
@@ -151,7 +165,7 @@ describe('NotificationService session scope (LCV-HU-28)', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: SseClient, useValue: { connected: signal(false), notification$: stream.asObservable() } },
+        { provide: SseClient, useValue: { connected: signal(false), lastOrderChange: signal(null), notification$: stream.asObservable() } },
       ],
     });
     http = TestBed.inject(HttpTestingController);

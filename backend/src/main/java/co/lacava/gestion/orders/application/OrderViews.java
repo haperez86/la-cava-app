@@ -98,9 +98,10 @@ public class OrderViews implements OpenTableOrders {
             BigDecimal total = lines.stream().map(OrderItemView::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
             DiningTable table = tableById.get(order.getTableId());
             AppUser waiter = waiterById.get(order.getWaiterId());
-            views.add(new OrderView(order.getId(), order.getTableId(), table.getNumber(), order.getWaiterId(),
+            views.add(new OrderView(order.getId(), order.getTableId(), table.displayNumber(), order.getWaiterId(),
                     waiter.getFullName(), order.getStatus(), order.getNote(), order.getCreatedAt(), lines, total,
-                    order.getCancelReason(), order.getCancelledAt(), order.getStartedAt(), order.getReadyAt()));
+                    order.getCancelReason(), order.getCancelledAt(), order.getStartedAt(), order.getReadyAt(),
+                    table.displayLabel()));
         }
         return views;
     }

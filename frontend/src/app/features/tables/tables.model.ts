@@ -21,6 +21,20 @@ export interface DiningTable {
   readonly waiterName: string | null;
 }
 
+/**
+ * Cuenta de cliente abierta (LCV-HU-35, D61) de GET /api/v1/tables/tabs y POST /api/v1/tables/tabs: sin QR, con nombre y
+ * número de ticket. `stage` y `waiterName` son `null` mientras no tiene pedidos abiertos.
+ */
+export interface CustomerTab {
+  readonly id: number;
+  readonly customerName: string;
+  readonly ticketNumber: number;
+  readonly openOrders: number;
+  readonly total: number;
+  readonly stage: TableStage | null;
+  readonly waiterName: string | null;
+}
+
 /** Fila de GET /api/v1/tables/qr-sheet: solo mesas activas; `code` = `LACAVA:MESA:<n>:<token>` (D12). */
 export interface QrSheetEntry {
   readonly number: number;

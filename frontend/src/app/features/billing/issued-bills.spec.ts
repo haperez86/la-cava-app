@@ -16,6 +16,7 @@ const BILL: Bill = {
   number: 'LC-2026-00001',
   tableId: 7,
   tableNumber: 3,
+  accountLabel: 'Mesa 3',
   paymentMethod: 'CASH',
   approvalCode: null,
   receivedAmount: 120000,
@@ -43,6 +44,7 @@ const BILL: Bill = {
 const SUMMARY: BillSummary = {
   number: 'LC-2026-00001',
   tableNumber: 3,
+  accountLabel: 'Mesa 3',
   paymentMethod: 'CASH',
   total: 112000,
   cashierName: 'Camila Torres',
@@ -110,6 +112,15 @@ describe('billHtml (LCV-HU-18 CA2, spec §7)', () => {
     expect(NOT_ELECTRONIC_LEGEND).toContain('no electrónico');
     // Tirilla de 80 mm.
     expect(out).toContain('size:80mm');
+  });
+
+  it('HU-39 CA1 the ticket of a customer account prints "Cuenta: Nombre · Ticket N" instead of the table; a table keeps "Mesa: N"', () => {
+    const tab = billHtml({ ...BILL, tableNumber: 0, accountLabel: 'Ana Pérez · Ticket 12' });
+
+    expect(tab).toContain('Cuenta: <b>Ana Pérez · Ticket 12</b>');
+    expect(tab.split('Cliente:')).toHaveLength(2);
+    expect(tab).not.toContain('Mesa: <b>0</b>');
+    expect(billHtml(BILL)).toContain('Mesa: <b>3</b>');
   });
 
   it('CA2 a card payment shows the approval and no received/change; transfer shows neither', () => {
@@ -202,6 +213,16 @@ describe('IssuedBills (LCV-HU-18 CA3)', () => {
     expect(rows[0].textContent).toContain('Consumidor final');
     expect(rows[1].textContent).toContain('Datáfono');
     expect(rows[1].textContent).toContain('Ana Pérez');
+  });
+
+  it('HU-39 CA2 the "Cuenta" column shows "Nombre · Ticket N" for customer accounts and "Mesa N" for tables', async () => {
+    await create([SUMMARY, { ...SUMMARY, number: 'LC-2026-00002', tableNumber: 0, accountLabel: 'Ana · Ticket 12' }]);
+
+    expect(Array.from(root.querySelectorAll('th')).map((th) => th.textContent?.trim())).toContain('Cuenta');
+    const rows = Array.from(root.querySelectorAll('[data-testid="bill-row"]'));
+    expect(rows[0].textContent).toContain('Mesa 3');
+    expect(rows[1].textContent).toContain('Ana · Ticket 12');
+    expect(rows[1].textContent).not.toContain('Mesa 0');
   });
 
   it('CA3 shows the empty message when there are no bills today', async () => {

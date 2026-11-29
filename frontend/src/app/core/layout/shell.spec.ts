@@ -94,15 +94,15 @@ describe('Shell', () => {
   });
 
   it.each<[Role, string, string[]]>([
-    ['ADMIN', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Caja', 'Arqueo de caja', 'Comandas', 'Menú', 'Inventario', 'Informes', 'Usuarios']],
-    ['CASHIER', '/dashboard', ['Dashboard', 'Mesas', 'Pedidos', 'Caja']],
-    ['WAITER', '/mesas', ['Mis mesas']],
-    ['KITCHEN', '/preparacion', ['Comandas']],
-  ])('CA3 %s sees only its own options', async (role, url, expected) => {
+    ['ADMIN', '/dashboard', ['Dashboard', 'Cuentas', 'Pedidos', 'Caja', 'Arqueo de caja', 'Menú', 'Inventario', 'Informes', 'Usuarios']],
+    ['CASHIER', '/dashboard', ['Dashboard', 'Cuentas', 'Pedidos', 'Caja']],
+    ['WAITER', '/mesas', ['Mis cuentas']],
+    ['KITCHEN', '/preparacion', []],
+  ])('CA3 %s sees only its own options (HU-38 CA1: nobody sees Preparación)', async (role, url, expected) => {
     const harness = await open(role, url);
     const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
     expect(labels(root, '.nav a')).toEqual(expected);
-    // HU-34: con 5 accesos o menos la barra móvil los muestra todos; ADMIN (10) muestra 4 y el resto va en "Más".
+    // HU-34: con 5 accesos o menos la barra móvil los muestra todos; ADMIN (9) muestra 4 y el resto va en "Más".
     const bar = labels(root, '.mobile-nav a');
     expect(bar).toEqual(expected.length > 5 ? expected.slice(0, 4) : expected);
   });
@@ -112,7 +112,7 @@ describe('Shell', () => {
     const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
     root.querySelector<HTMLButtonElement>('.more-btn')!.click();
     harness.detectChanges();
-    for (const [selector, count] of [['.nav a', 10], ['.mobile-nav a', 4], ['.more-sheet a', 6]] as const) {
+    for (const [selector, count] of [['.nav a', 9], ['.mobile-nav a', 4], ['.more-sheet a', 5]] as const) {
       const links = Array.from(root.querySelectorAll(selector));
       expect(links.length).toBe(count);
       for (const a of links) {
@@ -178,10 +178,10 @@ describe('Shell', () => {
     expect(labels(root, '.mobile-nav a')).not.toContain('Pedidos');
   });
 
-  it('the top bar title uses the same per-role label as the menu (WAITER sees "Mis mesas")', async () => {
+  it('the top bar title uses the same per-role label as the menu (WAITER sees "Mis cuentas")', async () => {
     const harness = await open('WAITER', '/mesas');
     const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
-    expect(root.querySelector('.crumb')?.textContent?.trim()).toBe('Mis mesas');
+    expect(root.querySelector('.crumb')?.textContent?.trim()).toBe('Mis cuentas');
   });
 
   it('shows the user name, role and initials, and Salir closes the session', async () => {
@@ -206,13 +206,13 @@ describe('Shell', () => {
 
     it('CA1 ADMIN shows 4 accesses plus "Más"; the rest opens in a bottom sheet with a backdrop', async () => {
       const { harness, root } = await adminShell();
-      expect(labels(root, '.mobile-nav a')).toEqual(['Dashboard', 'Mesas', 'Pedidos', 'Caja']);
+      expect(labels(root, '.mobile-nav a')).toEqual(['Dashboard', 'Cuentas', 'Pedidos', 'Caja']);
       const more = root.querySelector<HTMLButtonElement>('.mobile-nav .more-btn')!;
       expect(more.textContent).toContain('Más');
       expect(root.querySelector('.more-sheet')).toBeNull();
       more.click();
       harness.detectChanges();
-      expect(labels(root, '.more-sheet a')).toEqual(['Arqueo de caja', 'Comandas', 'Menú', 'Inventario', 'Informes', 'Usuarios']);
+      expect(labels(root, '.more-sheet a')).toEqual(['Arqueo de caja', 'Menú', 'Inventario', 'Informes', 'Usuarios']);
       expect(root.querySelector('.more-backdrop')).not.toBeNull();
     });
 
@@ -266,9 +266,9 @@ describe('Shell', () => {
       expect(root.querySelector('#more-sheet')).not.toBeNull();
     });
 
-    it('CA4 the sidebar keeps all 10 items for ADMIN (tablet and desktop unchanged)', async () => {
+    it('CA4 the sidebar keeps all 9 items for ADMIN (tablet and desktop unchanged)', async () => {
       const { root } = await adminShell();
-      expect(root.querySelectorAll('.nav a').length).toBe(10);
+      expect(root.querySelectorAll('.nav a').length).toBe(9);
       expect(root.querySelector('.nav .more-btn')).toBeNull();
     });
 

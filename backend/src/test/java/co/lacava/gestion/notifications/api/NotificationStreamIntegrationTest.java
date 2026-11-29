@@ -152,16 +152,16 @@ class NotificationStreamIntegrationTest extends IntegrationTest {
     void ca3OrderLifecycleEmitsAfterCommit() throws Exception {
         MvcResult stream = openStream(ticketOf("laura"));
         long id = createOrder();
-        as("jorge", post("/api/v1/orders/" + id + "/ready"), null).andExpect(status().isConflict());
         as("jorge", post("/api/v1/orders/" + id + "/start"), null).andExpect(status().isOk());
         as("jorge", post("/api/v1/orders/" + id + "/ready"), null).andExpect(status().isOk());
+        as("jorge", post("/api/v1/orders/" + id + "/ready"), null).andExpect(status().isConflict());
 
         await().atMost(Duration.ofSeconds(5))
                 .until(() -> stream.getResponse().getContentAsString().contains("\"status\":\"READY\""));
         String body = stream.getResponse().getContentAsString();
         assertThat(body).contains("\"orderId\":" + id).contains("\"status\":\"PENDING\"")
                 .contains("\"status\":\"IN_PREPARATION\"");
-        // El 409 de "ready" sobre PENDING no emitió nada: solo PENDING, IN_PREPARATION y READY (3 eventos).
+        // El 409 del segundo "ready" no emitió nada: solo PENDING, IN_PREPARATION y READY (3 eventos).
         assertThat(body.split("event:order-changed", -1)).hasSize(4);
     }
 

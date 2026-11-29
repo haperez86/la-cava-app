@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import co.lacava.gestion.shared.AccountLabels;
 import co.lacava.gestion.cash.domain.CashCount;
 import co.lacava.gestion.cash.domain.CashMovement;
 import co.lacava.gestion.cash.domain.CashMovementType;
@@ -312,7 +313,9 @@ public class CashService {
         }
         return sessions.billsByMethod(sessionId, method.name(), PageRequest.of(page, size))
                 .map(b -> new ReconciliationBillView(b.getNumber(), b.getCreatedAt(), b.getTableNumber(),
-                        b.getTotal(), b.getApprovalCode(), b.getTransferReference()));
+                        b.getTotal(), b.getApprovalCode(), b.getTransferReference(),
+                        AccountLabels.of("TAB".equals(b.getKind()), b.getTableNumber(), b.getCustomerName(),
+                                b.getTicketNumber())));
     }
 
     private void saveReconciliation(Map<ReconciledMethod, CashReconciliation> saved, long sessionId,

@@ -19,6 +19,8 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
 
     List<AppUser> findByRoleAndActiveTrueOrderByFullNameAscIdAsc(Role role);
 
+    List<AppUser> findByRoleInAndActiveTrueOrderByFullNameAscIdAsc(java.util.Collection<Role> roles);
+
     /** Administradores activos bloqueados (FOR UPDATE): serializa desactivaciones simultáneas (D50). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from AppUser u where u.role = co.lacava.gestion.users.domain.Role.ADMIN and u.active = true order by u.id")

@@ -84,6 +84,16 @@ describe('UsersPage (LCV-HU-21)', () => {
     expect(rows()[2].querySelector('[data-testid="toggle-active"]')?.textContent?.trim()).toBe('Activar');
   });
 
+  it('LCV-HU-38 CA1 the new-user form does not offer the Preparación role', async () => {
+    await create();
+    await click('[data-testid="new-user"]');
+    const options = Array.from(document.querySelectorAll('select option')).map((o) => o.textContent?.trim());
+    expect(options).toContain('Mesero');
+    expect(options).toContain('Cajero');
+    expect(options).toContain('Administrador');
+    expect(options).not.toContain('Preparación');
+  });
+
   it('CA1 creating validates username, name and password before sending', async () => {
     await create();
 

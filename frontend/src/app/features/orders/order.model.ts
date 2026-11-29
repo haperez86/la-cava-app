@@ -36,6 +36,8 @@ export interface Order {
   readonly id: number;
   readonly tableId: number;
   readonly tableNumber: number;
+  /** "Mesa N" o "Nombre · Ticket N" (HU-38); ausente en respuestas antiguas. */
+  readonly accountLabel?: string;
   readonly waiterId: number;
   readonly waiterName: string;
   readonly status: OrderStatus;

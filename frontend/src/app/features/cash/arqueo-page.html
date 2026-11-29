@@ -38,11 +38,11 @@
       <div
         class="stat-value"
         data-testid="count-difference"
-        [class.is-exact]="cardResult() === 'EXACT'"
-        [class.is-short]="cardResult() === 'SHORT'"
-        [class.is-over]="cardResult() === 'OVER'"
+        [class.is-exact]="!cardPending() && cardResult() === 'EXACT'"
+        [class.is-short]="!cardPending() && cardResult() === 'SHORT'"
+        [class.is-over]="!cardPending() && cardResult() === 'OVER'"
       >
-        {{ cardDifference() | cop }}
+        {{ cardPending() ? '—' : (cardDifference() | cop) }}
       </div>
     </div>
     <div class="card">
@@ -50,11 +50,11 @@
       <div
         class="stat-value result"
         data-testid="count-result"
-        [class.is-exact]="cardResult() === 'EXACT'"
-        [class.is-short]="cardResult() === 'SHORT'"
-        [class.is-over]="cardResult() === 'OVER'"
+        [class.is-exact]="!cardPending() && cardResult() === 'EXACT'"
+        [class.is-short]="!cardPending() && cardResult() === 'SHORT'"
+        [class.is-over]="!cardPending() && cardResult() === 'OVER'"
       >
-        {{ resultLabels[cardResult()] }}
+        {{ cardPending() ? 'Pendiente' : resultLabels[cardResult()] }}
       </div>
     </div>
   }

@@ -24,6 +24,25 @@ export interface OpenAccount {
   readonly orderCount: number;
   /** Pedidos que aún no están entregados ("N sin entregar"). */
   readonly undeliveredOrders: number;
+  /** Solo en cuentas de cliente (HU-35, D61): nombre y ticket; `tableNumber` es 0 en ellas. */
+  readonly customerName?: string | null;
+  readonly ticketNumber?: number | null;
+  /** Solo en el cliente: texto ya armado cuando la cuenta se consolida desde el detalle (no viene de la API). */
+  readonly label?: string;
+}
+
+/** HU-37 CA4: "Nombre · Ticket N" para una cuenta de cliente y "Mesa N" para una mesa fija. */
+export function accountLabel(
+  account: Pick<OpenAccount, 'tableNumber' | 'customerName' | 'ticketNumber' | 'label'>,
+): string {
+  if (account.label) {
+    return account.label;
+  }
+  const name = account.customerName?.trim();
+  if (name && account.ticketNumber) {
+    return `${name} · Ticket ${account.ticketNumber}`;
+  }
+  return `Mesa ${account.tableNumber}`;
 }
 
 /** Cuerpo de POST /billing/tables/{tableId}/pay. */
@@ -51,6 +70,8 @@ export interface BusinessInfo {
 export interface BillSummary {
   readonly number: string;
   readonly tableNumber: number;
+  /** HU-39: "Mesa N" o "Nombre · Ticket N" (cuenta de cliente). */
+  readonly accountLabel: string;
   readonly paymentMethod: PaymentMethod;
   readonly total: number;
   readonly cashierName: string | null;
@@ -64,6 +85,8 @@ export interface Bill {
   readonly number: string;
   readonly tableId: number;
   readonly tableNumber: number;
+  /** HU-39: "Mesa N" o "Nombre · Ticket N" (cuenta de cliente). */
+  readonly accountLabel: string;
   readonly paymentMethod: PaymentMethod;
   readonly approvalCode: string | null;
   /** Referencia bancaria de una factura por transferencia (HU-32); ausente en facturas anteriores. */

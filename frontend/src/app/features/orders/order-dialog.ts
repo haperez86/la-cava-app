@@ -16,7 +16,8 @@ import { ToastService } from '../../core/notifications/toast.service';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { BlockReason, Category, Product } from '../menu/product.model';
 import { ProductsService } from '../menu/products.service';
-import { DiningTable } from '../tables/tables.model';
+import { CustomerTab } from '../tables/tables.model';
+import { ticketText } from '../tables/open-tab-dialog';
 import { TablesService } from '../tables/tables.service';
 import { CreateOrderItem, CreateOrderRequest, Order, Waiter } from './order.model';
 import { OrdersService } from './orders.service';
@@ -25,7 +26,7 @@ import { OrdersService } from './orders.service';
 export const ITEM_NOTE_MAX_LENGTH = 80;
 /** Observación general del pedido (especificación §3.1). */
 export const ORDER_NOTE_MAX_LENGTH = 140;
-export const TABLE_REQUIRED = 'Elige la mesa.';
+export const TABLE_REQUIRED = 'Elige la cuenta.';
 export const WAITER_REQUIRED = 'Elige el mesero que atiende.';
 /** Mismo texto del 403 del backend cuando el comprobante de la mesa no sirve (D37). */
 export const RESCAN_TABLE = 'Escanea de nuevo el QR de la mesa.';
@@ -37,7 +38,7 @@ export const NO_PRODUCTS_MATCH = 'No hay productos que coincidan con el filtro.'
 export const ORDER_PRODUCTS_PAGE_SIZE = 100;
 
 export function orderSent(id: number): string {
-  return `Pedido #${id} enviado a preparación.`;
+  return `Pedido #${id} enviado.`;
 }
 
 export function onlyAvailable(available: number): string {
@@ -62,6 +63,8 @@ export function unitsLabel(units: number): string {
 export interface OrderTable {
   readonly id: number;
   readonly number: number;
+  /** Cuenta de cliente (HU-37): "Nombre · Ticket N" en lugar de "Mesa N". */
+  readonly label?: string;
 }
 
 interface OrderLine {
@@ -94,7 +97,7 @@ function fold(text: string): string {
 
 /**
  * Modal "Nuevo pedido" (LCV-HU-10). Búsqueda y pestañas de categoría que filtran, lista compacta con −/+ y barra
- * inferior fija con unidades, total y "Enviar a preparación" (CA1); productos no disponibles deshabilitados con su
+ * inferior fija con unidades, total y "Enviar pedido" (CA1); productos no disponibles deshabilitados con su
  * motivo y sin superar la existencia vigente (CA2); observaciones por ítem y general (CA3).
  * Con `table` y `tableCode` (mesero, D37) la mesa queda fija y el mesero es quien pide; sin ellos (cajero o
  * administrador) se eligen mesa y mesero (CA4).
@@ -119,6 +122,8 @@ export class OrderDialog implements OnInit {
   readonly table = input<OrderTable | null>(null);
   /** Comprobante `tablePass` de la mesa (modo `waiter`). */
   readonly tableCode = input('');
+  /** Cuenta de cliente (HU-37, D61): el mesero no envía `tableCode` porque no hay QR. */
+  readonly passless = input(false);
   /** Nombre de quien atiende, para el encabezado del mesero. */
   readonly waiterName = input('');
 
@@ -135,12 +140,15 @@ export class OrderDialog implements OnInit {
     if (!table) {
       return 'Servicio en mesa';
     }
-    return this.waiterName() ? `Mesa ${table.number} · ${this.waiterName()}` : `Mesa ${table.number}`;
+    const name = table.label ?? `Mesa ${table.number}`;
+    return this.waiterName() ? `${name} · ${this.waiterName()}` : name;
   });
 
   protected readonly products = signal<readonly Product[]>([]);
   protected readonly categories = signal<readonly Category[]>([]);
-  protected readonly tables = signal<readonly DiningTable[]>([]);
+  /** HU-38 (D65): cuentas de cliente abiertas que el staff puede elegir ("Nombre · Ticket N"). */
+  protected readonly tabs = signal<readonly CustomerTab[]>([]);
+  protected readonly tabLabel = (tab: CustomerTab): string => `${tab.customerName} · ${ticketText(tab.ticketNumber)}`;
   protected readonly waiters = signal<readonly Waiter[]>([]);
   protected readonly loading = signal(true);
   protected readonly submitting = signal(false);
@@ -320,7 +328,8 @@ export class OrderDialog implements OnInit {
     const note = m.note.trim();
     return {
       tableId: table ? table.id : Number(m.tableId),
-      ...(this.picksWaiter() ? { waiterId: Number(m.waiterId) } : { tableCode: this.tableCode() }),
+      // Cuenta de cliente (HU-35): el mesero no envía pase QR.
+      ...(this.picksWaiter() ? { waiterId: Number(m.waiterId) } : this.passless() ? {} : { tableCode: this.tableCode() }),
       items,
       ...(note ? { note } : {}),
     };
@@ -433,12 +442,12 @@ export class OrderDialog implements OnInit {
       const [page, categories, tables, waiters] = await Promise.all([
         this.#products.list({ q: '', categoryId: null, page: 0, size: ORDER_PRODUCTS_PAGE_SIZE }),
         this.#products.categories(),
-        this.picksTable() ? this.#tables.list() : Promise.resolve([]),
+        this.picksTable() ? this.#tables.tabs() : Promise.resolve([]),
         this.picksWaiter() ? this.#orders.waiters() : Promise.resolve([]),
       ]);
       this.products.set(page.content);
       this.categories.set(categories);
-      this.tables.set(tables.filter((t) => t.active).sort((a, b) => a.number - b.number));
+      this.tabs.set([...tables].sort((a, b) => a.ticketNumber - b.ticketNumber));
       this.waiters.set(waiters);
     } catch (e) {
       this.#toast.error(problemMessage(e));

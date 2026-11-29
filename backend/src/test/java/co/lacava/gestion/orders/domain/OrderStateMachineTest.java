@@ -22,7 +22,7 @@ class OrderStateMachineTest {
     private static final Instant T1 = T0.plusSeconds(60);
 
     private static final Set<String> ALLOWED = Set.of(
-            "PENDING>IN_PREPARATION", "PENDING>CANCELLED", "PENDING>CLOSED",
+            "PENDING>IN_PREPARATION", "PENDING>READY", "PENDING>CANCELLED", "PENDING>CLOSED",
             "IN_PREPARATION>READY", "IN_PREPARATION>CLOSED",
             "READY>DELIVERED", "READY>CLOSED",
             "DELIVERED>CLOSED");
@@ -83,7 +83,7 @@ class OrderStateMachineTest {
     @DisplayName("Una transición inválida da 409 con un mensaje en español y el estado no cambia")
     void invalidTransitionIsConflict() {
         CustomerOrder order = new CustomerOrder(1L, 2L, 3L, null, T0);
-        for (OrderStatus to : EnumSet.of(OrderStatus.READY, OrderStatus.DELIVERED, OrderStatus.PENDING)) {
+        for (OrderStatus to : EnumSet.of(OrderStatus.DELIVERED, OrderStatus.PENDING)) {
             assertThatThrownBy(() -> OrderStateMachine.transition(order, to, T1, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT));

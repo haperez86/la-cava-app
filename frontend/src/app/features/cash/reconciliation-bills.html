@@ -20,7 +20,7 @@
             <tr>
               <th scope="col">Factura</th>
               <th scope="col">Hora</th>
-              <th scope="col">Mesa</th>
+              <th scope="col">Cuenta</th>
               <th scope="col">{{ method() === 'CARD' ? 'Aprobación' : 'Referencia' }}</th>
               <th scope="col" class="num">Total</th>
             </tr>
@@ -32,7 +32,7 @@
                   <strong>{{ b.number }}</strong>
                 </td>
                 <td>{{ formatTime(b.createdAt) }}</td>
-                <td>Mesa {{ b.tableNumber }}</td>
+                <td>{{ b.accountLabel }}</td>
                 <td data-testid="recon-bill-detail">{{ detailOf(b) }}</td>
                 <td class="num">
                   <strong>{{ b.total | cop }}</strong>
