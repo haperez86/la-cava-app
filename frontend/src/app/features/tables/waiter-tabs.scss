@@ -133,8 +133,15 @@
 @media (min-width: #{bp.$bp-mobile-max + 1}) {
   .page-head {
     flex-direction: row;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    justify-content: flex-start;
     align-items: center;
+    gap: 14px 28px;
+
+    // El texto no se estira: el botón queda pegado a él y no en la esquina de la pantalla.
+    > div {
+      max-width: 640px;
+    }
   }
 
   .open-btn {
@@ -143,8 +150,9 @@
     font-size: inherit;
   }
 
+  // Máximo 4 columnas (como el menú): en pantallas anchas las tarjetas crecen en vez de achicarse.
   .tab-grid {
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(max(240px, calc((100% - 3 * 16px) / 4)), 1fr));
     gap: 16px;
   }
 
