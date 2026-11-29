@@ -138,7 +138,7 @@ class OrderReadyNotificationIntegrationTest extends IntegrationTest {
         as("laura", post(ORDERS + id + "/deliver"), null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DELIVERED"));
 
-        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM notification WHERE type = 'ORDER_READY' AND read_at IS NULL",
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM notification WHERE type = 'ORDER_READY' AND read_at IS NULL AND message NOT LIKE 'Cuenta lista%'",
                 Integer.class)).isZero();
         assertThat(jdbcTemplate.queryForObject("SELECT delivered_at IS NOT NULL FROM customer_order WHERE id = ?",
                 Boolean.class, id)).isTrue();

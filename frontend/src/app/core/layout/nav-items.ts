@@ -8,7 +8,7 @@ export interface NavItem {
   readonly title: string;
   /** Roles que ven la opción (especificación §1). */
   readonly roles: readonly Role[];
-  /** Etiqueta específica por rol (p. ej. "Mis mesas" para el mesero). */
+  /** Etiqueta específica por rol (p. ej. "Mis cuentas" para el mesero). */
   readonly labelByRole?: Partial<Record<Role, string>>;
 }
 
@@ -19,16 +19,15 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: 'dashboard', label: 'Dashboard', icon: 'home', title: 'Dashboard', roles: ['ADMIN', 'CASHIER'] },
   {
     path: 'mesas',
-    label: 'Mesas',
+    label: 'Cuentas',
     icon: 'tables',
-    title: 'Mesas',
+    title: 'Cuentas',
     roles: ['ADMIN', 'CASHIER', 'WAITER'],
     labelByRole: { WAITER: 'Mis cuentas' },
   },
   { path: 'pedidos', label: 'Pedidos', icon: 'orders', title: 'Pedidos', roles: ['ADMIN', 'CASHIER'] },
   { path: 'caja', label: 'Caja', icon: 'cash', title: 'Caja', roles: ['ADMIN', 'CASHIER'] },
   { path: 'arqueo', label: 'Arqueo de caja', icon: 'cash', title: 'Arqueo de caja', roles: ['ADMIN'] },
-  { path: 'preparacion', label: 'Comandas', icon: 'kitchen', title: 'Comandas', roles: ['ADMIN', 'KITCHEN'] },
   { path: 'menu', label: 'Menú', icon: 'menu', title: 'Menú y productos', roles: ['ADMIN'] },
   { path: 'inventario', label: 'Inventario', icon: 'inventory', title: 'Inventario', roles: ['ADMIN'] },
   { path: 'informes', label: 'Informes', icon: 'reports', title: 'Informes', roles: ['ADMIN'] },

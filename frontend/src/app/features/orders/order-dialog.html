@@ -22,11 +22,11 @@
         <div class="form2">
           @if (picksTable()) {
             <div class="field">
-              <label for="order-table">Mesa *</label>
+              <label for="order-table">Cuenta *</label>
               <select id="order-table" [formField]="orderForm.tableId" [attr.aria-invalid]="!!errorOf(orderForm.tableId)">
-                <option value="">{{ loading() ? 'Cargando mesas…' : 'Elige la mesa' }}</option>
-                @for (table of tables(); track table.id) {
-                  <option [value]="table.id">Mesa {{ table.number }}</option>
+                <option value="">{{ loading() ? 'Cargando cuentas…' : 'Elige la cuenta' }}</option>
+                @for (tab of tabs(); track tab.id) {
+                  <option [value]="tab.id">{{ tabLabel(tab) }}</option>
                 }
               </select>
               @if (errorOf(orderForm.tableId); as error) {

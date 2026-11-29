@@ -306,3 +306,96 @@ describe('WaiterTabs "Mis cuentas" (LCV-HU-37)', () => {
     expect(root.querySelectorAll('button.tab-card').length).toBe(2);
   });
 });
+
+describe('WaiterTabs "Cuentas" for Cajero and Administrador (LCV-HU-38 CA4)', () => {
+  let http: HttpTestingController;
+  let fixture: ComponentFixture<WaiterTabs>;
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.verify();
+    localStorage.clear();
+  });
+
+  const q = (testId: string) => root.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+
+  async function refresh(): Promise<void> {
+    await settle();
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  async function render(role: 'CASHIER' | 'ADMIN', tabs: CustomerTab[]): Promise<void> {
+    storeTestSession(role);
+    fixture = TestBed.createComponent(WaiterTabs);
+    root = fixture.nativeElement as HTMLElement;
+    await fixture.whenStable();
+    http.expectOne(TABS_URL).flush(tabs);
+    await refresh();
+  }
+
+  it.each<'CASHIER' | 'ADMIN'>(['CASHIER', 'ADMIN'])('%s sees all open tabs (with or without orders) titled "Cuentas" and never calls /orders/mine', async (role) => {
+    await render(role, [LAURA, EMPTY_TAB]);
+
+    expect(root.querySelector('h2')?.textContent).toBe('Cuentas');
+    expect(root.querySelectorAll('[data-testid="tab-card"]').length).toBe(2);
+    expect(q('open-tab')).not.toBeNull();
+    http.expectNone(MINE_URL);
+  });
+
+  it('shows the orders of any waiter with their status (GET /tables/{id}/account), read-only: no Listo/Entregado', async () => {
+    await render('CASHIER', [LAURA]);
+    q('tab-card')!.click();
+    await settle();
+    http.expectOne(TABS_URL).flush([LAURA]);
+    http.expectOne('/api/v1/tables/21/account').flush({
+      id: 21,
+      number: 0,
+      account: { orders: [order(31, 'PENDING'), order(32, 'READY'), order(33, 'DELIVERED')], total: 108000 },
+    });
+    await refresh();
+
+    const statuses = Array.from(root.querySelectorAll('[data-testid="order-status"]')).map((e) => e.textContent?.trim());
+    expect(statuses).toEqual(['Pendiente', 'Listo', 'Entregado']);
+    expect(q('mark-ready')).toBeNull();
+    expect(q('mark-delivered')).toBeNull();
+    expect(q('add-order')).not.toBeNull();
+  });
+
+  it('"Abrir cuenta" creates the tab with POST /tables/tabs and the new ticket offers "Agregar pedido" with a waiter selector', async () => {
+    await render('ADMIN', []);
+    q('open-tab')!.click();
+    await refresh();
+    const input = root.querySelector<HTMLInputElement>('#tab-name-input')!;
+    input.value = 'Marta';
+    input.dispatchEvent(new Event('input'));
+    await refresh();
+    q('save-tab')!.click();
+    await settle();
+    const created = http.expectOne(TABS_URL);
+    expect(created.request.method).toBe('POST');
+    expect(created.request.body).toEqual({ customerName: 'Marta' });
+    created.flush({ ...EMPTY_TAB, id: 40, customerName: 'Marta', ticketNumber: 9 });
+    await settle();
+    http.expectOne((r) => r.method === 'GET' && r.url === TABS_URL).flush([{ ...EMPTY_TAB, id: 40, customerName: 'Marta', ticketNumber: 9 }]);
+    await refresh();
+    expect(q('tab-ticket')?.textContent).toContain('Ticket 9');
+
+    q('tab-add-order')!.click();
+    await settle();
+    http.expectOne((r) => r.url === PRODUCTS_URL).flush({ content: [MALBEC], page: 0, size: 100, totalElements: 1, totalPages: 1 });
+    http.expectOne(CATEGORIES_URL).flush([]);
+    http.expectOne('/api/v1/users/waiters').flush([{ id: 7, fullName: 'Mateo Ruiz' }]);
+    await refresh();
+
+    expect(root.querySelector('#order-waiter')).not.toBeNull();
+    expect(root.querySelector('#order-table')).toBeNull();
+    expect(q('order-eyebrow')?.textContent).toBe('Marta · Ticket 9');
+  });
+});

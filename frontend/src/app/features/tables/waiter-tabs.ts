@@ -14,6 +14,7 @@ import { CustomerTab } from './tables.model';
 import { TablesService } from './tables.service';
 
 export const NO_TABS = 'No tienes cuentas abiertas. Abre una con el nombre del cliente.';
+export const NO_TABS_STAFF = 'No hay cuentas abiertas. Abre una con el nombre del cliente.';
 export const NO_TAB_ORDERS = 'Esta cuenta aún no tiene pedidos en curso.';
 
 /** Etiqueta de la cuenta: "Nombre · Ticket N". */
@@ -26,6 +27,11 @@ export function tabLabel(tab: Pick<CustomerTab, 'customerName' | 'ticketNumber'>
  * total y estado; "Abrir cuenta" pide el nombre y muestra el ticket (CA1). Desde una cuenta se agregan pedidos sin pase
  * QR y cada pedido propio tiene "Listo" (Pendiente o En preparación histórico) y "Entregado" (Listo) (CA2, D63).
  * Reemplaza a "Mis mesas" para el mesero: las mesas fijas y el escáner de QR ya no se muestran (CA3).
+ *
+ * LCV-HU-38 CA4 (D65): el Cajero y el Administrador usan esta misma vista como "Cuentas": todas las cuentas abiertas
+ * (con o sin pedidos), los pedidos de cualquier mesero (`GET /tables/{id}/account`) con su estado como pill de solo
+ * lectura (sin "Listo"/"Entregado": no aplican al Cajero y se mantiene igual para ambos), "Abrir cuenta" y "Agregar
+ * pedido" eligiendo el mesero. Se refresca con `order-changed` (también al abrir una cuenta otro usuario).
  */
 @Component({
   selector: 'app-waiter-tabs',
@@ -42,6 +48,8 @@ export class WaiterTabs {
 
   protected readonly tabs = signal<readonly CustomerTab[]>([]);
   readonly #mine = signal<readonly Order[]>([]);
+  /** Pedidos de la cuenta abierta para Cajero/Administrador (`GET /tables/{id}/account`). */
+  readonly #accountOrders = signal<readonly Order[]>([]);
   protected readonly loading = signal(false);
   /** Diálogo "Abrir cuenta" a la vista. */
   protected readonly opening = signal(false);
@@ -53,7 +61,9 @@ export class WaiterTabs {
   protected readonly busy = signal<ReadonlySet<number>>(new Set());
 
   protected readonly waiterName = computed(() => this.#auth.user()?.fullName ?? '');
-  protected readonly emptyText = NO_TABS;
+  /** HU-38: Cajero y Administrador ven todas las cuentas y no marcan Listo/Entregado. */
+  protected readonly isStaff = computed(() => this.#auth.role() === 'ADMIN' || this.#auth.role() === 'CASHIER');
+  protected readonly emptyText = computed(() => (this.isStaff() ? NO_TABS_STAFF : NO_TABS));
   protected readonly noOrdersText = NO_TAB_ORDERS;
   protected readonly label = tabLabel;
   protected readonly ticket = ticketText;
@@ -70,7 +80,9 @@ export class WaiterTabs {
     return tab ? { id: tab.id, number: 0, label: tabLabel(tab) } : null;
   });
   /** Pedidos en curso de la cuenta abierta (`GET /orders/mine` ya excluye entregados y cancelados). */
-  protected readonly selectedOrders = computed(() => this.#mine().filter((o) => o.tableId === this.selectedId()));
+  protected readonly selectedOrders = computed(() =>
+    this.isStaff() ? this.#accountOrders() : this.#mine().filter((o) => o.tableId === this.selectedId()),
+  );
 
   constructor() {
     void this.load();
@@ -96,12 +108,17 @@ export class WaiterTabs {
   /** "Agregar pedido" desde el ticket recién asignado. */
   protected onAddOrderToNewTab(tab: CustomerTab): void {
     this.opening.set(false);
+    this.#accountOrders.set([]);
     this.selectedId.set(tab.id);
     this.ordering.set(true);
   }
 
   protected openTab(tab: CustomerTab): void {
+    this.#accountOrders.set([]);
     this.selectedId.set(tab.id);
+    if (this.isStaff()) {
+      void this.load();
+    }
   }
 
   protected closeTab(): void {
@@ -169,9 +186,18 @@ export class WaiterTabs {
   protected async load(): Promise<void> {
     this.loading.set(true);
     try {
-      const [tabs, mine] = await Promise.all([this.#tables.tabs(), this.#orders.mine()]);
+      const staff = this.isStaff();
+      const selected = this.selectedId();
+      const [tabs, mine, account] = await Promise.all([
+        this.#tables.tabs(),
+        staff ? Promise.resolve([]) : this.#orders.mine(),
+        staff && selected !== null ? this.#tables.account(selected) : Promise.resolve(null),
+      ]);
       this.tabs.set(tabs);
       this.#mine.set(mine);
+      if (account) {
+        this.#accountOrders.set(account.account.orders);
+      }
     } catch (e) {
       this.#toast.error(problemMessage(e));
     } finally {

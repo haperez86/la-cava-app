@@ -183,7 +183,7 @@ public class OrderService {
             List<OrderItem> ofProduct = saved.stream().filter(i -> i.getProductId().equals(product.getId())).toList();
             itemLots.saveAll(distribute(ofProduct, allocations));
         }
-        notifications.notifyOrderCreated(order.getId(), table.displayNumber());
+        notifications.notifyOrderCreated(order.getId(), table.displayNumber(), table.accountLabel());
         events.publishEvent(changed(order));
         return views.of(order);
     }
@@ -245,8 +245,9 @@ public class OrderService {
         if (order.getStatus() != OrderStatus.READY) {
             throw BusinessException.conflict(ONLY_READY_NOTIFIABLE);
         }
-        int tableNumber = tables.findById(order.getTableId()).orElseThrow().displayNumber();
-        notifications.notifyOrderReady(order.getWaiterId(), order.getId(), tableNumber);
+        DiningTable table = tables.findById(order.getTableId()).orElseThrow();
+        notifications.notifyOrderReady(order.getWaiterId(), order.getId(), table.displayNumber(),
+                table.accountLabel());
     }
 
     /**
@@ -260,6 +261,11 @@ public class OrderService {
                 .orElseThrow(() -> BusinessException.notFound(ORDER_NOT_FOUND));
         OrderView view = advance(order.getId(), OrderStatus.DELIVERED);
         notifications.markOrderRead(order.getId());
+        // HU-38 CA2: si con este quedan entregados todos los pedidos abiertos de la cuenta, avisa a Cajero y Admin.
+        if (!orders.existsByTableIdAndStatusIn(order.getTableId(), MINE_STATUSES)) {
+            DiningTable table = tables.findById(order.getTableId()).orElseThrow();
+            notifications.notifyAccountReady(order.getId(), table.displayNumber(), table.accountLabel());
+        }
         return view;
     }
 
@@ -303,6 +309,8 @@ public class OrderService {
             orders.saveAndFlush(order);
             events.publishEvent(changed(order));
         }
+        // HU-38: la cuenta cobrada ya no está "lista para cobrar": se leen los avisos de sus pedidos.
+        notifications.markOrdersRead(orderIds);
     }
 
     /** {@code order-changed} (HU-13): llega a los conectados solo si la transacción se confirma. */

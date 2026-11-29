@@ -18,7 +18,7 @@
       <b class="crumb">{{ title() }}</b>
       <div class="user" data-testid="user">
         @if (hasBell()) {
-          <app-waiter-bell [kind]="isWaiter() ? 'waiter' : 'kitchen'" [(open)]="bellOpen" />
+          <app-waiter-bell [kind]="bellKind()" [(open)]="bellOpen" />
         }
         <div class="avatar" aria-hidden="true">{{ initials() }}</div>
         <div class="user-info">

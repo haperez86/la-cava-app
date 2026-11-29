@@ -76,7 +76,7 @@ class DashboardIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("CA1 ventas de hoy, pedidos activos, mesas ocupadas y por cobrar con datos mezclados")
+    @DisplayName("CA1 ventas de hoy, pedidos activos, cuentas abiertas y por cobrar con datos mezclados")
     void ca1IndicatorsWithMixedData() throws Exception {
         long t1 = table(1, true);
         long t2 = table(2, true);
@@ -102,14 +102,14 @@ class DashboardIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.salesToday.bills").value(2))
                 .andExpect(jsonPath("$.activeOrders.count").value(4))
                 .andExpect(jsonPath("$.activeOrders.ready").value(1))
-                .andExpect(jsonPath("$.occupiedTables.occupied").value(2))
-                .andExpect(jsonPath("$.occupiedTables.total").value(4))
+                .andExpect(jsonPath("$.occupiedTables").doesNotExist())
+                .andExpect(jsonPath("$.tables").doesNotExist())
                 .andExpect(jsonPath("$.receivable.total").value(121000.0))
-                .andExpect(jsonPath("$.receivable.tables").value(3));
+                .andExpect(jsonPath("$.receivable.accounts").value(3));
     }
 
     @Test
-    @DisplayName("CA1 una mesa desactivada con pedido abierto suma en por cobrar y no en mesas ocupadas (D48)")
+    @DisplayName("CA1 una mesa histórica desactivada con pedido abierto sigue sumando en por cobrar (D48)")
     void ca1InactiveTableCountsAsReceivableNotOccupied() throws Exception {
         table(1, true);
         long inactive = table(2, false);
@@ -117,14 +117,13 @@ class DashboardIntegrationTest extends IntegrationTest {
 
         as("camila", get(DASHBOARD))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.occupiedTables.occupied").value(0))
-                .andExpect(jsonPath("$.occupiedTables.total").value(1))
+                .andExpect(jsonPath("$.openAccounts.count").value(0))
                 .andExpect(jsonPath("$.receivable.total").value(58000.0))
-                .andExpect(jsonPath("$.receivable.tables").value(1));
+                .andExpect(jsonPath("$.receivable.accounts").value(1));
     }
 
     @Test
-    @DisplayName("CA1 sin movimiento todo vale cero y las mesas inactivas no cuentan en el total")
+    @DisplayName("CA1 sin movimiento todo vale cero y no hay cuentas abiertas")
     void ca1EmptyDay() throws Exception {
         table(1, true);
         table(2, false);
@@ -135,26 +134,36 @@ class DashboardIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.salesToday.bills").value(0))
                 .andExpect(jsonPath("$.activeOrders.count").value(0))
                 .andExpect(jsonPath("$.activeOrders.ready").value(0))
-                .andExpect(jsonPath("$.occupiedTables.occupied").value(0))
-                .andExpect(jsonPath("$.occupiedTables.total").value(1))
+                .andExpect(jsonPath("$.openAccounts.count").value(0))
+                .andExpect(jsonPath("$.openAccounts.ready").value(0))
+                .andExpect(jsonPath("$.accounts.length()").value(0))
                 .andExpect(jsonPath("$.receivable.total").value(0))
-                .andExpect(jsonPath("$.receivable.tables").value(0));
+                .andExpect(jsonPath("$.receivable.accounts").value(0));
     }
 
     @Test
-    @DisplayName("CA3 el dashboard incluye el estado de las mesas por número")
-    void ca3TableStates() throws Exception {
-        long occupied = table(1, true);
-        table(2, true);
-        order(occupied, "READY", copa, 1);
+    @DisplayName("HU-38 el dashboard reemplaza las mesas por cuentas abiertas: conteo, con Listo, y lista por nombre y ticket")
+    void hu38OpenAccounts() throws Exception {
+        long ana = tab("Ana Pérez", 7);
+        long luis = tab("Luis Mora", 8);
+        tab("Sin pedidos", 9);
+        long paid = tab("Cobrada", 10);
+        jdbcTemplate.update("UPDATE dining_table SET closed_at = ? WHERE id = ?", Timestamp.from(NOW), paid);
+        table(1, true);
+        order(ana, "READY", copa, 1);
+        order(luis, "PENDING", copa, 2);
 
         as("camila", get(DASHBOARD))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.tables[0].number").value(1))
-                .andExpect(jsonPath("$.tables[0].status").value("OCCUPIED"))
-                .andExpect(jsonPath("$.tables[0].stage").value("READY"))
-                .andExpect(jsonPath("$.tables[1].number").value(2))
-                .andExpect(jsonPath("$.tables[1].status").value("FREE"));
+                .andExpect(jsonPath("$.openAccounts.count").value(3))
+                .andExpect(jsonPath("$.openAccounts.ready").value(1))
+                .andExpect(jsonPath("$.accounts.length()").value(3))
+                .andExpect(jsonPath("$.accounts[0].customerName").value("Ana Pérez"))
+                .andExpect(jsonPath("$.accounts[0].ticketNumber").value(7))
+                .andExpect(jsonPath("$.accounts[0].stage").value("READY"))
+                .andExpect(jsonPath("$.accounts[2].customerName").value("Sin pedidos"))
+                .andExpect(jsonPath("$.activity[?(@.account=='Ana Pérez · Ticket 7')]").isNotEmpty());
+        as("admin", get(DASHBOARD)).andExpect(status().isOk()).andExpect(jsonPath("$.tables").doesNotExist());
     }
 
     @Test
@@ -168,7 +177,7 @@ class DashboardIntegrationTest extends IntegrationTest {
         as("camila", get(DASHBOARD))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activity.length()").value(6))
-                .andExpect(jsonPath("$.activity[0].tableNumber").value(1))
+                .andExpect(jsonPath("$.activity[0].account").value("Mesa 1"))
                 .andExpect(jsonPath("$.activity[0].waiterName").value("Laura Gómez"))
                 .andExpect(jsonPath("$.activity[0].status").value("PENDING"));
     }
@@ -276,6 +285,13 @@ class DashboardIntegrationTest extends IntegrationTest {
                 INSERT INTO product (name, category_id, price, created_at, updated_at)
                 VALUES (?, (SELECT id FROM category LIMIT 1), ?, ?, ?) RETURNING id
                 """, Long.class, name, price, Timestamp.from(NOW), Timestamp.from(NOW));
+    }
+
+    private long tab(String name, long ticket) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO dining_table (kind, customer_name, ticket_number, active, token_rotated_at, created_at)
+                VALUES ('TAB', ?, ?, true, ?, ?) RETURNING id
+                """, Long.class, name, ticket, Timestamp.from(NOW), Timestamp.from(NOW));
     }
 
     private long table(int number, boolean active) {

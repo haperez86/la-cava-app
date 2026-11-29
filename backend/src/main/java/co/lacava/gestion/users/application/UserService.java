@@ -39,6 +39,21 @@ public class UserService {
         this.clock = clock;
     }
 
+    public static final String ROLE_NOT_AVAILABLE = "El perfil Preparación ya no se puede asignar.";
+
+    /**
+     * HU-38 CA1 (D64): el perfil Preparación queda inactivo; no se acepta para usuarios nuevos desde la API (422 en el
+     * campo {@code role}). Los usuarios KITCHEN existentes no se tocan. {@link #create} no lo impone para no romper
+     * datos y pruebas que arman usuarios directamente.
+     */
+    public static void requireAssignableRole(Role role) {
+        if (role == Role.KITCHEN) {
+            throw new BusinessException(org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT,
+                    co.lacava.gestion.shared.error.Problems.VALIDATION, java.util.Map.of("errors",
+                            List.of(new co.lacava.gestion.shared.error.FieldError("role", ROLE_NOT_AVAILABLE))));
+        }
+    }
+
     /** Normaliza el nombre de usuario: sin espacios y en minúsculas. */
     public static String normalizeUsername(String username) {
         return username == null ? "" : username.trim().toLowerCase(Locale.ROOT);

@@ -1,26 +1,25 @@
 import { Component, computed, inject } from '@angular/core';
 import { AuthService } from '../../core/auth/auth.service';
-import { TablesAdmin } from './tables-admin';
-import { TablesBoard } from './tables-board';
 import { WaiterTabs } from './waiter-tabs';
 
 /**
- * `/mesas` (D25). ADMIN gestiona mesas y QR (LCV-HU-07) y ve su estado (LCV-HU-09); el mesero ve "Mis cuentas" (LCV-HU-37, D65:
- * sin mesas fijas ni QR; el código de HU-08 sigue en `waiter-tables.ts` sin enrutar); el cajero ve el estado de las mesas y abre su cuenta (LCV-HU-09).
+ * `/mesas` (D25), acceso "Cuentas" (LCV-HU-38, D65). El mesero ve "Mis cuentas" (LCV-HU-37); el cajero y el administrador usan la misma
+ * vista de cuentas (`app-waiter-tabs`). Las mesas fijas y sus QR quedan ocultos para todos los roles: el código
+ * de `tables-admin` (HU-07), `tables-board` (HU-09) y `waiter-tables` (HU-08) sigue en el repositorio sin enrutar.
  */
 @Component({
   selector: 'app-tables-page',
-  imports: [TablesAdmin, TablesBoard, WaiterTabs],
+  imports: [WaiterTabs],
   template: `
     @switch (role()) {
-      @case ('ADMIN') {
-        <app-tables-admin />
-      }
       @case ('WAITER') {
         <app-waiter-tabs />
       }
+      @case ('ADMIN') {
+        <app-waiter-tabs />
+      }
       @case ('CASHIER') {
-        <app-tables-board />
+        <app-waiter-tabs />
       }
       @default {
         <h2>Mesas</h2>

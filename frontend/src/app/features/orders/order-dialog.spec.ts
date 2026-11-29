@@ -5,8 +5,8 @@ import { ToastService } from '../../core/notifications/toast.service';
 import { formatCop } from '../../shared/pipes/cop-currency.pipe';
 import { Category, Product } from '../menu/product.model';
 import { CATEGORIES_URL, PRODUCTS_URL } from '../menu/products.service';
-import { DiningTable } from '../tables/tables.model';
-import { TABLES_URL } from '../tables/tables.service';
+import { CustomerTab } from '../tables/tables.model';
+import { TABS_URL } from '../tables/tables.service';
 import { Order } from './order.model';
 import {
   ITEM_NOTE_MAX_LENGTH,
@@ -22,7 +22,6 @@ import {
   orderSent,
 } from './order-dialog';
 import { ORDERS_URL, WAITERS_URL } from './orders.service';
-import { freeTable } from '../tables/testing';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -57,10 +56,9 @@ const PRODUCTS: Product[] = [
   product({ id: 6, name: 'Vino caliente', price: 16000, state: 'OUT_OF_SEASON', orderable: false, blockReason: 'Fuera de temporada' }),
 ];
 
-const TABLES: DiningTable[] = [
-  freeTable(13, 3),
-  freeTable(12, 2, false),
-  freeTable(11, 1),
+const TABS: CustomerTab[] = [
+  { id: 13, customerName: 'Luis Mora', ticketNumber: 9, openOrders: 0, total: 0, stage: null, waiterName: null },
+  { id: 11, customerName: 'Ana Pérez', ticketNumber: 7, openOrders: 1, total: 18000, stage: 'PENDING', waiterName: 'Laura Peña' },
 ];
 
 const WAITER_TABLE: OrderTable = { id: 40, number: 4 };
@@ -135,13 +133,13 @@ describe('OrderDialog', () => {
     productsReq.flush({ content: products, page: 0, size: 100, totalElements: products.length, totalPages: 1 });
     http.expectOne(CATEGORIES_URL).flush(CATEGORIES);
     if (mode === 'cashier') {
-      http.expectOne(TABLES_URL).flush(TABLES);
+      http.expectOne(TABS_URL).flush(TABS);
       http.expectOne(WAITERS_URL).flush([
         { id: 7, fullName: 'Mateo Ruiz' },
         { id: 8, fullName: 'Laura Peña' },
       ]);
     } else {
-      http.expectNone(TABLES_URL);
+      http.expectNone(TABS_URL);
       http.expectNone(WAITERS_URL);
     }
     await refresh();
@@ -369,11 +367,11 @@ describe('OrderDialog', () => {
     expect('waiterId' in body).toBe(false);
   });
 
-  it('CA4 the cashier must choose table and waiter: without them nothing is sent', async () => {
+  it('CA4 the cashier must choose account and waiter: without them nothing is sent', async () => {
     await render('cashier');
     expect(text('order-eyebrow')).toBe('Servicio en mesa');
     const tables = Array.from(root.querySelectorAll('#order-table option')).map((o) => o.textContent?.trim());
-    expect(tables).toEqual(['Elige la mesa', 'Mesa 1', 'Mesa 3']);
+    expect(tables).toEqual(['Elige la cuenta', 'Ana Pérez · Ticket 7', 'Luis Mora · Ticket 9']);
     const waiters = Array.from(root.querySelectorAll('#order-waiter option')).map((o) => o.textContent?.trim());
     expect(waiters).toEqual(['Elige el mesero', 'Mateo Ruiz', 'Laura Peña']);
 

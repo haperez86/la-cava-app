@@ -216,7 +216,7 @@ class CustomerTabIntegrationTest extends IntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(csv).contains("REF-1");
         as("admin", get("/api/v1/reports/dashboard"), null).andExpect(status().isOk())
-                .andExpect(jsonPath("$.occupiedTables.total").value(1));
+                .andExpect(jsonPath("$.openAccounts.count").value(0));
         assertThat(table).isPositive();
     }
 

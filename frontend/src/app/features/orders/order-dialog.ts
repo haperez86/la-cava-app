@@ -16,7 +16,8 @@ import { ToastService } from '../../core/notifications/toast.service';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { BlockReason, Category, Product } from '../menu/product.model';
 import { ProductsService } from '../menu/products.service';
-import { DiningTable } from '../tables/tables.model';
+import { CustomerTab } from '../tables/tables.model';
+import { ticketText } from '../tables/open-tab-dialog';
 import { TablesService } from '../tables/tables.service';
 import { CreateOrderItem, CreateOrderRequest, Order, Waiter } from './order.model';
 import { OrdersService } from './orders.service';
@@ -25,7 +26,7 @@ import { OrdersService } from './orders.service';
 export const ITEM_NOTE_MAX_LENGTH = 80;
 /** Observación general del pedido (especificación §3.1). */
 export const ORDER_NOTE_MAX_LENGTH = 140;
-export const TABLE_REQUIRED = 'Elige la mesa.';
+export const TABLE_REQUIRED = 'Elige la cuenta.';
 export const WAITER_REQUIRED = 'Elige el mesero que atiende.';
 /** Mismo texto del 403 del backend cuando el comprobante de la mesa no sirve (D37). */
 export const RESCAN_TABLE = 'Escanea de nuevo el QR de la mesa.';
@@ -145,7 +146,9 @@ export class OrderDialog implements OnInit {
 
   protected readonly products = signal<readonly Product[]>([]);
   protected readonly categories = signal<readonly Category[]>([]);
-  protected readonly tables = signal<readonly DiningTable[]>([]);
+  /** HU-38 (D65): cuentas de cliente abiertas que el staff puede elegir ("Nombre · Ticket N"). */
+  protected readonly tabs = signal<readonly CustomerTab[]>([]);
+  protected readonly tabLabel = (tab: CustomerTab): string => `${tab.customerName} · ${ticketText(tab.ticketNumber)}`;
   protected readonly waiters = signal<readonly Waiter[]>([]);
   protected readonly loading = signal(true);
   protected readonly submitting = signal(false);
@@ -439,12 +442,12 @@ export class OrderDialog implements OnInit {
       const [page, categories, tables, waiters] = await Promise.all([
         this.#products.list({ q: '', categoryId: null, page: 0, size: ORDER_PRODUCTS_PAGE_SIZE }),
         this.#products.categories(),
-        this.picksTable() ? this.#tables.list() : Promise.resolve([]),
+        this.picksTable() ? this.#tables.tabs() : Promise.resolve([]),
         this.picksWaiter() ? this.#orders.waiters() : Promise.resolve([]),
       ]);
       this.products.set(page.content);
       this.categories.set(categories);
-      this.tables.set(tables.filter((t) => t.active).sort((a, b) => a.number - b.number));
+      this.tabs.set([...tables].sort((a, b) => a.ticketNumber - b.ticketNumber));
       this.waiters.set(waiters);
     } catch (e) {
       this.#toast.error(problemMessage(e));

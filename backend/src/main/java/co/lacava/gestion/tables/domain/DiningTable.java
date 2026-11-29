@@ -112,6 +112,16 @@ public class DiningTable {
         return number == null ? 0 : number;
     }
 
+    /** Texto de la cuenta para avisos: "Mesa N" o "Nombre (ticket N)" (HU-38). */
+    public String accountLabel() {
+        return isTab() ? customerName + " (ticket " + ticketNumber + ")" : "Mesa " + displayNumber();
+    }
+
+    /** Texto de la cuenta en pantallas: "Mesa N" o "Nombre · Ticket N" (HU-38). */
+    public String displayLabel() {
+        return isTab() ? customerName + " · Ticket " + ticketNumber : "Mesa " + displayNumber();
+    }
+
     public Long getId() {
         return id;
     }

@@ -1,6 +1,6 @@
 <div class="page-head">
   <div>
-    <h2>Mis cuentas</h2>
+    <h2>{{ isStaff() ? 'Cuentas' : 'Mis cuentas' }}</h2>
     <p class="muted">Hola {{ waiterName() }}. Abre una cuenta con el nombre del cliente y agrégale pedidos.</p>
   </div>
   <button type="button" class="btn primary open-btn" data-testid="open-tab" (click)="openDialog()">＋ Abrir cuenta</button>
@@ -20,12 +20,15 @@
           <span class="pill" data-testid="tab-card-stage">Sin pedidos</span>
         }
         <span class="muted" data-testid="tab-card-orders">{{ ordersLabel(tab.openOrders) }}</span>
+        @if (isStaff() && tab.waiterName) {
+          <span class="muted" data-testid="tab-card-waiter">{{ tab.waiterName }}</span>
+        }
       </span>
       <b class="money" data-testid="tab-card-total">{{ tab.total | cop }}</b>
     </button>
   } @empty {
     @if (!loading()) {
-      <div class="card empty" data-testid="empty">{{ emptyText }}</div>
+      <div class="card empty" data-testid="empty">{{ emptyText() }}</div>
     }
   }
 </div>
@@ -38,10 +41,10 @@
   @if (ordering()) {
     @if (orderTarget(); as target) {
       <app-order-dialog
-        mode="waiter"
-        [passless]="true"
+        [mode]="isStaff() ? 'staff' : 'waiter'"
+        [passless]="!isStaff()"
         [table]="target"
-        [waiterName]="waiterName()"
+        [waiterName]="isStaff() ? '' : waiterName()"
         (created)="onOrderCreated()"
         (closed)="closeOrder()"
       />
@@ -83,7 +86,9 @@
                 <span class="money">{{ item.subtotal | cop }}</span>
               </div>
             }
-            @if (canMarkReady(order)) {
+            @if (isStaff()) {
+              <!-- HU-38: el Cajero y el Administrador solo ven el estado del pedido. -->
+            } @else if (canMarkReady(order)) {
               <button
                 type="button"
                 class="btn primary order-action"

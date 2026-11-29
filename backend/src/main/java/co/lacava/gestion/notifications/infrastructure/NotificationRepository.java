@@ -18,4 +18,9 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update Notification n set n.readAt = :now where n.orderId = :orderId and n.readAt is null")
     int markOrderRead(@Param("orderId") Long orderId, @Param("now") Instant now);
+
+    /** Marca leídos los avisos pendientes de varios pedidos (cobro); no limpia el contexto de persistencia. */
+    @Modifying(flushAutomatically = true)
+    @Query("update Notification n set n.readAt = :now where n.orderId in :orderIds and n.readAt is null")
+    int markOrdersRead(@Param("orderIds") java.util.Collection<Long> orderIds, @Param("now") Instant now);
 }

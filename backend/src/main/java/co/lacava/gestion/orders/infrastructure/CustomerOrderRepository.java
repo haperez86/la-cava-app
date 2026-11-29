@@ -31,6 +31,9 @@ public interface CustomerOrderRepository
     List<CustomerOrder> findForUpdateByTableAndStatus(@Param("tableId") Long tableId,
             @Param("statuses") Collection<OrderStatus> statuses);
 
+    /** {@code true} si la cuenta tiene algún pedido en esos estados (HU-38: aún no está lista para cobrar). */
+    boolean existsByTableIdAndStatusIn(Long tableId, Collection<OrderStatus> statuses);
+
     /** Pedidos cerrados con una factura, del más antiguo al más reciente (detalle de la factura, D47). */
     List<CustomerOrder> findByBillIdOrderByCreatedAtAscIdAsc(Long billId);
 

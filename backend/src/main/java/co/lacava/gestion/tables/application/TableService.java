@@ -6,10 +6,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import co.lacava.gestion.orders.application.OrderChanged;
 import co.lacava.gestion.shared.error.BusinessException;
 import co.lacava.gestion.shared.error.FieldError;
 import co.lacava.gestion.shared.error.Problems;
@@ -33,9 +35,12 @@ public class TableService {
     private final PinAttemptService pinAttempts;
     private final TablePassService passes;
     private final OpenTableOrders openOrders;
+    private final ApplicationEventPublisher events;
 
     public TableService(DiningTableRepository tables, TableTokenService tokens, Clock clock,
-            PinAttemptService pinAttempts, TablePassService passes, OpenTableOrders openOrders) {
+            PinAttemptService pinAttempts, TablePassService passes, OpenTableOrders openOrders,
+            ApplicationEventPublisher events) {
+        this.events = events;
         this.tables = tables;
         this.tokens = tokens;
         this.clock = clock;
@@ -73,6 +78,9 @@ public class TableService {
             throw invalidName(CUSTOMER_TOO_LONG);
         }
         DiningTable saved = tables.save(DiningTable.tab(name, tables.nextTicketNumber(), clock.instant()));
+        // HU-38: las pantallas de Cuentas y Caja de los demás se refrescan con el mismo `order-changed` (sin pedido ni
+        // estado: solo `tableId`); llega a los conectados únicamente si la transacción se confirma.
+        events.publishEvent(new OrderChanged(null, saved.getId(), null));
         return new TabView(saved.getId(), saved.getCustomerName(), saved.getTicketNumber(), 0, BigDecimal.ZERO, null,
                 null);
     }

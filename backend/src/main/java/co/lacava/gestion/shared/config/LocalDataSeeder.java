@@ -6,10 +6,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,8 +33,6 @@ import co.lacava.gestion.shared.error.BusinessException;
 import co.lacava.gestion.shared.error.InvalidFieldsException;
 import co.lacava.gestion.tables.application.TabView;
 import co.lacava.gestion.tables.application.TableService;
-import co.lacava.gestion.tables.application.TableStatus;
-import co.lacava.gestion.tables.application.TableView;
 import co.lacava.gestion.users.application.UserService;
 import co.lacava.gestion.users.domain.AppUser;
 import co.lacava.gestion.users.domain.Role;
@@ -44,8 +40,8 @@ import co.lacava.gestion.users.domain.Role;
 /**
  * Datos de ejemplo del perfil {@code local}: usuarios de la demo con contraseña {@code <usuario>123} y productos de la
  * carta con lotes de fechas relativas al {@code Clock} (incluido uno vencido). Idempotente: un producto que ya existe
- * (por nombre) no se vuelve a crear ni recibe lotes. También crea las mesas 1 a 12 (con token QR y PIN) que falten y,
- * si aún no hay ningún pedido, unos pedidos {@code PENDING} en las mesas 2, 5 y 8 creados con {@link OrderService}
+ * (por nombre) no se vuelve a crear ni recibe lotes. No crea mesas fijas ni usuarios de Preparación (HU-38, D64 y D65) y,
+ * si aún no hay ningún pedido, unos pedidos {@code PENDING} en cuentas de cliente creados con {@link OrderService}
  * (consumen lotes en FEFO como un pedido real).
  * Solo siembra si la base de datos está en esta máquina (P2): las claves son predecibles.
  */
@@ -56,7 +52,6 @@ class LocalDataSeeder implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(LocalDataSeeder.class);
     private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "::1", "[::1]");
     private static final String POSTGRES_PREFIX = "jdbc:postgresql:";
-    private static final int SAMPLE_TABLES = 12;
 
     private final UserService users;
     private final ProductService products;
@@ -98,16 +93,14 @@ class LocalDataSeeder implements ApplicationRunner {
         seedUser("camila", "Camila Torres", Role.CASHIER);
         seedUser("laura", "Laura Gómez", Role.WAITER);
         seedUser("andres", "Andrés Rojas", Role.WAITER);
-        seedUser("jorge", "Jorge Ruiz", Role.KITCHEN);
         seedProducts();
-        seedTables();
         seedOrders();
         seedBills();
     }
 
     /**
      * Turno de caja abierto y tres facturas del día (docs/02, D47), creadas con {@link OrderService} y
-     * {@link BillingService#pay} como un cobro real (efectivo, datáfono y transferencia) en las mesas libres 1, 3 y 4.
+     * {@link BillingService#pay} como un cobro real (efectivo, datáfono y transferencia) en cuentas de cliente (HU-38).
      * Solo si aún no hay ninguna factura; si ya hay un turno abierto lo reutiliza.
      */
     private void seedBills() {
@@ -119,20 +112,18 @@ class LocalDataSeeder implements ApplicationRunner {
         if (adminId == null || cashierId == null) {
             return;
         }
-        Map<Integer, TableView> tableByNumber = tables.list().stream()
-                .collect(Collectors.toMap(TableView::number, t -> t, (a, b) -> a));
         try {
             if (cash.current().isEmpty()) {
                 cash.open(BigDecimal.valueOf(200000), adminId);
             }
-            seedBill(tableByNumber.get(1), "laura", cashierId, adminId,
+            seedBill("Ana Pérez", "laura", cashierId, adminId,
                     new PayCommand(PaymentMethod.CASH, BigDecimal.valueOf(100000), null, null, "Ana Pérez",
                             "1032456789", null),
                     item("Tabla La Cava", 1, null), item("Copa de vino tinto", 2, null));
-            seedBill(tableByNumber.get(3), "andres", cashierId, adminId,
+            seedBill("Sofía Ramírez", "andres", cashierId, adminId,
                     new PayCommand(PaymentMethod.CARD, null, "845921", null, null, null, null),
                     item("Cóctel de frutos rojos", 2, null), item("Agua", 1, null));
-            seedBill(tableByNumber.get(4), "laura", cashierId, adminId,
+            seedBill("Restaurante Los Andes", "laura", cashierId, adminId,
                     new PayCommand(PaymentMethod.TRANSFER, null, null, "TRF-20261128-0457",
                             "Restaurante Los Andes", "900123456-7", "compras@losandes.co"),
                     item("Vino botella", 1, null), item("Postre de la casa", 2, null));
@@ -142,16 +133,19 @@ class LocalDataSeeder implements ApplicationRunner {
         }
     }
 
-    private void seedBill(TableView table, String waiter, long cashierId, long adminId, PayCommand payment,
+    private void seedBill(String customer, String waiter, long cashierId, long adminId, PayCommand payment,
             NewOrder.Item... lines) {
         Long waiterId = users.findByUsername(waiter).map(AppUser::getId).orElse(null);
-        if (table == null || table.status() != TableStatus.FREE || waiterId == null
-                || Arrays.asList(lines).contains(null)) {
-            log.warn("No se crea una factura de ejemplo: falta la mesa libre, el mesero o un producto.");
+        if (waiterId == null || Arrays.asList(lines).contains(null)) {
+            log.warn("No se crea una factura de ejemplo: falta el mesero o un producto.");
             return;
         }
-        orders.create(new NewOrder(table.id(), waiterId, List.of(lines), null, null), adminId, Role.ADMIN);
-        billing.pay(table.id(), payment, cashierId);
+        TabView tab = tables.openTab(customer);
+        if (tab == null) {
+            return;
+        }
+        orders.create(new NewOrder(tab.id(), waiterId, List.of(lines), null, null), adminId, Role.ADMIN);
+        billing.pay(tab.id(), payment, cashierId);
     }
 
     /**
@@ -163,18 +157,20 @@ class LocalDataSeeder implements ApplicationRunner {
             return;
         }
         long adminId = users.findByUsername("admin").map(AppUser::getId).orElseThrow();
-        Map<Integer, Long> tableIds = tables.list().stream()
-                .collect(Collectors.toMap(TableView::number, TableView::id, (a, b) -> a));
-        seedOrder(tableIds.get(2), "laura", null, adminId,
-                item("Tabla La Cava", 1, "Sin aceitunas"), item("Copa de vino tinto", 2, null));
-        seedOrder(tableIds.get(5), "andres", "Cumpleaños: el postre con vela", adminId,
-                item("Limonada natural", 2, "Poca azúcar"), item("Postre de la casa", 1, null));
-        seedOrder(tableIds.get(8), "laura", null, adminId,
-                item("Vino botella", 1, null), item("Agua", 2, null));
-        // HU-35: cuenta de cliente (sin mesa ni QR) con un pedido de ejemplo.
-        TabView tab = tables.openTab("Carlos Mejía");
-        seedOrder(tab == null ? null : tab.id(), "andres", null, adminId,
+        // HU-38: los pedidos de ejemplo viven en cuentas de cliente (sin mesas fijas ni QR).
+        seedOrder(openTab("Carlos Mejía"), "andres", null, adminId,
                 item("Limonada natural", 1, null), item("Tabla La Cava", 1, null));
+        seedOrder(openTab("Sofía Ramírez"), "laura", null, adminId,
+                item("Tabla La Cava", 1, "Sin aceitunas"), item("Copa de vino tinto", 2, null));
+        seedOrder(openTab("Mateo Cruz"), "andres", "Cumpleaños: el postre con vela", adminId,
+                item("Limonada natural", 2, "Poca azúcar"), item("Postre de la casa", 1, null));
+        seedOrder(openTab("Valentina Ortiz"), "laura", null, adminId,
+                item("Vino botella", 1, null), item("Agua", 2, null));
+    }
+
+    private Long openTab(String customer) {
+        TabView tab = tables.openTab(customer);
+        return tab == null ? null : tab.id();
     }
 
     private void seedOrder(Long tableId, String waiter, String note, long adminId, NewOrder.Item... lines) {
@@ -195,15 +191,6 @@ class LocalDataSeeder implements ApplicationRunner {
         return products.findByName(productName)
                 .map(p -> new NewOrder.Item(p.id(), quantity, note))
                 .orElse(null);
-    }
-
-    /** 12 mesas (docs/02, "Datos de ejemplo"); una mesa que ya existe (por número) no se toca. */
-    private void seedTables() {
-        for (int number = 1; number <= SAMPLE_TABLES; number++) {
-            if (!tables.existsByNumber(number)) {
-                tables.create(number);
-            }
-        }
     }
 
     /** Productos de la demo (demo/index.html y docs/02, "Datos de ejemplo"). Lotes: {cantidad, días desde hoy}. */
