@@ -64,7 +64,7 @@ erDiagram
 `id`, `name` varchar(40) (único sin distinguir mayúsculas), `active` boolean. Sembrada con Merma, Producto dañado, Consumo interno y Ajuste (HU-25, D53). Un tipo con movimientos no se elimina, solo se desactiva.
 
 ### dining_table
-`id`, `number` integer único, `qr_token` varchar(64) único (HMAC), `pin` char(4), `active` boolean, `token_rotated_at`.
+`id`, `kind` (`TABLE`/`TAB`, por defecto `TABLE`; V12, D62), `number` integer único, `qr_token` varchar(64) único (HMAC), `pin` char(4), `active` boolean, `token_rotated_at`, `customer_name` varchar(80), `ticket_number` bigint único (de la secuencia continua `tab_ticket_seq`), `closed_at` timestamptz. `number`, `qr_token` y `pin` son nulos solo en `TAB`; `customer_name` y `ticket_number` son obligatorios solo en `TAB` (CHECK `ck_dining_table_by_kind`). Una cuenta de cliente (`TAB`, D61) se cierra al cobrarla (`closed_at`). Los nombres internos (`table`, `tableId`) se conservan.
 
 ### customer_order
 | Columna | Tipo | Reglas |

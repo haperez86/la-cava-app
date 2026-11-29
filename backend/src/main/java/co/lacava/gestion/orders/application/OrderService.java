@@ -69,6 +69,7 @@ public class OrderService {
     public static final String WAITER_INVALID = "El mesero no existe o no está activo.";
     public static final String SCAN_AGAIN = "Escanea de nuevo el QR de la mesa.";
     public static final String TABLE_NOT_FOUND = "La mesa no existe.";
+    public static final String TAB_CLOSED = "La cuenta ya fue cobrada.";
     public static final String ORDER_NOT_FOUND = "El pedido no existe.";
     public static final String PRODUCT_NOT_FOUND = "El producto no existe.";
     public static final int CANCEL_REASON_MAX = 120;
@@ -130,17 +131,20 @@ public class OrderService {
         long waiterId;
         if (actorRole == Role.WAITER) {
             table = tables.findById(data.tableId)
-                    .filter(t -> passes.verify(request.tableCode(), t, actorId))
+                    .filter(t -> t.isTab() || passes.verify(request.tableCode(), t, actorId))
                     .orElseThrow(() -> new BusinessException(HttpStatus.FORBIDDEN, SCAN_AGAIN));
             waiterId = actorId;
         } else if (actorRole == Role.ADMIN || actorRole == Role.CASHIER) {
             waiterId = activeWaiter(request.waiterId()).getId();
             table = tables.findById(data.tableId).orElseThrow(() -> BusinessException.notFound(TABLE_NOT_FOUND));
             if (!table.isActive()) {
-                throw BusinessException.rule("La mesa " + table.getNumber() + " está inactiva.");
+                throw BusinessException.rule("La mesa " + table.displayNumber() + " está inactiva.");
             }
         } else {
             throw new AccessDeniedException("Rol sin permiso para crear pedidos: " + actorRole);
+        }
+        if (table.isClosed()) {
+            throw BusinessException.conflict(TAB_CLOSED);
         }
 
         // Cantidad pedida por producto, en orden ascendente de productId (D33).
@@ -179,7 +183,7 @@ public class OrderService {
             List<OrderItem> ofProduct = saved.stream().filter(i -> i.getProductId().equals(product.getId())).toList();
             itemLots.saveAll(distribute(ofProduct, allocations));
         }
-        notifications.notifyOrderCreated(order.getId(), table.getNumber());
+        notifications.notifyOrderCreated(order.getId(), table.displayNumber());
         events.publishEvent(changed(order));
         return views.of(order);
     }
@@ -239,7 +243,7 @@ public class OrderService {
         if (order.getStatus() != OrderStatus.READY) {
             throw BusinessException.conflict(ONLY_READY_NOTIFIABLE);
         }
-        int tableNumber = tables.findById(order.getTableId()).orElseThrow().getNumber();
+        int tableNumber = tables.findById(order.getTableId()).orElseThrow().displayNumber();
         notifications.notifyOrderReady(order.getWaiterId(), order.getId(), tableNumber);
     }
 

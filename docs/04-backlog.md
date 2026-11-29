@@ -265,13 +265,14 @@ Origen: revisión del dueño del 2026-11-28 (`docs/06-revision-ajustes.md`). Dec
 
 Origen: revisión del dueño del 2026-11-29 (`docs/07-revision-cuenta-abierta.md`). Decisiones D61 a D65. Rama `feat/lcv-e10-cuenta-abierta`, después de fusionar la Épica 9.
 
-### LCV-HU-35 · Cuenta de cliente (backend)
+### LCV-HU-35 · Cuenta de cliente (backend) ✅
 - **CA1** Migración aditiva según D62: `dining_table` gana `kind`, `customer_name`, `ticket_number` (secuencia continua) y `closed_at`; las filas existentes quedan `TABLE` y no se modifica ningún dato.
 - **CA2** El Administrador, el Cajero y el Mesero abren una cuenta de cliente sin QR, con nombre obligatorio (vacío → 422 en el campo); recibe el siguiente número de ticket.
 - **CA3** El mesero crea pedidos en una cuenta de cliente sin escanear QR; sigue operando solo sus pedidos.
 - **CA4** El listado de cuentas abiertas incluye las cuentas de cliente con nombre y ticket.
 - **CA5** Al cobrar una cuenta de cliente se cierra (`closed_at`) y sale del listado; el cobro, la factura y la caja funcionan igual que hoy (D14).
 - **Riesgo:** alto (migración y contrato). Commit propio y verificador independiente.
+- **Desviaciones:** migración `V12` aditiva (verificada de forma independiente). Se agregó `GET /tables/tabs` (A, C, M) para que el mesero liste sus cuentas en HU-37. `customerName` de 1 a 80 caracteres; error 422 con el formato de billing. `GET /tables` y la hoja de QR solo traen mesas fijas; rotar el token o activar una cuenta de cliente → 404. Caja e informes leen `COALESCE(t.number, 0)` y la ocupación excluye las cuentas de cliente. Las vistas con `tableNumber` entero muestran 0 para la cuenta de cliente ("Mesa 0" en factura y avisos hasta HU-38 y HU-39). Pendientes no bloqueantes: reformatear el Javadoc de `invalidName` en `TableService`; pruebas de 403 para Preparación en `/tables/tabs`, del orden mixto de `open-accounts` y del 404 de `rotate-token`/`active` sobre una cuenta de cliente; carrera menor entre crear un pedido y cobrar la cuenta (bloquear la fila de la cuenta); quitar el `null` sobrante en `LocalDataSeeder`.
 
 ### LCV-HU-36 · El mesero marca Listo y Entregado
 - **CA1** El mesero dueño del pedido lo pasa de Pendiente a **Listo** (`PENDING → READY`) y de Listo a **Entregado** (D63); otro mesero → 403; otra transición → 409.

@@ -33,6 +33,7 @@ import co.lacava.gestion.orders.application.NewOrder;
 import co.lacava.gestion.orders.application.OrderService;
 import co.lacava.gestion.shared.error.BusinessException;
 import co.lacava.gestion.shared.error.InvalidFieldsException;
+import co.lacava.gestion.tables.application.TabView;
 import co.lacava.gestion.tables.application.TableService;
 import co.lacava.gestion.tables.application.TableStatus;
 import co.lacava.gestion.tables.application.TableView;
@@ -170,6 +171,10 @@ class LocalDataSeeder implements ApplicationRunner {
                 item("Limonada natural", 2, "Poca azúcar"), item("Postre de la casa", 1, null));
         seedOrder(tableIds.get(8), "laura", null, adminId,
                 item("Vino botella", 1, null), item("Agua", 2, null));
+        // HU-35: cuenta de cliente (sin mesa ni QR) con un pedido de ejemplo.
+        TabView tab = tables.openTab("Carlos Mejía");
+        seedOrder(tab == null ? null : tab.id(), "andres", null, adminId,
+                item("Limonada natural", 1, null), item("Tabla La Cava", 1, null));
     }
 
     private void seedOrder(Long tableId, String waiter, String note, long adminId, NewOrder.Item... lines) {

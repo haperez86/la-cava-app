@@ -22,10 +22,12 @@ import co.lacava.gestion.shared.error.InvalidFieldsException;
 import co.lacava.gestion.shared.security.CurrentUser;
 import co.lacava.gestion.tables.api.TableRequests.ActiveRequest;
 import co.lacava.gestion.tables.api.TableRequests.CreateTableRequest;
+import co.lacava.gestion.tables.api.TableRequests.OpenTabRequest;
 import co.lacava.gestion.tables.api.TableRequests.ResolveRequest;
 import co.lacava.gestion.tables.application.QrSheetEntry;
 import co.lacava.gestion.tables.application.ResolvedTable;
 import co.lacava.gestion.tables.application.TableAccount;
+import co.lacava.gestion.tables.application.TabView;
 import co.lacava.gestion.tables.application.TableService;
 import co.lacava.gestion.tables.application.TableView;
 import io.swagger.v3.oas.annotations.Operation;
@@ -57,6 +59,22 @@ class TableController {
     @Operation(summary = "Crea una mesa con token HMAC y PIN de 4 dígitos")
     TableView create(@Valid @RequestBody CreateTableRequest request) {
         return tableService.create(request.number());
+    }
+
+    @PostMapping("/tabs")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER', 'WAITER')")
+    @Operation(summary = "Abre una cuenta de cliente sin QR (D61): customerName obligatorio (1 a 80, 422 en el campo); "
+            + "devuelve id, nombre y el siguiente ticket")
+    TabView openTab(@RequestBody OpenTabRequest request) {
+        return tableService.openTab(request.customerName());
+    }
+
+    @GetMapping("/tabs")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER', 'WAITER')")
+    @Operation(summary = "Cuentas de cliente abiertas (sin cobrar) por ticket, con pedidos abiertos y total")
+    List<TabView> openTabs() {
+        return tableService.openTabs();
     }
 
     @PatchMapping("/{id}/active")

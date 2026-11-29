@@ -49,7 +49,7 @@ public class ReportQueries {
                 SELECT COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM customer_order o
                                                        WHERE o.table_id = t.id AND o.status IN %s)),
                        COUNT(*)
-                  FROM dining_table t WHERE t.active
+                  FROM dining_table t WHERE t.active AND t.kind = 'TABLE'
                 """.formatted(OPEN), (rs, i) -> new TableOccupancy(rs.getLong(1), rs.getLong(2)));
     }
 
@@ -132,7 +132,7 @@ public class ReportQueries {
     /** Facturas de {@code [from, to)}, de la más reciente a la más antigua. */
     public List<BillLine> billsDetail(Instant from, Instant to) {
         return jdbc.query("""
-                SELECT b.number, b.created_at, t.number AS table_number, u.full_name, b.payment_method, b.total
+                SELECT b.number, b.created_at, COALESCE(t.number, 0) AS table_number, u.full_name, b.payment_method, b.total
                   FROM bill b JOIN dining_table t ON t.id = b.table_id JOIN app_user u ON u.id = b.cashier_id
                  WHERE b.created_at >= ? AND b.created_at < ?
                  ORDER BY b.created_at DESC, b.id DESC
@@ -145,7 +145,7 @@ public class ReportQueries {
     /** Facturas de {@code [from, to)} para el CSV de ventas (D60), de la más antigua a la más reciente. */
     public List<SalesRow> salesRows(Instant from, Instant to) {
         return jdbc.query("""
-                SELECT b.number, b.created_at, t.number AS table_number,
+                SELECT b.number, b.created_at, COALESCE(t.number, 0) AS table_number,
                        (SELECT string_agg(DISTINCT w.full_name, ', ')
                           FROM customer_order o JOIN app_user w ON w.id = o.waiter_id
                          WHERE o.bill_id = b.id) AS waiters,
