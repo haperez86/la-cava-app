@@ -16,6 +16,37 @@ HEALTH_URL="http://127.0.0.1:$PORT/api/v1/health"
 
 log() { echo "[$APP] $*"; }
 
+# This script is installed as a pinned installer (root:root) and sudoers allows it only for lacava/8081: refuse anything else.
+if [[ "$APP" != "lacava" || "$PORT" != "8081" ]]; then
+  log "Error: este instalador solo acepta la app 'lacava' y el puerto 8081."
+  exit 1
+fi
+
+# The package must be a regular file (not a symlink) that the sudo caller owns and that lives under the caller's home
+# or in a mktemp directory (/tmp/tmp.*). Without sudo (tests, root console) only the regular-file check applies.
+validate_package() {
+  local pkg="$1" real dir owner home
+  if [[ -L "$pkg" || ! -f "$pkg" ]]; then
+    log "Error: el paquete debe ser un archivo regular (no un enlace simbólico): $pkg"
+    return 1
+  fi
+  dir="$(cd "$(dirname "$pkg")" && pwd -P)" || return 1
+  real="$dir/$(basename "$pkg")"
+  if [[ -n "${SUDO_USER:-}" && "$SUDO_USER" != root ]]; then
+    owner="$(stat -c '%U' "$real" 2>/dev/null || echo desconocido)"
+    home="$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6 || true)"
+    if [[ "$owner" != "$SUDO_USER" ]]; then
+      log "Error: el paquete debe pertenecer a $SUDO_USER (es de $owner)."
+      return 1
+    fi
+    case "$real" in
+      "${home:-/nonexistent}"/*|"${PKG_TMP_ROOT:-/tmp}"/tmp.*/*) ;;
+      *) log "Error: el paquete debe estar bajo el home de $SUDO_USER o en un directorio mktemp: $real"; return 1 ;;
+    esac
+  fi
+}
+validate_package "$PACKAGE" || exit 1
+
 # A failed restart (bad .env, unit error) must not abort the script under set -e: the health check then fails
 # and the rollback runs.
 restart_service() {
@@ -68,7 +99,11 @@ fix_permissions() {
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-tar -xzf "$PACKAGE" -C "$work"
+tar --no-same-owner --no-same-permissions -xzf "$PACKAGE" -C "$work"
+if [[ -n "$(find "$work" -type l -print -quit)" ]]; then
+  log "Error: el paquete contiene enlaces simbólicos (app.jar, VERSION, dist o cualquier otro)."
+  exit 1
+fi
 release="$(find "$work" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
 if [[ -z "$release" || ! -f "$release/app.jar" || ! -f "$release/dist/index.html" || ! -f "$release/VERSION" ]]; then
   log "Error: el paquete no trae app.jar, dist/index.html y VERSION."

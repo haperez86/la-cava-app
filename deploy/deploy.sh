@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploys a release package built by build-release.sh (LCV-HU-44, D69). Runs on the developer PC.
 # Usage: deploy/deploy.sh deploy/apps/lacava.conf deploy/out/lacava-<version>.tar.gz
-# It uploads the package with scp and runs remote-install.sh on the server, which keeps the previous version,
+# It uploads the package with scp and runs the pinned installer (/opt/deploy/remote-install-<app>) with sudo on the server, which keeps the previous version,
 # copies the jar and the dist, restarts the service, waits for /api/v1/health and rolls back if it fails.
 # It NEVER builds on the server: with 4 apps running, Maven and Angular can exhaust the RAM.
 set -euo pipefail
@@ -26,15 +26,22 @@ if [[ "$file" != "$APP_NAME-"*.tar.gz ]]; then
   exit 1
 fi
 SSH_PORT="${SSH_PORT:-22}"
-remote_dir="/tmp/deploy-$APP_NAME"
+# Pinned installer (root:root, not editable by the deploy user). Install it once from deploy/remote-install.sh
+# (see docs/08-despliegue.md, section 2.4). sudoers only allows: /opt/deploy/remote-install-lacava lacava 8081 *
+INSTALLER="${DEPLOY_INSTALLER:-/opt/deploy/remote-install-$APP_NAME}"
 
 echo "==> Subiendo $file a $DEPLOY_HOST"
-ssh -p "$SSH_PORT" "$DEPLOY_HOST" "rm -rf '$remote_dir' && mkdir -p '$remote_dir'"
+remote_dir="$(ssh -p "$SSH_PORT" "$DEPLOY_HOST" "mktemp -d")"
+# Must be exactly one absolute line: it is later used in rm -rf on the server.
+if [[ -z "$remote_dir" || "$remote_dir" != /* || "$remote_dir" == "/" || "$remote_dir" =~ [[:cntrl:]] ]]; then
+  echo "Error: el directorio temporal remoto no es válido." >&2
+  exit 1
+fi
+cleanup_remote() { ssh -p "$SSH_PORT" "$DEPLOY_HOST" "rm -rf '$remote_dir'" >/dev/null 2>&1 || true; }
+trap cleanup_remote EXIT
 scp -P "$SSH_PORT" "$PACKAGE" "$DEPLOY_HOST:$remote_dir/$file"
 
 echo "==> Instalando en el servidor"
 # -t: sudo can ask for the password of the deploy user.
-ssh -t -p "$SSH_PORT" "$DEPLOY_HOST" \
-  "cd '$remote_dir' && tar -xzf '$file' --wildcards '*/remote-install.sh' --strip-components=1 \
-   && sudo bash ./remote-install.sh '$APP_NAME' '$PORT' '$remote_dir/$file'; rc=\$?; rm -rf '$remote_dir'; exit \$rc"
+ssh -t -p "$SSH_PORT" "$DEPLOY_HOST" "sudo '$INSTALLER' '$APP_NAME' '$PORT' '$remote_dir/$file'"
 echo "==> Despliegue de $file terminado"

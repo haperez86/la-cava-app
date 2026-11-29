@@ -165,13 +165,55 @@ done
 check "VERSION is the short commit" bash -c "tar -xzOf '$SCRATCH/out/lacava-$short.tar.gz' 'lacava-$short/VERSION' | grep -qx '$short'"
 
 begin "deploy.sh uploads and installs, never builds"
-fake ssh 'echo "ssh $*" >> "$DEPLOY_LOG"'
+fake ssh 'echo "ssh $*" >> "$DEPLOY_LOG"; case "$*" in *mktemp*) echo /tmp/tmp.fakeRemote;; esac'
 fake scp 'echo "scp $*" >> "$DEPLOY_LOG"'
 export DEPLOY_LOG="$SCRATCH/deploy.log"; : > "$DEPLOY_LOG"
 check "deploy.sh exits 0 (fake ssh/scp)" env PATH="$FAKES:$PATH" bash "$DEPLOY_DIR/deploy.sh" "$conf" "$SCRATCH/lacava-v1.tar.gz"
-check "runs remote-install with app and port" contains "$DEPLOY_LOG" "sudo bash ./remote-install.sh 'lacava' '8081'"
+check "runs the pinned installer with app and port" contains "$DEPLOY_LOG" "sudo '/opt/deploy/remote-install-lacava' 'lacava' '8081'"
+check "no sudo bash of a script from /tmp" bash -c "! grep -qE 'sudo bash|/tmp/deploy-' '$DEPLOY_DIR/deploy.sh'"
+check "remote dir comes from mktemp -d" contains "$DEPLOY_LOG" "mktemp -d"
+begin "deploy.sh uploads and installs, never builds"
 check "no maven or npm in deploy.sh" bash -c "! grep -qE 'mvnw|npm ' '$DEPLOY_DIR/deploy.sh'"
 check "no Proto leftovers in the deploy files" bash -c "! grep -rilE 'protosport|proto_inventario|/opt/proto|proto.conf' '$DEPLOY_DIR/apps' '$DEPLOY_DIR/env' '$DEPLOY_DIR/systemd' '$DEPLOY_DIR/nginx/site.conf.template' '$DEPLOY_DIR/render.sh' '$DEPLOY_DIR/build-release.sh' '$DEPLOY_DIR/remote-install.sh' '$DEPLOY_DIR/deploy.sh'"
+
+check "cleanup of the remote dir is trapped" bash -c "grep -q 'trap cleanup_remote EXIT' '$DEPLOY_DIR/deploy.sh'"
+: > "$DEPLOY_LOG"
+fake ssh 'echo "ssh $*" >> "$DEPLOY_LOG"; case "$*" in *mktemp*) printf "/tmp/a
+/tmp/b
+";; esac'
+check "invalid remote dir (two lines) is rejected" bash -c "! env PATH='$FAKES:$PATH' bash '$DEPLOY_DIR/deploy.sh' '$conf' '$SCRATCH/lacava-v1.tar.gz'"
+check "nothing uploaded after an invalid remote dir" bash -c "! grep -q '^scp' '$DEPLOY_LOG'"
+fake ssh 'echo "ssh $*" >> "$DEPLOY_LOG"; case "$*" in *mktemp*) echo relative/dir;; esac'
+check "relative remote dir is rejected" bash -c "! env PATH='$FAKES:$PATH' bash '$DEPLOY_DIR/deploy.sh' '$conf' '$SCRATCH/lacava-v1.tar.gz'"
+fake ssh 'echo "ssh $*" >> "$DEPLOY_LOG"; case "$*" in *mktemp*) echo /tmp/tmp.fakeRemote;; esac'
+fake scp 'exit 1'
+: > "$DEPLOY_LOG"
+check "failed scp makes deploy.sh fail" bash -c "! env PATH='$FAKES:$PATH' bash '$DEPLOY_DIR/deploy.sh' '$conf' '$SCRATCH/lacava-v1.tar.gz'"
+check "remote dir is removed even if scp fails" contains "$DEPLOY_LOG" "rm -rf '/tmp/tmp.fakeRemote'"
+
+begin "angular.json keeps inlineCritical disabled in configurations.production (CSP script-src 'self')"
+check "production configuration has optimization.styles.inlineCritical false" node -e "
+const c=require(process.argv[1]);const p=c.projects.frontend.architect.build.configurations.production;
+process.exit(p.optimization&&p.optimization.styles&&p.optimization.styles.inlineCritical===false?0:1)" "$DEPLOY_DIR/../frontend/angular.json"
+
+begin "remote-install.sh hardening"
+make_package "$SCRATCH" lacava vh1
+check "other app is rejected" bash -c "! env PATH='$FAKES:$PATH' bash '$DEPLOY_DIR/remote-install.sh' otra 8081 '$SCRATCH/lacava-vh1.tar.gz'"
+check "other port is rejected" bash -c "! env PATH='$FAKES:$PATH' bash '$DEPLOY_DIR/remote-install.sh' lacava 8080 '$SCRATCH/lacava-vh1.tar.gz'"
+ln -sf "$SCRATCH/lacava-vh1.tar.gz" "$SCRATCH/lacava-link.tar.gz" 2>/dev/null || true
+if [[ -L "$SCRATCH/lacava-link.tar.gz" ]]; then can_symlink=1; else can_symlink=0; echo "  skip symlink checks: this shell cannot create symlinks (Windows without privileges)"; fi
+(( can_symlink == 0 )) || check "symlink package is rejected" bash -c "! env PATH='$FAKES:$PATH' bash '$DEPLOY_DIR/remote-install.sh' lacava 8081 '$SCRATCH/lacava-link.tar.gz'"
+me="$(id -un)"
+check "package under mktemp owned by the sudo caller is accepted" env PATH="$FAKES:$PATH" SUDO_USER="$me" bash "$DEPLOY_DIR/remote-install.sh" lacava 8081 "$SCRATCH/lacava-vh1.tar.gz"
+check "package outside home and mktemp is rejected" bash -c "! env PATH='$FAKES:$PATH' SUDO_USER='$me' PKG_TMP_ROOT=/nonexistent bash '$DEPLOY_DIR/remote-install.sh' lacava 8081 '$SCRATCH/lacava-vh1.tar.gz'"
+check "package owned by someone else is rejected" bash -c "! env PATH='$FAKES:$PATH' SUDO_USER=nobody-such-user bash '$DEPLOY_DIR/remote-install.sh' lacava 8081 '$SCRATCH/lacava-vh1.tar.gz'"
+if (( can_symlink == 1 )); then
+  mkdir -p "$SCRATCH/stage-sym/lacava-sym/dist"; echo jar > "$SCRATCH/stage-sym/lacava-sym/app.jar"; echo "<html></html>" > "$SCRATCH/stage-sym/lacava-sym/dist/index.html"
+  ln -s "$DEPLOY_DIR/remote-install.sh" "$SCRATCH/stage-sym/lacava-sym/VERSION"
+  tar -czf "$SCRATCH/lacava-sym.tar.gz" -C "$SCRATCH/stage-sym" lacava-sym
+  check "package with a symlink inside is rejected" bash -c "! env PATH='$FAKES:$PATH' bash '$DEPLOY_DIR/remote-install.sh' lacava 8081 '$SCRATCH/lacava-sym.tar.gz' >'$SCRATCH/sym.out' 2>&1"
+  check "names the symlink problem" contains "$SCRATCH/sym.out" "enlaces simbólicos"
+fi
 
 echo
 echo "Resultado: $passed ok, $failed fallidas"
