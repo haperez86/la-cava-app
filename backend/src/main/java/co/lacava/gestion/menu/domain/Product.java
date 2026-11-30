@@ -42,6 +42,18 @@ public class Product {
     @Column(name = "min_stock", nullable = false)
     private int minStock;
 
+    @Column(name = "control_unit", nullable = false, length = 30)
+    private String controlUnit = "UNIDAD";
+
+    @Column(name = "purchase_presentation", length = 80)
+    private String purchasePresentation;
+
+    @Column(name = "purchase_cost", precision = 14, scale = 2)
+    private BigDecimal purchaseCost;
+
+    @Column(length = 80)
+    private String supplier;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -67,13 +79,18 @@ public class Product {
 
     /** Reemplaza los datos editables del producto. */
     public void update(String name, Category category, BigDecimal price, String description, String icon,
-            int minStock, String seasonName, LocalDate seasonUntil, Instant now) {
+            int minStock, String controlUnit, String purchasePresentation, BigDecimal purchaseCost, String supplier,
+            String seasonName, LocalDate seasonUntil, Instant now) {
         this.name = name;
         this.category = category;
         this.price = price;
         this.description = description;
         this.icon = icon;
         this.minStock = minStock;
+        this.controlUnit = controlUnit;
+        this.purchasePresentation = purchasePresentation;
+        this.purchaseCost = purchaseCost;
+        this.supplier = supplier;
         this.seasonName = seasonName;
         this.seasonUntil = seasonUntil;
         this.updatedAt = now;
@@ -110,6 +127,22 @@ public class Product {
 
     public int getMinStock() {
         return minStock;
+    }
+
+    public String getControlUnit() {
+        return controlUnit;
+    }
+
+    public String getPurchasePresentation() {
+        return purchasePresentation;
+    }
+
+    public BigDecimal getPurchaseCost() {
+        return purchaseCost;
+    }
+
+    public String getSupplier() {
+        return supplier;
     }
 
     public boolean isActive() {

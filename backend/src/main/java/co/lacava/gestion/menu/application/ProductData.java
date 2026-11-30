@@ -14,6 +14,17 @@ public record ProductData(
         String description,
         String icon,
         Integer minStock,
+        String controlUnit,
+        String purchasePresentation,
+        BigDecimal purchaseCost,
+        String supplier,
         String seasonName,
         LocalDate seasonUntil) {
+
+    /** Compatibility constructor for existing internal callers and seed data. */
+    public ProductData(String name, Long categoryId, BigDecimal price, String description, String icon,
+            Integer minStock, String seasonName, LocalDate seasonUntil) {
+        this(name, categoryId, price, description, icon, minStock, null, null, null, null, seasonName,
+                seasonUntil);
+    }
 }

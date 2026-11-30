@@ -37,6 +37,7 @@ public class ProductService {
     public static final String INVALID_STATE =
             "El estado debe ser ON_MENU, OUT_OF_STOCK, SEASONAL, OUT_OF_SEASON o INACTIVE.";
     public static final String EXPIRES_ON_PAST = "La fecha de vencimiento no puede ser anterior a hoy.";
+    public static final String PURCHASE_COST_INVALID = "El costo de compra debe ser mayor que 0.";
 
     /** Campos por los que se puede ordenar el listado; se desempata siempre por id. */
     private static final Set<String> SORTABLE = Set.of("name", "price", "minStock", "createdAt");
@@ -55,7 +56,7 @@ public class ProductService {
     }
 
     /**
-     * Listado paginado con filtros por nombre (contiene, sin distinguir mayúsculas), categoría y estado
+     * Listado paginado con filtros por nombre o proveedor (contiene, sin distinguir mayúsculas), categoría y estado
      * ({@link ProductStateFilter}); todos se aplican en la consulta.
      */
     @Transactional(readOnly = true)
@@ -69,7 +70,9 @@ public class ProductService {
         }
         if (q != null && !q.isBlank()) {
             String pattern = LikePattern.contains(q);
-            spec = spec.and((root, query, cb) -> cb.like(cb.lower(root.get("name")), pattern, '\\'));
+            spec = spec.and((root, query, cb) -> cb.or(
+                    cb.like(cb.lower(root.get("name")), pattern, '\\'),
+                    cb.like(cb.lower(root.get("supplier")), pattern, '\\')));
         }
         if (categoryId != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("category").get("id"), categoryId));
@@ -118,10 +121,10 @@ public class ProductService {
             throw BusinessException.conflict(DUPLICATE_NAME);
         }
         Product product = new Product(clock.instant());
-        apply(product, data);
+        apply(product, data, false);
         product = products.save(product);
         if (withLot) {
-            inventory.receiveLot(product.getId(), initialLot.quantity(), initialLot.expiresOn(), null, userId);
+            inventory.receiveInitialLot(product.getId(), initialLot.quantity(), initialLot.expiresOn(), userId);
         }
         return view(product);
     }
@@ -136,7 +139,7 @@ public class ProductService {
         if (products.existsByNameIgnoreCaseAndIdNot(data.name().trim(), id)) {
             throw BusinessException.conflict(DUPLICATE_NAME);
         }
-        apply(product, data);
+        apply(product, data, true);
         return view(product);
     }
 
@@ -162,15 +165,28 @@ public class ProductService {
         if (trimToNull(data.seasonName()) != null && data.seasonUntil() == null) {
             errors.add(new FieldError("seasonUntil", SEASON_UNTIL_REQUIRED));
         }
+        if (data.purchaseCost() != null && data.purchaseCost().signum() <= 0) {
+            errors.add(new FieldError("purchaseCost", PURCHASE_COST_INVALID));
+        }
         return errors;
     }
 
-    private void apply(Product product, ProductData data) {
-        Category category = categories.require(data.categoryId());
+    private void apply(Product product, ProductData data, boolean existing) {
+        boolean sameCategory = product.getCategory() != null
+                && product.getCategory().getId().equals(data.categoryId());
+        Category category = categories.requireForAssignment(data.categoryId(), existing && sameCategory);
         String seasonName = trimToNull(data.seasonName());
-        product.update(data.name().trim(), category, data.price().setScale(2, RoundingMode.UNNECESSARY), trimToNull(data.description()),
-                trimToNull(data.icon()), data.minStock() == null ? 0 : data.minStock(), seasonName,
-                seasonName == null ? null : data.seasonUntil(), clock.instant());
+        String controlUnit = trimToNull(data.controlUnit());
+        String presentation = data.purchasePresentation() == null && existing ? product.getPurchasePresentation()
+                : trimToNull(data.purchasePresentation());
+        var purchaseCost = data.purchaseCost() == null && existing ? product.getPurchaseCost()
+                : data.purchaseCost() == null ? null
+                        : data.purchaseCost().setScale(2, RoundingMode.UNNECESSARY);
+        String supplier = data.supplier() == null && existing ? product.getSupplier() : trimToNull(data.supplier());
+        product.update(data.name().trim(), category, data.price().setScale(2, RoundingMode.UNNECESSARY),
+                trimToNull(data.description()), trimToNull(data.icon()), data.minStock() == null ? 0 : data.minStock(),
+                controlUnit == null ? existing ? product.getControlUnit() : "UNIDAD" : controlUnit, presentation,
+                purchaseCost, supplier, seasonName, seasonName == null ? null : data.seasonUntil(), clock.instant());
     }
 
     private static Pageable withSafeSort(Pageable pageable) {

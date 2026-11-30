@@ -15,6 +15,10 @@ public record ProductView(
         String description,
         String icon,
         int minStock,
+        String controlUnit,
+        String purchasePresentation,
+        BigDecimal purchaseCost,
+        String supplier,
         boolean active,
         String seasonName,
         LocalDate seasonUntil,
@@ -27,7 +31,16 @@ public record ProductView(
         ProductState state = ProductState.of(product.isActive(), product.getSeasonUntil(), today, available);
         return new ProductView(product.getId(), product.getName(), product.getCategory().getId(),
                 product.getCategory().getName(), product.getPrice(), product.getDescription(), product.getIcon(),
-                product.getMinStock(), product.isActive(), product.getSeasonName(), product.getSeasonUntil(),
-                available, state, state.orderable(), state.blockReason());
+                product.getMinStock(), product.getControlUnit(), product.getPurchasePresentation(),
+                product.getPurchaseCost(), product.getSupplier(), product.isActive(), product.getSeasonName(),
+                product.getSeasonUntil(), available, state, state.orderable(), state.blockReason());
+    }
+
+    /** Compatibility constructor for existing internal tests and seed fixtures. */
+    public ProductView(Long id, String name, Long categoryId, String categoryName, BigDecimal price,
+            String description, String icon, int minStock, boolean active, String seasonName,
+            LocalDate seasonUntil, int available, ProductState state, boolean orderable, String blockReason) {
+        this(id, name, categoryId, categoryName, price, description, icon, minStock, "UNIDAD", null, null, null,
+                active, seasonName, seasonUntil, available, state, orderable, blockReason);
     }
 }
