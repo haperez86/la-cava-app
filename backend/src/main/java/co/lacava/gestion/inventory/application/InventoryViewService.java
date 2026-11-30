@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import co.lacava.gestion.inventory.domain.OutputType;
+import co.lacava.gestion.inventory.domain.MovementType;
 import co.lacava.gestion.inventory.domain.StockMovement;
 import co.lacava.gestion.inventory.infrastructure.OutputTypeRepository;
 import co.lacava.gestion.inventory.infrastructure.StockLotRepository;
@@ -33,8 +34,15 @@ import co.lacava.gestion.shared.error.FieldError;
 import co.lacava.gestion.shared.error.InvalidFieldsException;
 import co.lacava.gestion.users.domain.AppUser;
 import co.lacava.gestion.users.infrastructure.AppUserRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.Tuple;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Order;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 
 /**
  * Vista de inventario y alertas (LCV-HU-06, D34). Solo lectura: filtra y pagina en la consulta y agrega los lotes
@@ -46,6 +54,8 @@ public class InventoryViewService {
     public static final String SORT_INVALID = "Solo se puede ordenar por: name, available o minStock.";
     public static final String RANGE_INVALID = "La fecha inicial no puede ser posterior a la final.";
 
+    public static final String TYPE_INVALID = "Tipo de movimiento no válido.";
+
     private static final List<String> SORTABLE = List.of("name", "available", "minStock");
 
     private final ProductRepository products;
@@ -55,6 +65,9 @@ public class InventoryViewService {
     private final OutputTypeRepository outputTypes;
     private final InventoryService inventory;
     private final ZoneId businessZone;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public InventoryViewService(ProductRepository products, StockLotRepository lots,
             StockMovementRepository movements, AppUserRepository users, OutputTypeRepository outputTypes,
@@ -74,8 +87,14 @@ public class InventoryViewService {
      */
     @Transactional(readOnly = true)
     public Page<InventoryRow> search(String q, Long categoryId, String state, String season, Pageable pageable) {
+        return search(q, categoryId, state, season, pageable, false);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<InventoryRow> search(String q, Long categoryId, String state, String season, Pageable pageable,
+            boolean includeInactive) {
         LocalDate today = inventory.today();
-        Specification<Product> spec = active();
+        Specification<Product> spec = includeInactive ? (root, query, cb) -> cb.conjunction() : active();
         if (state != null && !state.isBlank()) {
             InventoryStateFilter filter = InventoryStateFilter.parse(state).orElseThrow(
                     () -> new InvalidFieldsException(List.of(new FieldError("state", InventoryStateFilter.INVALID))));
@@ -125,21 +144,25 @@ public class InventoryViewService {
      */
     @Transactional(readOnly = true)
     public Page<MovementView> movements(Long productId, LocalDate from, LocalDate to, Pageable pageable) {
-        if (from != null && to != null && from.isAfter(to)) {
-            throw new InvalidFieldsException(List.of(new FieldError("from", RANGE_INVALID)));
-        }
-        Specification<StockMovement> spec = (root, query, cb) -> cb.conjunction();
-        if (productId != null) {
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("productId"), productId));
-        }
-        if (from != null) {
-            Instant start = from.atStartOfDay(businessZone).toInstant();
-            spec = spec.and((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("createdAt"), start));
-        }
-        if (to != null) {
-            Instant end = to.plusDays(1).atStartOfDay(businessZone).toInstant();
-            spec = spec.and((root, query, cb) -> cb.lessThan(root.get("createdAt"), end));
-        }
+        return movements(productId, null, null, from, to, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MovementView> movements(Long productId, String q, MovementType type, LocalDate from, LocalDate to,
+            Pageable pageable) {
+        return movements(productId, q, type == null ? null : type.name(), null, from, to, pageable);
+    }
+
+    /**
+     * Historial con los mismos filtros que {@link #movementsSummary}. {@code type} es un valor de
+     * {@link MovementType} o el virtual {@code ADJUSTMENT} (ADJUSTMENT_IN o ADJUSTMENT_OUT); otro valor: 400 en
+     * {@code type}. {@code outputTypeId} filtra por tipo de salida configurable (D58), incluidos los movimientos
+     * legados que V9 vinculó a un tipo.
+     */
+    @Transactional(readOnly = true)
+    public Page<MovementView> movements(Long productId, String q, String type, Long outputTypeId, LocalDate from,
+            LocalDate to, Pageable pageable) {
+        Specification<StockMovement> spec = movementFilter(productId, q, type, outputTypeId, from, to);
         Page<StockMovement> page = movements.findAll(spec, PageRequest.of(pageable.getPageNumber(),
                 pageable.getPageSize(), Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
         Map<Long, String> productNames = products
@@ -153,8 +176,94 @@ public class InventoryViewService {
         return page.map(m -> new MovementView(m.getId(), m.getCreatedAt(), m.getProductId(),
                 productNames.get(m.getProductId()), m.getLotId(), m.getType(),
                 m.getOutputTypeId() == null ? null : outputTypeNames.get(m.getOutputTypeId()), m.getQuantity(),
-                m.getNote(),
+                m.getPreviousStock(), m.getNewStock(), m.getOrigin(), m.getNote(),
                 m.getOrderId(), userNames.get(m.getUserId())));
+    }
+
+    /**
+     * Conteos del historial filtrado (mismos filtros que el listado), calculados en la base y agrupados por tipo:
+     * entradas, salidas y ajustes. Un tipo sin clasificar solo suma al total.
+     */
+    @Transactional(readOnly = true)
+    public MovementSummary movementsSummary(Long productId, String q, String type, Long outputTypeId,
+            LocalDate from, LocalDate to) {
+        Specification<StockMovement> spec = movementFilter(productId, q, type, outputTypeId, from, to);
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> query = cb.createTupleQuery();
+        Root<StockMovement> root = query.from(StockMovement.class);
+        Predicate predicate = spec.toPredicate(root, query, cb);
+        query.multiselect(root.get("type").alias("type"), cb.count(root).alias("n")).groupBy(root.get("type"));
+        if (predicate != null) {
+            query.where(predicate);
+        }
+        long entries = 0;
+        long exits = 0;
+        long adjustments = 0;
+        long total = 0;
+        for (Tuple row : entityManager.createQuery(query).getResultList()) {
+            MovementType rowType = row.get("type", MovementType.class);
+            long n = row.get("n", Long.class);
+            total += n;
+            switch (rowType) {
+                case LOT_IN, ORDER_CANCEL_RETURN -> entries += n;
+                case SALE, MANUAL_OUT, WASTE_OUT, DAMAGED_OUT, INTERNAL_USE_OUT, EXPIRED_WRITE_OFF -> exits += n;
+                case ADJUSTMENT_IN, ADJUSTMENT_OUT -> adjustments += n;
+            }
+        }
+        return new MovementSummary(entries, exits, adjustments, total);
+    }
+
+    private Specification<StockMovement> movementFilter(Long productId, String q, String typeValue,
+            Long outputTypeId, LocalDate from, LocalDate to) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new InvalidFieldsException(List.of(new FieldError("from", RANGE_INVALID)));
+        }
+        Specification<StockMovement> spec = (root, query, cb) -> cb.conjunction();
+        if (productId != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("productId"), productId));
+        }
+        if (typeValue != null && !typeValue.isBlank()) {
+            List<MovementType> types = parseTypes(typeValue.trim());
+            spec = spec.and((root, query, cb) -> root.get("type").in(types));
+        }
+        if (outputTypeId != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("outputTypeId"), outputTypeId));
+        }
+        if (q != null && !q.isBlank()) {
+            String pattern = LikePattern.contains(q);
+            spec = spec.and((root, query, cb) -> {
+                var productIds = query.subquery(Long.class);
+                var product = productIds.from(Product.class);
+                productIds.select(product.get("id"))
+                        .where(cb.like(cb.lower(product.get("name")), pattern, '\\'));
+                var userIds = query.subquery(Long.class);
+                var user = userIds.from(AppUser.class);
+                userIds.select(user.get("id"))
+                        .where(cb.like(cb.lower(user.get("fullName")), pattern, '\\'));
+                return cb.or(root.get("productId").in(productIds), root.get("userId").in(userIds),
+                        cb.like(cb.lower(root.get("note")), pattern, '\\'));
+            });
+        }
+        if (from != null) {
+            Instant start = from.atStartOfDay(businessZone).toInstant();
+            spec = spec.and((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("createdAt"), start));
+        }
+        if (to != null) {
+            Instant end = to.plusDays(1).atStartOfDay(businessZone).toInstant();
+            spec = spec.and((root, query, cb) -> cb.lessThan(root.get("createdAt"), end));
+        }
+        return spec;
+    }
+
+    private static List<MovementType> parseTypes(String value) {
+        if ("ADJUSTMENT".equals(value)) {
+            return List.of(MovementType.ADJUSTMENT_IN, MovementType.ADJUSTMENT_OUT);
+        }
+        try {
+            return List.of(MovementType.valueOf(value));
+        } catch (IllegalArgumentException e) {
+            throw new InvalidFieldsException(List.of(new FieldError("type", TYPE_INVALID)));
+        }
     }
 
     private static InventoryRow row(Product product, ProductStock stock, LocalDate today) {
@@ -166,7 +275,7 @@ public class InventoryViewService {
                 today);
         return new InventoryRow(product.getId(), product.getName(), product.getIcon(), product.getCategory().getId(),
                 product.getCategory().getName(), product.getSeasonName(), product.getSeasonUntil(), available,
-                product.getMinStock(), next, days, expiredUnits, state, expiredUnits > 0);
+                product.getMinStock(), next, days, expiredUnits, state, expiredUnits > 0, product.isActive());
     }
 
     private static Specification<Product> active() {

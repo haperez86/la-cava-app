@@ -25,6 +25,7 @@ import co.lacava.gestion.inventory.application.InventoryRow;
 import co.lacava.gestion.inventory.application.InventoryService;
 import co.lacava.gestion.inventory.application.InventorySummary;
 import co.lacava.gestion.inventory.application.InventoryViewService;
+import co.lacava.gestion.inventory.application.MovementSummary;
 import co.lacava.gestion.inventory.application.MovementView;
 import co.lacava.gestion.shared.api.PageResponse;
 import co.lacava.gestion.shared.security.CurrentUser;
@@ -51,8 +52,10 @@ class InventoryController {
             + "sort por name, available o minStock")
     PageResponse<InventoryRow> list(@RequestParam(required = false) String q,
             @RequestParam(required = false) Long categoryId, @RequestParam(required = false) String state,
-            @RequestParam(required = false) String season, @PageableDefault(size = 20) Pageable pageable) {
-        return PageResponse.of(view.search(q, categoryId, state, season, pageable), row -> row);
+            @RequestParam(required = false) String season,
+            @RequestParam(defaultValue = "false") boolean includeInactive,
+            @PageableDefault(size = 20) Pageable pageable) {
+        return PageResponse.of(view.search(q, categoryId, state, season, pageable, includeInactive), row -> row);
     }
 
     @GetMapping("/inventory/summary")
@@ -64,13 +67,29 @@ class InventoryController {
 
     @GetMapping("/inventory/movements")
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Movimientos del más reciente al más antiguo; filtros productId y fechas from/to "
+    @Operation(summary = "Historial inmutable paginado; filtros q, productId, type (valor de MovementType o "
+            + "ADJUSTMENT = ajuste de entrada o salida), outputTypeId y fechas from/to "
             + "(YYYY-MM-DD, inclusivas, hora de Bogotá)")
     PageResponse<MovementView> movements(@RequestParam(required = false) Long productId,
+            @RequestParam(required = false) String q, @RequestParam(required = false) String type,
+            @RequestParam(required = false) Long outputTypeId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @PageableDefault(size = 20) Pageable pageable) {
-        return PageResponse.of(view.movements(productId, from, to, pageable), movement -> movement);
+        return PageResponse.of(view.movements(productId, q, type, outputTypeId, from, to, pageable),
+                movement -> movement);
+    }
+
+    @GetMapping("/inventory/movements/summary")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Conteos entries, exits, adjustments y total del historial con los mismos filtros que "
+            + "/inventory/movements, calculados en la base")
+    MovementSummary movementsSummary(@RequestParam(required = false) Long productId,
+            @RequestParam(required = false) String q, @RequestParam(required = false) String type,
+            @RequestParam(required = false) Long outputTypeId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return view.movementsSummary(productId, q, type, outputTypeId, from, to);
     }
 
     @PostMapping("/inventory/lots")
@@ -79,7 +98,16 @@ class InventoryController {
     @Operation(summary = "Registra la entrada de un lote y su movimiento LOT_IN; sin temporada toma la del producto")
     LotResponse receiveLot(@Valid @RequestBody ReceiveLotRequest request, @AuthenticationPrincipal Jwt jwt) {
         return LotResponse.from(inventory.receiveLot(request.productId(), request.quantity(), request.expiresOn(),
-                request.seasonName(), CurrentUser.id(jwt)));
+                request.seasonName(), request.reason(), CurrentUser.id(jwt)));
+    }
+
+    @PostMapping("/inventory/adjustments")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Ajusta el stock al conteo físico; deltas negativos consumen FEFO y positivos crean lote")
+    InventoryAdjustmentResponse adjust(@Valid @RequestBody InventoryAdjustmentRequest request,
+            @AuthenticationPrincipal Jwt jwt) {
+        return InventoryAdjustmentResponse.from(inventory.adjustCount(request.productId(), request.countedStock(),
+                request.reason(), request.expiresOn(), CurrentUser.id(jwt)));
     }
 
     @PostMapping("/inventory/outputs")

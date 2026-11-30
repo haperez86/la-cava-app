@@ -17,5 +17,6 @@ public record InventoryRow(
         Integer daysToExpiry,
         int expiredUnits,
         InventoryState state,
-        boolean hasExpired) {
+        boolean hasExpired,
+        boolean active) {
 }

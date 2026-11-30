@@ -36,6 +36,15 @@ public class StockMovement {
     @Column(nullable = false)
     private int quantity;
 
+    @Column(name = "previous_stock", nullable = false)
+    private int previousStock;
+
+    @Column(name = "new_stock", nullable = false)
+    private int newStock;
+
+    @Column(nullable = false, length = 24, updatable = false)
+    private String origin;
+
     @Column(length = 140)
     private String note;
 
@@ -53,16 +62,25 @@ public class StockMovement {
 
     public StockMovement(Long productId, Long lotId, MovementType type, int quantity, String note, Long orderId,
             Long userId, Instant createdAt) {
-        this(productId, lotId, type, null, quantity, note, orderId, userId, createdAt);
+        this(productId, lotId, type, null, quantity, note, orderId, userId, createdAt, 0, quantity, "LEGACY");
     }
 
     public StockMovement(Long productId, Long lotId, MovementType type, Long outputTypeId, int quantity, String note,
             Long orderId, Long userId, Instant createdAt) {
+        this(productId, lotId, type, outputTypeId, quantity, note, orderId, userId, createdAt, 0, quantity,
+                "LEGACY");
+    }
+
+    public StockMovement(Long productId, Long lotId, MovementType type, Long outputTypeId, int quantity, String note,
+            Long orderId, Long userId, Instant createdAt, int previousStock, int newStock, String origin) {
         this.outputTypeId = outputTypeId;
         this.productId = productId;
         this.lotId = lotId;
         this.type = type;
         this.quantity = quantity;
+        this.previousStock = previousStock;
+        this.newStock = newStock;
+        this.origin = origin;
         this.note = note;
         this.orderId = orderId;
         this.userId = userId;
@@ -91,6 +109,18 @@ public class StockMovement {
 
     public int getQuantity() {
         return quantity;
+    }
+
+    public int getPreviousStock() {
+        return previousStock;
+    }
+
+    public int getNewStock() {
+        return newStock;
+    }
+
+    public String getOrigin() {
+        return origin;
     }
 
     public String getNote() {

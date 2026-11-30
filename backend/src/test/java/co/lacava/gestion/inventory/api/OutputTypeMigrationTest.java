@@ -41,7 +41,7 @@ class OutputTypeMigrationTest extends IntegrationTest {
             for (String type : List.of("LOT_IN", "WASTE_OUT", "DAMAGED_OUT", "INTERNAL_USE_OUT", "ADJUSTMENT_OUT",
                     "EXPIRED_WRITE_OFF", "SALE")) {
                 db.update("INSERT INTO " + SCHEMA + ".stock_movement (product_id, type, quantity, user_id, created_at) "
-                        + "VALUES (1, ?, ?, 1, now())", type, type.equals("LOT_IN") ? 5 : -1);
+                        + "VALUES (1, ?, ?, 1, now())", type, type.equals("LOT_IN") ? 10 : -1);
             }
 
             Flyway.configure().dataSource(dataSource).schemas(SCHEMA).locations("classpath:db/migration").load()
@@ -60,10 +60,11 @@ class OutputTypeMigrationTest extends IntegrationTest {
             assertThat(rows).extracting(r -> r.get("type_name")).containsExactly(null, "Merma", "Producto dañado",
                     "Consumo interno", "Ajuste", null, null);
             // El CHECK recreado admite MANUAL_OUT y sigue rechazando valores desconocidos.
-            db.update("INSERT INTO " + SCHEMA + ".stock_movement (product_id, type, quantity, user_id, created_at) "
-                    + "VALUES (1, 'MANUAL_OUT', -1, 1, now())");
+            db.update("INSERT INTO " + SCHEMA + ".stock_movement (product_id, type, quantity, user_id, created_at, "
+                    + "previous_stock, new_stock, origin) VALUES (1, 'MANUAL_OUT', -1, 1, now(), 4, 3, 'INVENTORY')");
             assertThatThrownBy(() -> db.update("INSERT INTO " + SCHEMA + ".stock_movement "
-                    + "(product_id, type, quantity, user_id, created_at) VALUES (1, 'OTRO', -1, 1, now())"))
+                    + "(product_id, type, quantity, user_id, created_at, previous_stock, new_stock, origin) "
+                    + "VALUES (1, 'OTRO', -1, 1, now(), 3, 2, 'INVENTORY')"))
                     .isInstanceOf(DataIntegrityViolationException.class);
         } finally {
             jdbcTemplate.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
