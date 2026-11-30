@@ -27,7 +27,7 @@ erDiagram
 `id`, `username` varchar(40) único en minúsculas, `full_name` varchar(80), `password_hash`, `role` (`ADMIN`, `CASHIER`, `WAITER`, `KITCHEN`), `active` boolean, `created_at`.
 
 ### category
-`id`, `name` varchar(40) `UNIQUE (lower(name))`.
+`id`, `name` varchar(40) `UNIQUE (lower(name))`, `description` varchar(120), `active` boolean `NOT NULL DEFAULT true`. Las categorías inactivas se conservan para productos existentes, pero no admiten asignaciones nuevas.
 
 ### product
 | Columna | Tipo | Reglas |
@@ -39,6 +39,10 @@ erDiagram
 | description | varchar(120) | |
 | icon | varchar(16) | emoji |
 | min_stock | integer | `>= 0` |
+| control_unit | varchar(30) | `UNIDAD` por defecto para productos existentes |
+| purchase_presentation | varchar(80) | presentación comercial de compra |
+| purchase_cost | numeric(14,2) | nullable; si se informa, `> 0` |
+| supplier | varchar(80) | nullable |
 | active | boolean | |
 | season_name | varchar(40) | nullable |
 | season_until | date | obligatorio si `season_name` no es nulo (`CHECK`) |
@@ -58,7 +62,7 @@ erDiagram
 | version | bigint | `@Version` |
 
 ### stock_movement
-`id`, `product_id`, `lot_id` (nullable solo en eventos agregados), `type` (`LOT_IN`, `SALE`, `ORDER_CANCEL_RETURN`, `WASTE_OUT`, `DAMAGED_OUT`, `INTERNAL_USE_OUT`, `ADJUSTMENT_OUT`, `MANUAL_OUT`, `EXPIRED_WRITE_OFF`), `output_type_id` (FK → `output_type`, nullable, con índice), `quantity` integer con signo, `note`, `order_id` nullable, `user_id`, `created_at`. Las salidas manuales nuevas se guardan como `MANUAL_OUT` con su `output_type_id`; los cuatro tipos `*_OUT` anteriores solo existen en movimientos históricos, que conservan su `type` y a los que la migración V9 les completó `output_type_id` (D58).
+`id`, `product_id`, `lot_id` (nullable solo en eventos agregados), `type` (`LOT_IN`, `SALE`, `ORDER_CANCEL_RETURN`, `WASTE_OUT`, `DAMAGED_OUT`, `INTERNAL_USE_OUT`, `ADJUSTMENT_OUT`, `ADJUSTMENT_IN`, `MANUAL_OUT`, `EXPIRED_WRITE_OFF`), `output_type_id` (FK → `output_type`, nullable, con índice), `quantity` integer con signo, `previous_stock`, `new_stock` (existencia agregada antes/después), `origin`, `note`, `order_id` nullable, `user_id`, `created_at`. La V13 conserva los movimientos históricos, completa snapshots acumulando la cantidad con signo por producto y marca su origen `LEGACY`; los eventos nuevos identifican `INVENTORY`, `ORDERS` o `INITIAL_STOCK`. Las salidas manuales nuevas se guardan como `MANUAL_OUT` con su `output_type_id`; los tipos `*_OUT` históricos conservan su `type` y la migración V9 les completó `output_type_id` (D58). El historial expuesto por API es de solo lectura.
 
 ### output_type
 `id`, `name` varchar(40) (único sin distinguir mayúsculas), `active` boolean. Sembrada con Merma, Producto dañado, Consumo interno y Ajuste (HU-25, D53). Un tipo con movimientos no se elimina, solo se desactiva.

@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>La Cava | Inventario de productos</title>
+<style>
+:root{--green:#102d24;--green2:#183c30;--gold:#c49a52;--bg:#f4f6f2;--line:#e5e9e3;--text:#1d2924;--muted:#78847d;--white:#fff;--red:#b94b43;--orange:#b9782c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Inter,Segoe UI,Arial,sans-serif;color:var(--text);font-size:14px}
+.app{display:flex;min-height:100vh}.sidebar{width:220px;background:var(--green);color:#e9f0eb;padding:22px 14px;flex-shrink:0}.brand{height:112px;border-bottom:1px solid #315044;display:flex;align-items:center;justify-content:center;margin-bottom:22px}.brand-mark{width:76px;height:76px;border:1px solid var(--gold);border-radius:50%;display:grid;place-content:center;text-align:center;color:var(--gold);font-family:Georgia,serif;letter-spacing:2px;font-size:11px}.brand-mark b{font-size:18px;letter-spacing:3px}.nav a{display:flex;align-items:center;gap:12px;color:#dce7df;text-decoration:none;padding:12px 10px;border-radius:8px;margin:4px 0}.nav a.active{background:#29483c;color:#f1c879}.nav .ico{width:18px;text-align:center;font-size:16px}.main{min-width:0;flex:1}.topbar{height:62px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 26px}.crumb{color:var(--muted);font-size:12px}.user{display:flex;align-items:center;gap:10px;font-size:12px}.avatar{width:30px;height:30px;border-radius:50%;background:#eee4d2;color:#745b31;display:grid;place-items:center;font-weight:700}.pill{font-size:10px;padding:5px 9px;border-radius:20px;background:#eaf2ec;color:#39734e}
+.content{padding:24px 26px;max-width:1600px;margin:auto}.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:20px}.heading h1{margin:0 0 6px;font-size:23px;font-weight:650}.sub{color:var(--muted);font-size:13px}.btn{border:1px solid var(--line);background:#fff;color:var(--text);border-radius:8px;padding:10px 13px;font-size:12px;cursor:pointer}.btn:hover{border-color:#b7c4ba}.btn.primary{background:var(--green);color:#fff;border-color:var(--green)}.btn.gold{background:var(--gold);color:#fff;border-color:var(--gold)}.btn.danger{color:var(--red)}.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}.card{background:#fff;border:1px solid var(--line);border-radius:11px;padding:16px}.card-label{font-size:12px;color:var(--muted);margin-bottom:10px}.card-value{font-size:25px;font-weight:700}.card-note{font-size:11px;color:var(--muted);margin-top:5px}.card .dot{float:right;width:30px;height:30px;border-radius:8px;background:#eef3ef;display:grid;place-items:center;color:var(--green);font-size:16px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:11px;overflow:hidden}.toolbar{padding:14px 16px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);flex-wrap:wrap}.search{flex:1;min-width:190px;position:relative}.search input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:12px}.toolbar select{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#4c5952;font-size:12px;min-width:145px}.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:850px}th{text-align:left;background:#f8faf7;color:#77837b;font-size:10px;font-weight:600;padding:13px 14px;white-space:nowrap}td{padding:13px 14px;border-top:1px solid #edf0ec;font-size:12px;vertical-align:middle}tbody tr:hover{background:#fbfcfa}.product{font-weight:650}.secondary{display:block;color:var(--muted);font-size:10px;margin-top:4px}.stock{font-weight:700}.status{display:inline-block;padding:5px 8px;border-radius:20px;font-size:10px;font-weight:600}.ok{background:#eaf3ec;color:#39734e}.low{background:#fff3df;color:#a56a19}.out{background:#fbe9e7;color:#ae443d}.actions{display:flex;gap:6px}.actions .btn{padding:7px 9px;font-size:11px}.footer{padding:13px 16px;color:var(--muted);font-size:11px;display:flex;justify-content:space-between}.hint{padding:13px 16px;background:#fbfaf6;border-top:1px solid var(--line);font-size:11px;color:#756b56}
+.modal-backdrop{display:none;position:fixed;inset:0;background:#10251dcc;z-index:5;align-items:center;justify-content:center;padding:18px}.modal-backdrop.show{display:flex}.modal{background:#fff;border-radius:13px;width:min(560px,100%);max-height:92vh;overflow:auto;box-shadow:0 20px 60px #0003}.modal-head{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}.modal-head h2{font-size:17px;margin:0}.close{border:0;background:transparent;font-size:23px;cursor:pointer;color:var(--muted)}.modal-body{padding:20px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}.field label{display:block;font-size:11px;color:#66736b;margin-bottom:6px}.field input,.field select,.field textarea{width:100%;border:1px solid var(--line);border-radius:7px;padding:10px;font-size:12px;background:white}.field.full{grid-column:1/-1}.modal-foot{padding:14px 20px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px}.toast{position:fixed;right:22px;bottom:22px;background:#173a2d;color:white;padding:12px 16px;border-radius:9px;display:none;z-index:8;box-shadow:0 8px 25px #0002}.empty{text-align:center;padding:35px;color:var(--muted)}
+@media(max-width:900px){.sidebar{width:68px;padding:15px 8px}.brand{height:70px}.brand-mark{width:48px;height:48px;font-size:7px}.brand-mark b{font-size:12px}.nav a{justify-content:center;padding:12px 4px}.nav a span:last-child{display:none}.nav .ico{font-size:18px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.content{padding:20px 16px}.topbar{padding:0 16px}}
+@media(max-width:560px){.sidebar{display:none}.topbar{height:54px}.content{padding:17px 12px}.heading{align-items:flex-start}.heading h1{font-size:20px}.heading .btn{padding:9px;font-size:11px}.cards{gap:9px}.card{padding:12px}.card-value{font-size:21px}.card-label{font-size:11px}.toolbar{padding:11px}.search{flex-basis:100%}.toolbar select{flex:1;min-width:0}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.user .user-label{display:none}}
+
+/* Ajustes de presentación para la administración de categorías */
+#categoryView .category-intro{display:flex;align-items:center;gap:12px}
+#categoryView .category-symbol{width:42px;height:42px;border-radius:10px;background:#edf3ee;color:var(--green);display:grid;place-items:center;font-size:19px}
+#categoryView .cards{grid-template-columns:repeat(2,minmax(180px,240px));}
+#categoryView .category-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line)}
+#categoryView .category-toolbar strong{font-size:13px}
+#categoryView .category-toolbar .sub{margin-top:4px}
+#categoryView table{min-width:650px}
+#categoryView td{padding-top:15px;padding-bottom:15px}
+#categoryView .category-name{display:flex;align-items:center;gap:10px}
+#categoryView .category-icon{width:32px;height:32px;border-radius:8px;background:#f1f4f0;color:#52685a;display:grid;place-items:center}
+#categoryView .category-count{font-weight:650}
+#categoryView .actions{flex-wrap:wrap}
+@media(max-width:560px){
+ #categoryView .heading{align-items:center}
+ #categoryView .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #categoryView .category-toolbar{align-items:flex-start;flex-direction:column}
+}
+
+
+#movementView .toolbar input[type=date]{min-width:145px}
+#movementView .movement-qty{font-weight:700}
+.movement-type{display:inline-block;padding:5px 8px;border-radius:20px;font-size:10px;font-weight:650;white-space:nowrap}
+.movement-in{background:#eaf3ec;color:#39734e}.movement-out{background:#fbe9e7;color:#ae443d}.movement-sale{background:#f0ebf8;color:#7050a0}.movement-adjust{background:#fff3df;color:#a56a19}
+@media(max-width:560px){#movementView .toolbar input[type=date]{flex:1;min-width:0}}
+
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="sidebar">
+  <div class="brand"><div class="brand-mark"><b>LA CAVA</b><br>COMIDAS &amp; TABLAS</div></div>
+  <nav class="nav">
+    <a href="#"><span class="ico">⌂</span><span>Dashboard</span></a>
+    <a href="#"><span class="ico">▦</span><span>Cuentas</span></a>
+    <a href="#"><span class="ico">▤</span><span>Pedidos</span></a>
+    <a href="#"><span class="ico">▣</span><span>Caja</span></a>
+    <a href="#"><span class="ico">◷</span><span>Arqueo de caja</span></a>
+    <a href="#"><span class="ico">☰</span><span>Menú</span></a>
+    <a class="active" href="#" onclick="showView('products');return false"><span class="ico">◇</span><span>Inventario</span></a>
+    <a href="#" id="categoryNav" onclick="showView('categories');return false"><span class="ico">▧</span><span>Categorías</span></a>
+    <a href="#" id="movementNav" onclick="showView('movements');return false"><span class="ico">↕</span><span>Movimientos</span></a>
+    <a href="#"><span class="ico">▥</span><span>Informes</span></a>
+    <a href="#"><span class="ico">♙</span><span>Usuarios</span></a>
+  </nav>
+</aside>
+<main class="main">
+  <header class="topbar"><span class="crumb">Inventario / Productos</span><div class="user"><span>♧</span><div class="avatar">AD</div><div class="user-label">Administrador Demo<br><span class="secondary">Administrador</span></div><span class="pill">Demo local · datos en este navegador</span></div></header>
+  <section class="content">
+    <div class="heading"><div><h1>Inventario</h1><div class="sub">Administra tus productos y controla las existencias de La Cava.</div></div><button class="btn primary" onclick="openProduct()">＋ Nuevo producto</button></div>
+    <div class="cards">
+      <div class="card"><span class="dot">▦</span><div class="card-label">Productos registrados</div><div class="card-value" id="total">12</div><div class="card-note">Productos activos</div></div>
+      <div class="card"><span class="dot">✓</span><div class="card-label">Existencias disponibles</div><div class="card-value" id="available">9</div><div class="card-note">Con stock por encima del mínimo</div></div>
+      <div class="card"><span class="dot">!</span><div class="card-label">Stock bajo</div><div class="card-value" id="lowCount">2</div><div class="card-note">Requieren reabastecimiento</div></div>
+      <div class="card"><span class="dot">⊘</span><div class="card-label">Agotados</div><div class="card-value" id="outCount">1</div><div class="card-note">Sin unidades disponibles</div></div>
+    </div>
+    <div class="panel">
+      <div class="toolbar">
+        <div class="search"><input id="search" placeholder="Buscar producto..." oninput="render()"></div>
+        <select id="category" onchange="render()"><option value="">Todas las categorías</option></select>
+        <select id="status" onchange="render()"><option value="">Todos los estados</option><option value="ok">Disponible</option><option value="low">Stock bajo</option><option value="out">Agotado</option></select>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>PRODUCTO</th><th>CATEGORÍA</th><th>UNIDAD</th><th>EXISTENCIA</th><th>STOCK MÍNIMO</th><th>COSTO DE COMPRA</th><th>LUGAR DE COMPRA</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="footer"><span id="countLabel">Mostrando productos</span><span>Valores de ejemplo · COP</span></div>
+      <div class="hint">El inventario controla productos y cantidades. No calcula recetas, ingredientes por plato ni costos de preparación.</div>
+    </div>
+  </section>
+<section class="content" id="categoryView" style="display:none">
+  <div class="heading">
+    <div class="category-intro"><div class="category-symbol">▧</div><div><h1>Categorías</h1><div class="sub">Organiza y administra las categorías de los productos de La Cava.</div></div></div>
+    <button class="btn primary" onclick="openCategory()">＋ Nueva categoría</button>
+  </div>
+  <div class="cards">
+    <div class="card"><span class="dot">▧</span><div class="card-label">Categorías activas</div><div class="card-value" id="categoryTotal">5</div><div class="card-note">Disponibles para asignar productos</div></div>
+    <div class="card"><span class="dot">▦</span><div class="card-label">Productos clasificados</div><div class="card-value" id="classifiedTotal">12</div><div class="card-note">Productos con categoría registrada</div></div>
+  </div>
+  <div class="panel">
+    <div class="category-toolbar"><div><strong>Listado de categorías</strong><div class="sub">Crea, edita, activa o desactiva las categorías de tu inventario.</div></div><span class="pill">Administración</span></div>
+    <div class="table-wrap"><table style="min-width:600px"><thead><tr><th>CATEGORÍA</th><th>PRODUCTOS ASOCIADOS</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody id="categoryRows"></tbody></table></div>
+    <div class="hint">No se permite eliminar una categoría que tenga productos asociados. Primero debes reasignar esos productos a otra categoría.</div>
+  </div>
+</section>
+
+<section class="content" id="movementView" style="display:none">
+  <div class="heading">
+    <div><h1>Movimientos</h1><div class="sub">Registra entradas, salidas y ajustes; consulta la trazabilidad completa de cada cambio de existencia.</div></div>
+    <button class="btn primary" onclick="openMove()">＋ Registrar movimiento</button>
+  </div>
+  <div class="cards">
+    <div class="card"><span class="dot">↓</span><div class="card-label">Entradas registradas</div><div class="card-value" id="movementIn">0</div><div class="card-note">Movimientos de entrada</div></div>
+    <div class="card"><span class="dot">↑</span><div class="card-label">Salidas registradas</div><div class="card-value" id="movementOut">0</div><div class="card-note">Salidas manuales y ventas</div></div>
+    <div class="card"><span class="dot">↔</span><div class="card-label">Ajustes registrados</div><div class="card-value" id="movementAdjust">0</div><div class="card-note">Correcciones de existencia</div></div>
+    <div class="card"><span class="dot">▤</span><div class="card-label">Total de movimientos</div><div class="card-value" id="movementTotal">0</div><div class="card-note">Historial disponible en esta demo</div></div>
+  </div>
+  <div class="panel">
+    <div style="padding:16px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+      <div>
+        <h2 style="margin:0 0 5px;font-size:16px">Historial de movimientos</h2>
+        <div class="sub">Registro cronológico de todas las entradas, salidas, ventas directas y ajustes de inventario.</div>
+      </div>
+      <span class="pill">Solo lectura · Trazabilidad</span>
+    </div>
+    <div class="toolbar">
+      <div class="search"><input id="movementSearch" placeholder="Buscar producto, motivo o usuario..." oninput="renderMovements()"></div>
+      <select id="movementTypeFilter" onchange="renderMovements()">
+        <option value="">Todos los tipos</option><option value="in">Entrada</option><option value="out">Salida manual</option><option value="sale">Venta directa</option><option value="adjust">Ajuste</option>
+      </select>
+      <input id="movementFrom" type="date" aria-label="Desde" onchange="renderMovements()" style="padding:10px;border:1px solid var(--line);border-radius:8px;font-size:12px">
+      <input id="movementTo" type="date" aria-label="Hasta" onchange="renderMovements()" style="padding:10px;border:1px solid var(--line);border-radius:8px;font-size:12px">
+    </div>
+    <div class="table-wrap"><table style="min-width:1050px"><thead><tr><th>FECHA Y HORA</th><th>PRODUCTO</th><th>TIPO</th><th>CANTIDAD</th><th>EXISTENCIA ANTERIOR</th><th>EXISTENCIA NUEVA</th><th>MOTIVO / REFERENCIA</th><th>USUARIO</th></tr></thead><tbody id="movementRows"></tbody></table></div>
+    <div class="footer"><span id="movementCountLabel">Mostrando movimientos</span><span>Historial de solo lectura · COP</span></div>
+    <div class="hint"><strong>Importante:</strong> este historial conserva cada cambio de existencia con fecha, hora, producto, tipo, cantidad, existencia anterior y nueva, motivo y usuario. Los registros no se editan ni eliminan; cualquier corrección debe realizarse mediante un nuevo movimiento compensatorio. En esta demo los datos se guardan en el navegador; en producción deberán persistirse en la base de datos.</div>
+  </div>
+</section>
+
+</main>
+</div>
+
+
+<div class="modal-backdrop" id="categoryModal"><div class="modal">
+  <div class="modal-head"><h2 id="categoryTitle">Nueva categoría</h2><button class="close" onclick="closeModal('categoryModal')">×</button></div>
+  <form onsubmit="saveCategory(event)"><div class="modal-body"><div class="form-grid">
+    <div class="field full"><label>Nombre de la categoría *</label><input id="cName" required maxlength="50" placeholder="Ej. Congelados"></div>
+    <div class="field full"><label>Descripción (opcional)</label><input id="cDescription" maxlength="120" placeholder="Descripción breve de la categoría"></div>
+  </div></div><div class="modal-foot"><button type="button" class="btn" onclick="closeModal('categoryModal')">Cancelar</button><button class="btn primary" type="submit">Guardar categoría</button></div></form>
+</div></div>
+
+<div class="modal-backdrop" id="productModal"><div class="modal">
+  <div class="modal-head"><h2 id="productTitle">Nuevo producto</h2><button class="close" onclick="closeModal('productModal')">×</button></div>
+  <form id="productForm" onsubmit="saveProduct(event)"><div class="modal-body"><div class="form-grid">
+    <div class="field full"><label>Nombre del producto *</label><input id="pName" required placeholder="Ej. Queso mozzarella"></div>
+    <div class="field"><label>Categoría *</label><select id="pCategory" required><option value="">Seleccionar</option></select></div>
+    <div class="field"><label>Unidad de control *</label><select id="pUnit" required><option>Unidad</option><option>Paquete</option><option>Gramo</option><option>Kilogramo</option><option>Mililitro</option><option>Litro</option><option>Botella</option></select></div>
+    <div class="field"><label>Existencia inicial <span class="secondary">En edición se modifica desde Movimientos</span></label><input id="pStock" type="number" min="0" step="0.01" value="0"></div>
+    <div class="field"><label>Stock mínimo</label><input id="pMin" type="number" min="0" step="0.01" value="1"></div>
+    <div class="field"><label>Costo de compra (COP)</label><input id="pCost" type="number" min="0" step="1" placeholder="0"></div>
+    <div class="field"><label>Presentación de compra</label><input id="pPack" placeholder="Ej. Paquete de 500 g"></div>
+    <div class="field full"><label>Lugar de compra / proveedor</label><input id="pSupplier" placeholder="Ej. ARA, D1, Frutimax"></div>
+  </div></div><div class="modal-foot"><button type="button" class="btn" onclick="closeModal('productModal')">Cancelar</button><button class="btn primary" type="submit">Guardar producto</button></div></form>
+</div></div>
+<div class="modal-backdrop" id="moveModal"><div class="modal">
+  <div class="modal-head"><h2 id="moveTitle">Registrar movimiento</h2><button class="close" onclick="closeModal('moveModal')">×</button></div>
+  <form onsubmit="saveMove(event)"><div class="modal-body">
+    <div class="form-grid">
+      <div class="field full"><label>Producto *</label><select id="moveProductSelect" required onchange="updateMoveStock()"><option value="">Seleccionar producto</option></select></div>
+      <div class="field"><label>Tipo de movimiento *</label><select id="moveType" onchange="updateMoveFields()"><option value="in">Entrada</option><option value="out">Salida manual</option><option value="sale">Venta directa (demo)</option><option value="adjust">Ajuste de existencia</option></select></div>
+      <div class="field"><label id="moveQtyLabel">Cantidad *</label><input id="moveQty" type="number" min="0.01" step="0.01" required></div>
+      <div class="field full" id="moveReasonWrap"><label>Motivo / observación *</label><input id="moveReason" required placeholder="Ej. Compra a proveedor, producto dañado..."></div>
+      <div class="field full"><label>Existencia actual</label><p id="moveProduct" style="font-weight:650;margin:0;padding:10px;background:#f7f9f6;border-radius:7px">Selecciona un producto</p></div>
+      <div class="field full" id="moveSaleInfo" style="display:none"><div class="hint">En el sistema real, este movimiento lo generará Pedidos al confirmar una venta directa. Esta opción permite simular ese evento en la demo.</div></div>
+    </div>
+  </div><div class="modal-foot"><button type="button" class="btn" onclick="closeModal('moveModal')">Cancelar</button><button class="btn primary" type="submit">Guardar movimiento</button></div></form>
+</div></div>
+<div class="toast" id="toast"></div>
+<script>
+let products=[
+{id:1,name:'Queso mozzarella',cat:'Lácteos y quesos',unit:'Paquete',stock:8,min:2,cost:18500,pack:'Paquete de 500 g',supplier:'PESLAC'},
+{id:2,name:'Queso Paipa',cat:'Lácteos y quesos',unit:'Paquete',stock:4,min:2,cost:23000,pack:'Paquete de 500 g',supplier:'PESLAC'},
+{id:3,name:'Queso crema',cat:'Lácteos y quesos',unit:'Paquete',stock:1,min:2,cost:5990,pack:'Presentación 230 g',supplier:'PESLAC'},
+{id:4,name:'Jamón serrano',cat:'Charcutería',unit:'Paquete',stock:7,min:2,cost:8700,pack:'Paquete',supplier:'D1'},
+{id:5,name:'Chorizo español',cat:'Charcutería',unit:'Unidad',stock:12,min:4,cost:4200,pack:'Unidad',supplier:'D1'},
+{id:6,name:'Baguette',cat:'Panadería',unit:'Unidad',stock:9,min:3,cost:3900,pack:'Unidad',supplier:'Panadería cercana'},
+{id:7,name:'Mini pan',cat:'Panadería',unit:'Paquete',stock:2,min:3,cost:2100,pack:'Paquete',supplier:'Panadería cercana'},
+{id:8,name:'Tomate cherry',cat:'Despensa',unit:'Paquete',stock:6,min:2,cost:4600,pack:'Presentación de compra',supplier:'ARA'},
+{id:9,name:'Aguacate',cat:'Despensa',unit:'Unidad',stock:1,min:3,cost:6337,pack:'Unidad',supplier:'Frutimax'},
+{id:10,name:'Aceite de oliva',cat:'Despensa',unit:'Botella',stock:5,min:2,cost:16950,pack:'Botella',supplier:'ARA'},
+{id:11,name:'Cerveza',cat:'Bebidas',unit:'Unidad',stock:0,min:6,cost:4000,pack:'Unidad',supplier:'Éxito'},
+{id:12,name:'Aguardiente',cat:'Bebidas',unit:'Botella',stock:8,min:2,cost:25000,pack:'Botella',supplier:'Éxito'}
+];
+let editing=null,moving=null,editingCategory=null;
+let movements=[];
+const STORAGE_KEY='la-cava-inventario-demo-v3';
+let categories=[
+{name:'Lácteos y quesos',description:'',active:true},
+{name:'Charcutería',description:'',active:true},
+{name:'Panadería',description:'',active:true},
+{name:'Despensa',description:'',active:true},
+{name:'Bebidas',description:'',active:true}
+];
+function showView(view){
+ document.querySelector('.main > .content:not(#categoryView):not(#movementView)').style.display=view==='products'?'block':'none';
+ document.getElementById('categoryView').style.display=view==='categories'?'block':'none';
+ document.getElementById('movementView').style.display=view==='movements'?'block':'none';
+ document.querySelector('.crumb').textContent=view==='products'?'Inventario / Productos':view==='categories'?'Inventario / Categorías':'Inventario / Movimientos';
+ document.querySelectorAll('.nav a').forEach(a=>a.classList.remove('active'));
+ const navId=view==='products'?null:view==='categories'?'categoryNav':'movementNav';
+ if(view==='products') document.querySelector('.nav a[onclick*="products"]').classList.add('active');
+ else document.getElementById(navId).classList.add('active');
+ if(view==='categories')renderCategories();
+ if(view==='movements')renderMovements();
+}
+function refreshCategoryOptions(){
+ const filter=document.getElementById('category'),select=document.getElementById('pCategory');
+ const oldFilter=filter.value,oldSelect=select.value;
+ filter.innerHTML='<option value="">Todas las categorías</option>'+categories.filter(c=>c.active).map(c=>`<option>${escapeHtml(c.name)}</option>`).join('');
+ select.innerHTML='<option value="">Seleccionar</option>'+categories.filter(c=>c.active).map(c=>`<option>${escapeHtml(c.name)}</option>`).join('');
+ if(categories.some(c=>c.name===oldFilter&&c.active))filter.value=oldFilter;
+ if(categories.some(c=>c.name===oldSelect&&c.active))select.value=oldSelect;
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+function renderCategories(){
+ const active=categories.filter(c=>c.active);
+ document.getElementById('categoryTotal').textContent=active.length;
+ document.getElementById('classifiedTotal').textContent=products.filter(p=>categories.some(c=>c.name===p.cat)).length;
+ document.getElementById('categoryRows').innerHTML=categories.length?categories.map(c=>{
+  const count=products.filter(p=>p.cat===c.name).length;
+  return `<tr><td><div class="category-name"><span class="category-icon">▧</span><div><span class="product">${escapeHtml(c.name)}</span>${c.description?`<span class="secondary">${escapeHtml(c.description)}</span>`:''}</div></div></td><td><span class="category-count">${count}</span><span class="secondary">producto(s)</span></td><td><span class="status ${c.active?'ok':'low'}">${c.active?'Activa':'Inactiva'}</span></td><td><div class="actions"><button class="btn" onclick="editCategory('${escapeHtml(c.name).replace(/'/g, "\\'")}')">Editar</button><button class="btn" onclick="toggleCategory('${escapeHtml(c.name).replace(/'/g, "\\'")}')">${c.active?'Desactivar':'Activar'}</button><button class="btn danger" onclick="deleteCategory('${escapeHtml(c.name).replace(/'/g, "\\'")}')">Eliminar</button></div></td></tr>`;
+ }).join(''):'<tr><td colspan="4"><div class="empty">Aún no hay categorías registradas.</div></td></tr>';
+}
+function openCategory(){editingCategory=null;document.getElementById('cName').value='';document.getElementById('cDescription').value='';document.getElementById('categoryTitle').textContent='Nueva categoría';document.getElementById('categoryModal').classList.add('show');}
+function editCategory(name){const c=categories.find(x=>x.name===name);if(!c)return;editingCategory=name;document.getElementById('cName').value=c.name;document.getElementById('cDescription').value=c.description||'';document.getElementById('categoryTitle').textContent='Editar categoría';document.getElementById('categoryModal').classList.add('show');}
+function saveCategory(e){
+ e.preventDefault();const name=document.getElementById('cName').value.trim(),description=document.getElementById('cDescription').value.trim();
+ if(!name){toast('Escribe el nombre de la categoría');return}
+ if(categories.some(c=>c.name.toLocaleLowerCase()===name.toLocaleLowerCase()&&c.name!==editingCategory)){toast('Ya existe una categoría con ese nombre');return}
+ if(editingCategory){const c=categories.find(x=>x.name===editingCategory);const old=c.name;c.name=name;c.description=description;products.forEach(p=>{if(p.cat===old)p.cat=name});toast('Categoría actualizada')}
+ else{categories.push({name,description,active:true});toast('Categoría creada correctamente')}
+ closeModal('categoryModal');refreshCategoryOptions();persistData();render();renderCategories();
+}
+function toggleCategory(name){const c=categories.find(x=>x.name===name);if(!c)return;c.active=!c.active;refreshCategoryOptions();persistData();render();renderCategories();toast(c.active?'Categoría activada':'Categoría desactivada');}
+function deleteCategory(name){const count=products.filter(p=>p.cat===name).length;if(count){toast(`No se puede eliminar: tiene ${count} producto(s) asociado(s). Reasígnalos primero.`);return}if(!confirm(`¿Eliminar la categoría "${name}"?`))return;categories=categories.filter(c=>c.name!==name);refreshCategoryOptions();persistData();renderCategories();toast('Categoría eliminada');}
+const money=n=>new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(n||0);
+function state(p){return p.stock<=0?'out':p.stock<=p.min?'low':'ok'}
+function render(){
+ let q=document.getElementById('search').value.toLowerCase(),cat=document.getElementById('category').value,st=document.getElementById('status').value;
+ let filtered=products.filter(p=>(p.name.toLowerCase().includes(q)||p.supplier.toLowerCase().includes(q))&&(!cat||p.cat===cat)&&(!st||state(p)===st));
+ document.getElementById('rows').innerHTML=filtered.length?filtered.map(p=>`<tr>
+ <td><span class="product">${escapeHtml(p.name)}</span><span class="secondary">${escapeHtml(p.pack||'Sin presentación definida')}</span></td><td>${p.cat}</td><td>${p.unit}</td>
+ <td><span class="stock">${p.stock}</span><span class="secondary">${p.unit.toLowerCase()}(s)</span></td><td>${p.min} <span class="secondary">${p.unit.toLowerCase()}(s)</span></td><td>${money(p.cost)}</td><td>${p.supplier||'—'}</td>
+ <td><span class="status ${state(p)}">${state(p)==='ok'?'Disponible':state(p)==='low'?'Stock bajo':'Agotado'}</span></td>
+ <td><div class="actions"><button class="btn" onclick="openMove(${p.id})">Movimiento</button><button class="btn" onclick="editProduct(${p.id})">Editar</button></div></td></tr>`).join(''):'<tr><td colspan="9"><div class="empty">No se encontraron productos.</div></td></tr>';
+ document.getElementById('total').textContent=products.length;
+ document.getElementById('available').textContent=products.filter(p=>state(p)==='ok').length;
+ document.getElementById('lowCount').textContent=products.filter(p=>state(p)==='low').length;
+ document.getElementById('outCount').textContent=products.filter(p=>state(p)==='out').length;
+ document.getElementById('countLabel').textContent=`Mostrando ${filtered.length} de ${products.length} productos`;
+}
+function openProduct(){refreshCategoryOptions();editing=null;document.getElementById('productForm').reset();document.getElementById('pStock').disabled=false;document.getElementById('pStock').value=0;document.getElementById('pMin').value=1;document.getElementById('productTitle').textContent='Nuevo producto';document.getElementById('productModal').classList.add('show')}
+function editProduct(id){let p=products.find(x=>x.id===id);editing=id;refreshCategoryOptions();[['pName','name'],['pCategory','cat'],['pUnit','unit'],['pStock','stock'],['pMin','min'],['pCost','cost'],['pPack','pack'],['pSupplier','supplier']].forEach(([a,b])=>document.getElementById(a).value=p[b]);document.getElementById('pStock').disabled=true;document.getElementById('productTitle').textContent='Editar producto';document.getElementById('productModal').classList.add('show')}
+function saveProduct(e){
+ e.preventDefault();
+ if(!pCategory.value||!categories.some(c=>c.name===pCategory.value&&c.active)){toast('Selecciona una categoría activa');return}
+ const p={name:pName.value.trim(),cat:pCategory.value,unit:pUnit.value,stock:editing?products.find(x=>x.id===editing).stock:+pStock.value,min:+pMin.value,cost:+pCost.value,pack:pPack.value.trim(),supplier:pSupplier.value.trim()};
+ if(editing){Object.assign(products.find(x=>x.id===editing),p);toast('Producto actualizado')}
+ else{
+  p.id=Math.max(0,...products.map(x=>x.id))+1;products.push(p);
+  if(p.stock>0)addMovement({productId:p.id,type:'in',qty:p.stock,before:0,after:p.stock,reason:'Existencia inicial al crear el producto',user:'Administrador Demo',source:'Registro inicial'});
+  toast('Producto creado correctamente')
+ }
+ persistData();closeModal('productModal');render()
+}
+function openMove(id){
+ moving=id||null;
+ const sel=document.getElementById('moveProductSelect');
+ sel.innerHTML='<option value="">Seleccionar producto</option>'+products.map(p=>`<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+ if(moving)sel.value=String(moving);
+ document.getElementById('moveType').value='in';
+ document.getElementById('moveQty').value='';
+ document.getElementById('moveReason').value='';
+ updateMoveFields();updateMoveStock();
+ document.getElementById('moveModal').classList.add('show');
+}
+function updateMoveStock(){
+ const id=+(document.getElementById('moveProductSelect').value||0),p=products.find(x=>x.id===id);
+ moving=p?p.id:null;
+ document.getElementById('moveProduct').textContent=p?`${p.name} · ${p.stock} ${p.unit.toLowerCase()}(s) disponibles`:'Selecciona un producto';
+}
+function updateMoveFields(){
+ const type=document.getElementById('moveType').value;
+ document.getElementById('moveQtyLabel').textContent=type==='adjust'?'Nueva existencia total *':'Cantidad *';
+ document.getElementById('moveSaleInfo').style.display=type==='sale'?'block':'none';
+ document.getElementById('moveReason').placeholder=type==='in'?'Ej. Compra a proveedor':type==='sale'?'Ej. Pedido #123':'Ej. Producto dañado, consumo interno...';
+}
+function addMovement(m){
+ const p=products.find(x=>x.id===m.productId);
+ movements.unshift({id:Date.now()+Math.floor(Math.random()*1000),productId:m.productId,productName:p?p.name:'Producto',type:m.type,qty:m.qty,before:m.before,after:m.after,reason:m.reason||'',user:m.user||'Administrador Demo',source:m.source||'Manual',createdAt:new Date().toISOString()});
+}
+function saveMove(e){
+ e.preventDefault();
+ const p=products.find(x=>x.id===+(document.getElementById('moveProductSelect').value||0));
+ const qty=+document.getElementById('moveQty').value,type=document.getElementById('moveType').value,reason=document.getElementById('moveReason').value.trim();
+ if(!p){toast('Selecciona un producto');return}
+ if(!Number.isFinite(qty)||qty<=0){toast('La cantidad debe ser mayor que cero');return}
+ if(!reason){toast('Indica el motivo del movimiento');return}
+ const before=Number(p.stock);let after=before,movementType=type,delta=qty;
+ if(type==='in')after=before+qty;
+ else if(type==='out'||type==='sale'){
+  if(qty>before){toast('La salida supera las existencias disponibles');return}
+  after=before-qty;
+ }else{
+  after=qty;delta=Math.abs(after-before);
+  if(after===before){toast('La existencia nueva es igual a la actual; no hay ajuste que registrar');return}
+  movementType='adjust';
+ }
+ p.stock=after;
+ addMovement({productId:p.id,type:movementType,qty:type==='adjust'?Math.abs(after-before):qty,before,after,reason,user:'Administrador Demo',source:type==='sale'?'Pedido demo':'Manual'});
+ persistData();closeModal('moveModal');render();renderMovements();
+ toast(`${movementType==='in'?'Entrada':movementType==='out'?'Salida':movementType==='sale'?'Venta directa':'Ajuste'} registrado para ${p.name}`);
+}
+function movementTypeLabel(type){return type==='in'?'Entrada':type==='out'?'Salida manual':type==='sale'?'Venta directa':'Ajuste'}
+function renderMovements(){
+ const q=(document.getElementById('movementSearch')?.value||'').toLowerCase();
+ const type=document.getElementById('movementTypeFilter')?.value||'';
+ const from=document.getElementById('movementFrom')?.value||'',to=document.getElementById('movementTo')?.value||'';
+ const filtered=movements.filter(m=>{
+  const d=m.createdAt.slice(0,10);
+  return (!q||(m.productName+' '+m.reason+' '+m.user+' '+m.source).toLowerCase().includes(q))&&(!type||m.type===type)&&(!from||d>=from)&&(!to||d<=to);
+ });
+ document.getElementById('movementIn').textContent=movements.filter(m=>m.type==='in').length;
+ document.getElementById('movementOut').textContent=movements.filter(m=>m.type==='out'||m.type==='sale').length;
+ document.getElementById('movementAdjust').textContent=movements.filter(m=>m.type==='adjust').length;
+ document.getElementById('movementTotal').textContent=movements.length;
+ document.getElementById('movementRows').innerHTML=filtered.length?filtered.map(m=>{
+  const d=new Date(m.createdAt),date=d.toLocaleDateString('es-CO'),time=d.toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'});
+  const cls=m.type==='in'?'movement-in':m.type==='adjust'?'movement-adjust':m.type==='sale'?'movement-sale':'movement-out';
+  const sign=m.type==='in'?'+':m.type==='adjust'?(m.after>=m.before?'+':'−'):'−';
+  return `<tr><td>${date}<span class="secondary">${time}</span></td><td><span class="product">${escapeHtml(m.productName)}</span><span class="secondary">${escapeHtml(m.source||'Manual')}</span></td><td><span class="movement-type ${cls}">${movementTypeLabel(m.type)}</span></td><td><span class="movement-qty">${sign}${m.qty} </span></td><td>${m.before}</td><td><strong>${m.after}</strong></td><td>${escapeHtml(m.reason||'—')}</td><td>${escapeHtml(m.user||'—')}</td></tr>`;
+ }).join(''):'<tr><td colspan="8"><div class="empty">No hay movimientos para los filtros seleccionados.</div></td></tr>';
+ document.getElementById('movementCountLabel').textContent=`Mostrando ${filtered.length} de ${movements.length} movimientos`;
+}
+function persistData(){localStorage.setItem(STORAGE_KEY,JSON.stringify({products,categories,movements}));}
+function loadData(){
+ try{
+  const raw=localStorage.getItem(STORAGE_KEY);
+  if(raw){const data=JSON.parse(raw);if(Array.isArray(data.products))products=data.products;if(Array.isArray(data.categories))categories=data.categories;if(Array.isArray(data.movements))movements=data.movements;return}
+ }catch(err){console.warn('No fue posible cargar datos de demo',err)}
+ // Seed the ledger with sample movements that explain the current example stock.
+ const now=Date.now();
+ const samples=[
+  {productId:1,type:'in',qty:8,before:0,after:8,reason:'Existencia inicial de demostración',source:'Carga inicial'},
+  {productId:3,type:'out',qty:1,before:2,after:1,reason:'Producto dañado',source:'Manual'},
+  {productId:11,type:'sale',qty:2,before:2,after:0,reason:'Pedido demo #1001',source:'Pedido demo'},
+  {productId:8,type:'in',qty:6,before:0,after:6,reason:'Compra de prueba',source:'Manual'}
+ ];
+ movements=samples.map((m,i)=>{const p=products.find(x=>x.id===m.productId);return {...m,id:now+i,productName:p?p.name:'Producto',user:'Administrador Demo',createdAt:new Date(now-i*3600000).toISOString()}});
+ persistData();
+}
+
+function closeModal(id){document.getElementById(id).classList.remove('show')}
+function toast(msg){let t=document.getElementById('toast');t.textContent=msg;t.style.display='block';setTimeout(()=>t.style.display='none',2600)}
+loadData();
+refreshCategoryOptions();
+render();
+renderMovements();
+
+// La demo usa almacenamiento local del navegador; no sustituye la persistencia del backend.
+</script>
+</body></html>
