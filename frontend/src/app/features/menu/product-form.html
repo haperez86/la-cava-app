@@ -1,6 +1,6 @@
 <form class="product-form" (submit)="onSubmit(); $event.preventDefault()" novalidate>
   <div class="form2">
-    <div class="field">
+    <div class="field full">
       <label for="pf-name">Nombre *</label>
       <input id="pf-name" [formField]="productForm.name" [attr.aria-invalid]="!!errorOf(productForm.name)" />
       @if (errorOf(productForm.name); as error) {
@@ -18,7 +18,11 @@
       >
         <option value="">Selecciona una categoría</option>
         @for (category of categories(); track category.id) {
-          <option [value]="category.id">{{ category.name }}</option>
+          @if (category.active !== false || (editing() && product()?.categoryId === category.id)) {
+            <option [value]="category.id" [disabled]="category.active === false">
+              {{ category.name }}{{ category.active === false ? ' · Inactiva (asociación existente)' : '' }}
+            </option>
+          }
         }
       </select>
       @if (errorOf(productForm.categoryId); as error) {
@@ -27,10 +31,14 @@
     </div>
 
     <div class="field">
-      <label for="pf-price">Precio (COP) *</label>
-      <input id="pf-price" type="number" step="1" inputmode="numeric" [formField]="productForm.price" />
-      @if (errorOf(productForm.price); as error) {
-        <p class="field-error" data-testid="error-price">{{ error }}</p>
+      <label for="pf-control-unit">Unidad de control *</label>
+      <select id="pf-control-unit" [formField]="productForm.controlUnit">
+        @for (unit of controlUnits; track unit) {
+          <option [value]="unit">{{ unit }}</option>
+        }
+      </select>
+      @if (errorOf(productForm.controlUnit); as error) {
+        <p class="field-error" data-testid="error-controlUnit">{{ error }}</p>
       }
     </div>
 
@@ -43,6 +51,32 @@
     </div>
 
     <div class="field">
+      <label for="pf-purchase-cost">Costo de compra (COP)</label>
+      <input id="pf-purchase-cost" type="number" step="1" inputmode="numeric" [formField]="productForm.purchaseCost" />
+      @if (errorOf(productForm.purchaseCost); as error) {
+        <p class="field-error" data-testid="error-purchaseCost">{{ error }}</p>
+      }
+    </div>
+
+    <div class="field">
+      <label for="pf-purchase-presentation">Presentación de compra</label>
+      <input id="pf-purchase-presentation" [formField]="productForm.purchasePresentation" />
+    </div>
+
+    <div class="field full">
+      <label for="pf-supplier">Lugar de compra / proveedor</label>
+      <input id="pf-supplier" [formField]="productForm.supplier" />
+    </div>
+
+    <div class="field">
+      <label for="pf-price">Precio (COP) *</label>
+      <input id="pf-price" type="number" step="1" inputmode="numeric" [formField]="productForm.price" />
+      @if (errorOf(productForm.price); as error) {
+        <p class="field-error" data-testid="error-price">{{ error }}</p>
+      }
+    </div>
+
+    <div class="field full">
       <label for="pf-desc">Descripción</label>
       <input id="pf-desc" [formField]="productForm.description" />
       @if (errorOf(productForm.description); as error) {

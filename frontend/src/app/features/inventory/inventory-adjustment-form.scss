@@ -1,0 +1,35 @@
+@use 'styles/breakpoints' as bp;
+
+// Bloque destacado «Existencia actual» (demo).
+.stock-block {
+  margin: 0 0 12px;
+  padding: 10px;
+  background: var(--stock-block-bg);
+  border-radius: 7px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.hint {
+  margin: 4px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 18px;
+
+  .btn {
+    flex: 1;
+    min-height: 42px;
+  }
+}
+
+@media (min-width: #{bp.$bp-mobile-max + 1}) {
+  .modal-actions .btn {
+    flex: 0 0 auto;
+  }
+}

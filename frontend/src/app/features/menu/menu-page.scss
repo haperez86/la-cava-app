@@ -124,6 +124,20 @@
   margin: 8px 0 0;
 }
 
+.inventory-details {
+  display: grid;
+  gap: 3px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+
+  strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+}
+
 .actions {
   display: grid;
   gap: 6px;
@@ -143,6 +157,213 @@
   text-align: center;
   color: var(--muted);
   font-size: 13px;
+}
+
+// --- Modo inventario (demo): tarjetas, panel con filtros, tabla, pie y aviso ---
+.inventory-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+
+  .card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'label dot'
+      'value value'
+      'note note';
+    gap: 4px 8px;
+    align-items: start;
+    padding: 12px;
+  }
+
+  .card-dot {
+    grid-area: dot;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    color: var(--green);
+    background: var(--stat-icon-bg);
+    border-radius: var(--radius-btn);
+    font-size: 16px;
+  }
+
+  .card-label {
+    grid-area: label;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .card-note {
+    grid-area: note;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .card-value {
+    grid-area: value;
+    font-size: 22px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.panel {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+
+  // Buscador y selects en una fila (el buscador toma el ancho sobrante).
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 0;
+    padding: 12px;
+    border-bottom: 1px solid var(--line);
+
+    .field {
+      flex: 1 1 145px;
+      min-width: 0;
+      margin: 0;
+    }
+
+    .field:first-child {
+      flex-basis: 100%;
+    }
+  }
+}
+
+.panel-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 13px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.panel-hint {
+  padding: 13px 16px;
+  background: var(--hint-bg);
+  border-top: 1px solid var(--line);
+  color: var(--hint-ink);
+  font-size: 11px;
+}
+
+.inventory-table-wrap {
+  min-width: 0;
+  padding: 12px;
+}
+
+.inventory-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.inventory-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.inventory-table tbody {
+  display: grid;
+  gap: 10px;
+}
+
+.inventory-table tbody tr {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+
+  td {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+  }
+
+  td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  td[data-label='Producto'],
+  td[data-label='Acciones'] {
+    grid-column: 1 / -1;
+  }
+
+  td small {
+    color: var(--muted);
+    font-size: 10px;
+  }
+}
+
+.inventory-product-name {
+  strong {
+    font-weight: 650;
+  }
+
+  small {
+    display: block;
+    margin-top: 2px;
+  }
+
+  .sale-price {
+    opacity: 0.85;
+  }
+}
+
+.inventory-row-actions,
+.inventory-row-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.inventory-row-actions .btn {
+  min-height: 42px;
+  flex: 1 1 auto;
+}
+
+.inventory-row-links {
+  margin-top: 6px;
+  gap: 4px 14px;
+}
+
+// Acción secundaria discreta (Ver lotes, Retirar de la carta): texto sin caja.
+.btn-link {
+  min-height: 42px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
 }
 
 .modal-back {
@@ -192,6 +413,14 @@
   .toolbar {
     grid-template-columns: 1fr;
   }
+
+  .inventory-stats {
+    gap: 8px;
+
+    .card {
+      padding: 10px;
+    }
+  }
 }
 
 @media (min-width: #{bp.$bp-mobile-max + 1}) {
@@ -215,15 +444,32 @@
   }
 
   .toolbar {
-    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+    // Tablet: buscador en su propia fila para que los selects no trunquen su texto.
+    grid-template-columns: repeat(2, minmax(0, 1fr));
 
     .field {
       grid-column: auto;
+    }
+
+    .field:first-child {
+      grid-column: 1 / -1;
     }
   }
 
   .menu-grid {
     gap: 16px;
+  }
+
+  .inventory-stats {
+    gap: 14px;
+  }
+
+  .panel .toolbar {
+    padding: 14px 16px;
+
+    .field:first-child {
+      flex: 2 1 280px;
+    }
   }
 
   .product-art {
@@ -256,6 +502,21 @@
   }
 }
 
+// Tarjetas de inventario: 4 columnas sobre 900 px y 2×2 por debajo (demo).
+@media (min-width: 901px) {
+  .inventory-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+
+    .card {
+      padding: 16px;
+    }
+
+    .card-value {
+      font-size: 25px;
+    }
+  }
+}
+
 @media (min-width: bp.$bp-desktop-min) {
   // Menú 3–4 columnas, máximo 4: el mínimo de cada tarjeta nunca baja de un cuarto del ancho
   // (menos los 3 huecos), así auto-fill no pasa de 4 y las tarjetas crecen en pantallas anchas.
@@ -266,7 +527,97 @@
     grid-template-columns: repeat(auto-fill, minmax(max(280px, calc((100% - 3 * var(--menu-gap)) / 4)), 1fr));
   }
 
-  // Filtros sobre la misma rejilla de 4 pistas que las tarjetas: buscador = 2, cada select = 1.
+  .inventory-table-wrap {
+    padding: 0;
+    overflow-x: auto;
+  }
+
+  .inventory-table {
+    min-width: 860px;
+  }
+
+  .inventory-table thead {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+  }
+
+  .inventory-table tbody {
+    display: table-row-group;
+  }
+
+  .inventory-table tbody tr {
+    display: table-row;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+
+    td {
+      display: table-cell;
+      padding: 12px 8px;
+      border-top: 1px solid var(--line);
+      vertical-align: middle;
+      font-size: 12px;
+    }
+
+    // Una línea por celda salvo Producto y Lugar de compra (elásticas); Acciones queda fija a la derecha.
+    td:not(.inventory-product-name, [data-label='Lugar de compra']) {
+      white-space: nowrap;
+    }
+
+    td[data-label='Acciones'] {
+      position: sticky;
+      right: 0;
+      background: var(--surface);
+    }
+
+    .inventory-row-actions {
+      flex-wrap: nowrap;
+    }
+
+    .inventory-row-actions .btn {
+      flex: 0 0 auto;
+    }
+
+    td small {
+      display: block;
+      margin-top: 4px;
+    }
+
+    .inventory-row-actions .btn,
+    .btn-link {
+      min-height: 0;
+    }
+
+    td[data-label]::before {
+      content: none;
+    }
+
+    td[data-label='Producto'],
+    td[data-label='Acciones'] {
+      grid-column: auto;
+    }
+  }
+
+  .inventory-table th {
+    padding: 12px 8px;
+    background: var(--bg);
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.25;
+    font-weight: 600;
+    text-align: left;
+
+    &:last-child {
+      position: sticky;
+      right: 0;
+    }
+  }
+
+  // Filtros sobre la misma rejilla de 4 pistas que las tarjetas (modo carta): buscador = 2, cada select = 1.
   .toolbar {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 16px;

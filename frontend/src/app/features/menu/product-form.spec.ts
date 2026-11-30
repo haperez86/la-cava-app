@@ -54,13 +54,16 @@ describe('ProductForm', () => {
 
   afterEach(() => http.verify());
 
-  async function render(product: Product | null = null): Promise<void> {
-    fixture = TestBed.createComponent(ProductForm);
-    fixture.componentRef.setInput('product', product);
-    fixture.componentRef.setInput('categories', [
+  async function render(
+    product: Product | null = null,
+    categories: { id: number; name: string; active?: boolean; description?: string | null }[] = [
       { id: 1, name: 'Cervezas' },
       { id: 2, name: 'Vinos' },
-    ]);
+    ],
+  ): Promise<void> {
+    fixture = TestBed.createComponent(ProductForm);
+    fixture.componentRef.setInput('product', product);
+    fixture.componentRef.setInput('categories', categories);
     saved = [];
     fixture.componentInstance.saved.subscribe((p) => saved.push(p));
     await fixture.whenStable();
@@ -116,6 +119,10 @@ describe('ProductForm', () => {
       name: 'Tabla de quesos',
       categoryId: 1,
       price: 38000,
+      controlUnit: 'Unidad',
+      purchasePresentation: '',
+      purchaseCost: null,
+      supplier: '',
       description: 'Quesos madurados',
       minStock: 4,
       seasonName: null,
@@ -146,6 +153,10 @@ describe('ProductForm', () => {
       name: 'Copa de Malbec',
       categoryId: 2,
       price: 24000,
+      controlUnit: 'Unidad',
+      purchasePresentation: '',
+      purchaseCost: null,
+      supplier: '',
       description: 'Copa de la casa',
       icon: '🍷',
       minStock: 6,
@@ -155,6 +166,70 @@ describe('ProductForm', () => {
     req.flush({ ...EXISTING, price: 24000 });
     await settle();
     expect(saved.length).toBe(1);
+  });
+
+  it('shows and saves the inventory details while keeping a real menu price', async () => {
+    await render();
+
+    for (const id of ['pf-control-unit', 'pf-purchase-presentation', 'pf-purchase-cost', 'pf-supplier']) {
+      expect(root.querySelector(`#${id}`), `expected visible field #${id}`).not.toBeNull();
+    }
+    fillRequired();
+    pick('pf-control-unit', 'Botella');
+    type('pf-purchase-presentation', 'Caja de 6 botellas');
+    type('pf-purchase-cost', '12000');
+    type('pf-supplier', 'Distribuidora local');
+    await save();
+
+    const req = http.expectOne(PRODUCTS_URL);
+    expect(req.request.body).toMatchObject({
+      price: 38000,
+      controlUnit: 'Botella',
+      purchasePresentation: 'Caja de 6 botellas',
+      purchaseCost: 12000,
+      supplier: 'Distribuidora local',
+    });
+    req.flush(EXISTING, { status: 201, statusText: 'Created' });
+    await settle();
+  });
+
+  it('does not offer inactive categories for a new product', async () => {
+    await render();
+    fixture.componentRef.setInput('categories', [
+      { id: 1, name: 'Cervezas', active: true },
+      { id: 2, name: 'Vinos', active: true },
+      { id: 3, name: 'Descontinuada', active: false },
+    ]);
+    fixture.detectChanges();
+
+    const options = Array.from(root.querySelectorAll<HTMLOptionElement>('#pf-category option'));
+    expect(options.map((option) => option.value)).not.toContain('3');
+  });
+
+  it('preserves an existing inactive-category association but allows reassignment to an active category', async () => {
+    await render({ ...EXISTING, categoryId: 3, categoryName: 'Descontinuada' }, [
+      { id: 1, name: 'Cervezas', active: true },
+      { id: 2, name: 'Vinos', active: true },
+      { id: 3, name: 'Descontinuada', active: false },
+    ]);
+
+    const select = root.querySelector<HTMLSelectElement>('#pf-category')!;
+    expect(select.value).toBe('3');
+    expect(select.querySelector<HTMLOptionElement>('option[value="3"]')?.disabled).toBe(true);
+    pick('pf-category', '1');
+    await save();
+    const request = http.expectOne(`${PRODUCTS_URL}/7`);
+    expect(request.request.body.categoryId).toBe(1);
+    request.flush({ ...EXISTING, categoryId: 1, categoryName: 'Cervezas' });
+    await settle();
+  });
+
+  it('keeps product stock read-only while editing', async () => {
+    await render(EXISTING);
+
+    expect(root.querySelector('[data-testid="initial-lot"]')).toBeNull();
+    expect(root.querySelector('#pf-stock')).toBeNull();
+    expect(root.querySelector('[data-testid="product-stock"]')).toBeNull();
   });
 
   it('CA1 shows the 409 duplicate-name error on the name field', async () => {
@@ -259,6 +334,16 @@ describe('ProductForm', () => {
 
     http.expectNone(PRODUCTS_URL);
     expect(errorText('price')).toBe(PRICE_REQUIRED);
+  });
+
+  it('rejects a fractional minimum stock under the whole-unit inventory rule', async () => {
+    await render();
+    fillRequired();
+    type('pf-min', '1.5');
+    await save();
+
+    http.expectNone(PRODUCTS_URL);
+    expect(errorText('minStock')).toBe('El stock mínimo debe ser un número entero.');
   });
 
   it('enforces the docs/02 max lengths at their boundaries (name 60, description 120, season 40)', async () => {

@@ -3,6 +3,57 @@
 
 @include modal.modal-shell(520px);
 
+.category-page-shell,
+.category-page {
+  width: 100%;
+  min-width: 0;
+}
+
+.category-page {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.category-stats {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin: 16px 0;
+
+  .card {
+    display: grid;
+    gap: 3px;
+    padding: 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow);
+  }
+
+  .card-label,
+  .card-note {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .card-value {
+    font-size: 24px;
+  }
+}
+
+.category-page .category-list {
+  margin-top: 16px;
+  padding: 0 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+}
+
 .muted {
   margin: 8px 0 0;
 }
@@ -41,6 +92,15 @@
     overflow-wrap: anywhere;
   }
 
+  .category-summary {
+    display: grid;
+    gap: 3px;
+  }
+
+  .category-summary small {
+    color: var(--muted);
+  }
+
   .empty {
     color: var(--muted);
     font-size: 13px;
@@ -62,12 +122,25 @@
   margin: 0 0 8px;
 }
 
+.active-control {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
 .btn.danger {
   color: var(--danger);
   border-color: var(--danger);
 }
 
 @media (min-width: #{bp.$bp-mobile-max + 1}) {
+  .category-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .category-list li {
     flex-direction: row;
     align-items: center;
@@ -83,6 +156,10 @@
     .field {
       flex: 1;
       margin: 0;
+    }
+
+    .active-control {
+      flex: 0 0 auto;
     }
   }
 

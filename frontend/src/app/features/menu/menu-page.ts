@@ -1,9 +1,10 @@
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { formatIsoDate } from '../../shared/dates/business-date';
 import { Pagination } from '../../shared/pagination/pagination';
+import { InventoryService } from '../inventory/inventory.service';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { Icon } from '../../shared/icons/icon';
 import { Category, Product, ProductStateFilter } from './product.model';
@@ -12,6 +13,8 @@ import { ProductForm } from './product-form';
 import { ProductsService } from './products.service';
 
 export const MENU_PAGE_SIZE = 12;
+/** Con el filtro de estado de inventario (que se aplica en el cliente) se trae una página amplia para no perder productos. */
+export const INVENTORY_FILTER_PAGE_SIZE = 100;
 const DEFAULT_ICON = '🍽';
 
 /** Opciones del filtro de estado (CA2); `null` = Todos, no se envía. */
@@ -29,6 +32,15 @@ interface EditorState {
   readonly product: Product | null;
 }
 
+export type InventoryStockFilter = 'AVAILABLE' | 'LOW' | 'OUT';
+interface InventoryProductStats {
+  readonly registered: number;
+  readonly available: number;
+  readonly low: number;
+  readonly out: number;
+}
+const EMPTY_INVENTORY_STATS: InventoryProductStats = { registered: 0, available: 0, low: 0, out: 0 };
+
 /** "Menú y productos" (LCV-HU-02): listado con búsqueda, categoría y paginación; alta, edición y retiro. */
 @Component({
   selector: 'app-menu-page',
@@ -37,9 +49,17 @@ interface EditorState {
   styleUrl: './menu-page.scss',
   host: { '(document:keydown.escape)': 'closeEditor()' },
 })
-export class MenuPage {
+export class MenuPage implements OnInit {
   readonly #products = inject(ProductsService);
+  readonly #inventory = inject(InventoryService);
   readonly #toast = inject(ToastService);
+
+  readonly inventoryMode = input(false);
+  readonly inventoryProductSelected = output<Product>();
+  /** Filtro de existencias con el que abre la vista de inventario (p. ej. enlace del tablero). */
+  readonly initialStockState = input<InventoryStockFilter | null>(null);
+  /** "Movimiento" de una fila: el padre pregunta el tipo (entrada, salida o ajuste) y abre el formulario. */
+  readonly inventoryMovementRequested = output<Product>();
 
   protected readonly pageSize = MENU_PAGE_SIZE;
   protected readonly defaultIcon = DEFAULT_ICON;
@@ -49,8 +69,15 @@ export class MenuPage {
   protected readonly categoryId = signal<number | null>(null);
   protected readonly state = signal<ProductStateFilter | null>(null);
   protected readonly stateFilters = STATE_FILTERS;
+  protected readonly inventoryState = signal<InventoryStockFilter | null>(null);
   protected readonly page = signal(0);
   protected readonly items = signal<readonly Product[]>([]);
+  protected readonly inventoryStats = signal<InventoryProductStats>(EMPTY_INVENTORY_STATS);
+  protected readonly inventoryItems = computed(() => {
+    const filter = this.inventoryState();
+    if (!filter) return this.items();
+    return this.items().filter((product) => this.stockState(product) === filter);
+  });
   protected readonly totalElements = signal(0);
   protected readonly loading = signal(false);
   protected readonly categories = signal<readonly Category[]>([]);
@@ -60,9 +87,11 @@ export class MenuPage {
 
   #requestId = 0;
 
-  constructor() {
+  ngOnInit(): void {
+    this.inventoryState.set(this.inventoryMode() ? this.initialStockState() : null);
     void this.load();
     void this.loadCategories();
+    if (this.inventoryMode()) void this.loadInventoryStats();
   }
 
   protected onSearch(value: string): void {
@@ -83,12 +112,48 @@ export class MenuPage {
     void this.load();
   }
 
+  protected onInventoryState(value: string): void {
+    this.inventoryState.set((value || null) as InventoryStockFilter | null);
+    this.page.set(0);
+    void this.load();
+  }
+
+  protected stockState(product: Product): InventoryStockFilter {
+    if (product.available === 0) return 'OUT';
+    return product.available <= product.minStock ? 'LOW' : 'AVAILABLE';
+  }
+
+  protected stockStateLabel(product: Product): string {
+    const state = this.stockState(product);
+    return state === 'OUT' ? 'Agotado' : state === 'LOW' ? 'Stock bajo' : 'Disponible';
+  }
+
+  /** "copa(s)" bajo la existencia y el mínimo, como la demo; vacío si el producto no tiene unidad. */
+  protected unitLabel(product: Product): string {
+    return product.controlUnit ? `${product.controlUnit.toLowerCase()}(s)` : '';
+  }
+
+  protected selectInventoryProduct(product: Product): void {
+    this.inventoryProductSelected.emit(product);
+  }
+
+  protected requestMovement(product: Product): void {
+    this.inventoryMovementRequested.emit(product);
+  }
+
+  /** Recarga la lista y las tarjetas tras un movimiento de existencias registrado fuera de este componente. */
+  refresh(): void {
+    void this.load();
+    if (this.inventoryMode()) void this.loadInventoryStats();
+  }
+
   protected onPage(page: number): void {
     this.page.set(page);
     void this.load();
   }
 
-  protected openCreate(): void {
+  /** Abre el formulario de alta (también desde el encabezado de Inventario). */
+  openCreate(): void {
     this.editor.set({ product: null });
   }
 
@@ -127,6 +192,7 @@ export class MenuPage {
     this.#toast.success(created ? `Producto «${product.name}» creado.` : `Producto «${product.name}» actualizado.`);
     void this.load();
     void this.loadCategories();
+    if (this.inventoryMode()) void this.loadInventoryStats();
   }
 
   /** CA3: retirar de la carta o volver a ella. */
@@ -137,6 +203,7 @@ export class MenuPage {
       await this.#products.setActive(product.id, active);
       this.items.update((list) => list.map((p) => (p.id === product.id ? { ...p, active } : p)));
       void this.load(); // state, orderable y blockReason los calcula el backend
+      if (this.inventoryMode()) void this.loadInventoryStats();
       this.#toast.success(
         active ? `«${product.name}» volvió a la carta.` : `«${product.name}» se retiró de la carta.`,
       );
@@ -154,9 +221,9 @@ export class MenuPage {
       const result = await this.#products.list({
         q: this.q(),
         categoryId: this.categoryId(),
-        state: this.state(),
+        state: this.inventoryMode() ? null : this.state(),
         page: this.page(),
-        size: MENU_PAGE_SIZE,
+        size: this.inventoryMode() && this.inventoryState() ? INVENTORY_FILTER_PAGE_SIZE : MENU_PAGE_SIZE,
       });
       if (requestId === this.#requestId) {
         this.items.set(result.content);
@@ -170,6 +237,23 @@ export class MenuPage {
       if (requestId === this.#requestId) {
         this.loading.set(false);
       }
+    }
+  }
+
+  protected async loadInventoryStats(): Promise<void> {
+    try {
+      const base = { q: '', categoryId: null, page: 0, size: 1 } as const;
+      const [all, inactive, summary] = await Promise.all([
+        this.#products.list({ ...base, state: null }),
+        this.#products.list({ ...base, state: 'INACTIVE' }),
+        this.#inventory.summary(),
+      ]);
+      const registered = Math.max(0, all.totalElements - inactive.totalElements);
+      const low = summary.lowStock;
+      const out = summary.outOfStock;
+      this.inventoryStats.set({ registered, low, out, available: Math.max(0, registered - low - out) });
+    } catch (error) {
+      this.#toast.error(problemMessage(error));
     }
   }
 

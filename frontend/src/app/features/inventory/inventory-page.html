@@ -1,154 +1,97 @@
 <div class="page-head">
   <div class="head-title">
-    <div class="eyebrow">La Cava · Copas y tablas</div>
-    <h2>Inventario</h2>
-    <p class="muted">Existencias por producto, lotes, temporadas y fechas de vencimiento</p>
+    <h2 data-testid="inventory-title">{{ head().title }}</h2>
+    <p class="muted" data-testid="inventory-subtitle">{{ head().subtitle }}</p>
   </div>
-  <div class="head-actions">
-    <button type="button" class="btn" data-testid="export-movements-csv" [disabled]="exportingCsv()" (click)="exportMovements()">
-      {{ exportingCsv() ? 'Exportando…' : 'Exportar movimientos (CSV)' }}
-    </button>
-    <button type="button" class="btn" data-testid="open-output-types" (click)="openTypes()">Tipos de salida</button>
-    <button type="button" class="btn" data-testid="write-off-expired" [disabled]="writingOff()" (click)="askWriteOff()">
-      Dar de baja vencidos
-    </button>
-    <button type="button" class="btn" data-testid="register-output" (click)="openOutput()">− Registrar salida</button>
-    <button type="button" class="btn primary" data-testid="register-lot" (click)="openEntry()">＋ Registrar entrada</button>
-  </div>
+  @switch (view()) {
+    @case ('products') {
+      <button type="button" class="btn primary" data-testid="new-product" (click)="newProduct()">＋ Nuevo producto</button>
+    }
+    @case ('history') {
+      <button type="button" class="btn primary" data-testid="register-movement" (click)="openMovement()">＋ Registrar movimiento</button>
+    }
+    @case ('categories') {
+      <button type="button" class="btn primary" data-testid="new-category" (click)="newCategory()">＋ Nueva categoría</button>
+    }
+  }
 </div>
 
-<app-inventory-stats
-  [summary]="summary()"
-  [activeFilter]="state()"
-  [writingOff]="writingOff()"
-  (filter)="applyStat($event)"
-  (writeOff)="askWriteOff()"
-/>
+<div class="nav-row">
+  <div class="tabs" role="tablist" aria-label="Vistas de inventario">
+    <button
+      type="button"
+      role="tab"
+      class="tab"
+      data-testid="inventory-tab-products"
+      [attr.aria-selected]="view() === 'products'"
+      [class.active]="view() === 'products'"
+      (click)="showView('products')"
+    >Productos</button>
+    <button
+      type="button"
+      role="tab"
+      class="tab"
+      data-testid="inventory-tab-categories"
+      [attr.aria-selected]="view() === 'categories'"
+      [class.active]="view() === 'categories'"
+      (click)="showView('categories')"
+    >Categorías</button>
+    <button
+      type="button"
+      role="tab"
+      class="tab"
+      data-testid="inventory-tab-history"
+      [attr.aria-selected]="view() === 'history'"
+      [class.active]="view() === 'history'"
+      (click)="showView('history')"
+    >Movimientos</button>
+  </div>
 
-<div class="toolbar">
-  <div class="field">
-    <label class="sr-only" for="inv-search">Buscar producto</label>
-    <input
-      id="inv-search"
-      type="search"
-      placeholder="Buscar producto…"
-      autocomplete="off"
-      [value]="q()"
-      (input)="onSearch($any($event.target).value)"
-    />
-  </div>
-  <div class="field">
-    <label class="sr-only" for="inv-category">Categoría</label>
-    <select id="inv-category" (change)="onCategory($any($event.target).value)">
-      <option value="" [selected]="categoryId() === null">Todas las categorías</option>
-      @for (category of categories(); track category.id) {
-        <option [value]="category.id" [selected]="category.id === categoryId()">{{ category.name }}</option>
-      }
-    </select>
-  </div>
-  <div class="field">
-    <label class="sr-only" for="inv-state">Estado</label>
-    <select id="inv-state" (change)="onState($any($event.target).value)">
-      @for (option of stateFilters; track option.label) {
-        <option [value]="option.value ?? ''" [selected]="option.value === state()">{{ option.label }}</option>
-      }
-    </select>
-  </div>
-  <div class="field">
-    <label class="sr-only" for="inv-season">Temporada</label>
-    <select id="inv-season" (change)="onSeason($any($event.target).value)">
-      <option value="" [selected]="season() === null">Todas las temporadas</option>
-      @for (name of summary().seasons; track name) {
-        <option [value]="name" [selected]="name === season()">{{ name }}</option>
-      }
-    </select>
-  </div>
+  @if (view() !== 'categories') {
+    <div class="secondary-actions" role="group" aria-label="Más acciones de inventario">
+      <button type="button" class="btn small" data-testid="write-off-expired" [disabled]="writingOff()" (click)="askWriteOff()">
+        Dar de baja vencidos
+      </button>
+      <button type="button" class="btn small" data-testid="open-output-types" (click)="openTypes()">Tipos de salida</button>
+      <button type="button" class="btn small" data-testid="export-movements-csv" [disabled]="exportingCsv()" (click)="exportMovements()">
+        {{ exportingCsv() ? 'Exportando…' : 'Exportar movimientos (CSV)' }}
+      </button>
+    </div>
+  }
 </div>
 
-@if (hasFilters()) {
-  <div class="filter-actions">
-    <button type="button" class="btn small" data-testid="clear-filters" (click)="clearFilters()">Ver todos</button>
-  </div>
-}
-
-<div class="table-wrap" [attr.aria-busy]="loading()">
-  <table data-testid="inventory-table">
-    <thead>
-      <tr>
-        <th scope="col">Producto</th>
-        <th scope="col">Temporada</th>
-        <th scope="col">Vigente</th>
-        <th scope="col">Mínimo</th>
-        <th scope="col">Próximo vencimiento</th>
-        <th scope="col">Vencidas</th>
-        <th scope="col">Estado</th>
-      </tr>
-    </thead>
-    <tbody>
-      @for (row of rows(); track row.productId) {
-        <tr class="row" data-testid="inventory-row" (click)="openDetail(row)">
-          <td class="product-cell">
-            <button type="button" class="product-link" [attr.aria-label]="'Ver lotes de ' + row.name">
-              <span class="product-icon" aria-hidden="true">{{ row.icon || defaultIcon }}</span>
-              <span class="product-text">
-                <strong data-testid="row-name">{{ row.name }}</strong>
-                <small>{{ row.categoryName }}</small>
-              </span>
-            </button>
-          </td>
-          <td data-label="Temporada">
-            @if (row.seasonName) {
-              <span>{{ row.seasonName }}</span>
-              @if (row.seasonUntil) {
-                <small class="sub">hasta {{ formatDate(row.seasonUntil) }}</small>
-              }
-            } @else {
-              —
-            }
-          </td>
-          <td data-label="Vigente"><strong data-testid="row-available">{{ row.available }}</strong></td>
-          <td data-label="Mínimo">{{ row.minStock }}</td>
-          <td data-label="Próximo vencimiento">
-            @if (row.nextExpiresOn) {
-              <span>{{ formatDate(row.nextExpiresOn) }}</span>
-            }
-            <small
-              data-testid="row-expiry"
-              [class.txt-amber]="row.daysToExpiry !== null && row.daysToExpiry <= warnDays"
-              [class.sub]="row.daysToExpiry === null || row.daysToExpiry > warnDays"
-              >{{ expiryLabel(row.daysToExpiry) }}</small
-            >
-          </td>
-          <td data-label="Vencidas">
-            <span [class.txt-red]="row.expiredUnits > 0" data-testid="row-expired">{{ row.expiredUnits }}</span>
-          </td>
-          <td data-label="Estado">
-            <span class="pills">
-              <span class="pill {{ statePills[row.state].tone }}" data-testid="row-state">{{ statePills[row.state].label }}</span>
-              @if (row.hasExpired) {
-                <span class="pill danger" data-testid="row-has-expired">Con vencidos</span>
-              }
-            </span>
-          </td>
-        </tr>
-      } @empty {
-        @if (!loading()) {
-          <tr class="empty-row">
-            <td colspan="7" class="empty" data-testid="inventory-empty">No hay productos con ese filtro.</td>
-          </tr>
-        }
-      }
-    </tbody>
-  </table>
+<div role="tabpanel">
+  @switch (view()) {
+    @case ('products') {
+      <app-menu-page
+        [inventoryMode]="true"
+        [initialStockState]="initialStock"
+        (inventoryProductSelected)="openDetail($event)"
+        (inventoryMovementRequested)="askMovement($event)"
+      />
+    }
+    @case ('categories') {
+      <app-category-dialog
+        [pageMode]="true"
+        [categories]="categories()"
+        (changed)="loadCategories()"
+        (closed)="showView('products')"
+      />
+    }
+    @case ('history') {
+      <app-movement-history [reloadKey]="reloadTick()" />
+    }
+  }
 </div>
-
-<app-pagination [page]="page()" [size]="pageSize" [totalElements]="totalElements()" (pageChange)="onPage($event)" />
 
 @if (detail(); as row) {
   <app-lot-detail [row]="row" (closed)="closeDetail()" />
 }
 
 @switch (open()) {
+  @case ('chooser') {
+    <app-product-movement-dialog [productName]="movementProduct()?.name ?? null" (chosen)="chooseMovement($event)" (closed)="closeDialog()" />
+  }
   @case ('entry') {
     <div class="modal-back" (click)="closeForm()">
       <div
@@ -164,7 +107,7 @@
           <h3 id="lot-modal-title">Registrar entrada de inventario</h3>
           <button type="button" class="close" aria-label="Cerrar" (click)="closeForm()">×</button>
         </div>
-        <app-lot-in-form (saved)="onSaved($event)" (cancelled)="closeForm()" />
+        <app-lot-in-form [productId]="preselectedProductId()" (saved)="onSaved($event)" (cancelled)="closeForm()" />
       </div>
     </div>
   }
@@ -183,12 +126,31 @@
           <h3 id="out-modal-title">Registrar salida de inventario</h3>
           <button type="button" class="close" aria-label="Cerrar" (click)="closeForm()">×</button>
         </div>
-        <app-lot-out-form (saved)="onOutputSaved($event)" (cancelled)="closeForm()" />
+        <app-lot-out-form [productId]="preselectedProductId()" (saved)="onOutputSaved($event)" (cancelled)="closeForm()" />
+      </div>
+    </div>
+  }
+  @case ('adjustment') {
+    <div class="modal-back" (click)="closeForm()">
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="adjustment-modal-title"
+        cdkTrapFocus
+        [cdkTrapFocusAutoCapture]="true"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="modal-head">
+          <h3 id="adjustment-modal-title">Ajustar existencia por conteo</h3>
+          <button type="button" class="close" aria-label="Cerrar" (click)="closeForm()">×</button>
+        </div>
+        <app-inventory-adjustment-form [productId]="preselectedProductId()" (saved)="onAdjustmentSaved()" (cancelled)="closeForm()" />
       </div>
     </div>
   }
   @case ('types') {
-    <app-output-type-dialog (closed)="closeTypes()" />
+    <app-output-type-dialog (closed)="closeDialog()" />
   }
   @case ('writeOff') {
     <app-confirm-dialog

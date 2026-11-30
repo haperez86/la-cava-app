@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import {
   FieldTree,
   FormField,
@@ -84,6 +84,9 @@ export class LotOutForm {
     maxLength(p.note, NOTE_MAX_LENGTH, { message: `Máximo ${NOTE_MAX_LENGTH} caracteres.` });
   });
 
+  /** Producto que llega preseleccionado desde la acción "Movimiento" de una fila. */
+  readonly productId = input<number | null>(null);
+
   constructor() {
     void this.#loadProducts();
     void this.#loadTypes();
@@ -116,6 +119,10 @@ export class LotOutForm {
   async #loadProducts(): Promise<void> {
     try {
       this.products.set(await this.#inventory.productOptions());
+      const preselected = this.productId();
+      if (preselected !== null && this.products().some((p) => p.id === preselected)) {
+        this.model.update((m) => ({ ...m, productId: String(preselected) }));
+      }
     } catch (e) {
       this.#toast.error(problemMessage(e));
     } finally {

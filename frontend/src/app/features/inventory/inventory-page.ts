@@ -1,39 +1,28 @@
-import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
-import { businessToday, formatIsoDate } from '../../shared/dates/business-date';
+import { businessToday } from '../../shared/dates/business-date';
 import { downloadBlob } from '../../shared/files/download-file';
-import { DEFAULT_PAGE_SIZE, Pagination } from '../../shared/pagination/pagination';
+import { CategoryDialog } from '../menu/category-dialog';
+import { InventoryStockFilter, MenuPage } from '../menu/menu-page';
+import { Category, Product } from '../menu/product.model';
 import { ReportsService } from '../reports/reports.service';
 import { ConfirmDialog } from './confirm-dialog';
-import {
-  CategoryOption,
-  expiryLabel,
-  INVENTORY_STATE_FILTERS,
-  InventoryRow,
-  InventoryStateFilter,
-  InventorySummary,
-  Lot,
-  OutputResult,
-  STATE_PILLS,
-  WriteOffResult,
-} from './inventory.model';
+import { InventoryRow, Lot, OutputResult, WriteOffResult } from './inventory.model';
 import { InventoryService } from './inventory.service';
-import { EXPIRY_WARN_DAYS, InventoryStats } from './inventory-stats';
+import { InventoryAdjustmentForm } from './inventory-adjustment-form';
 import { LotDetail } from './lot-detail';
 import { LotInForm } from './lot-in-form';
 import { LotOutForm } from './lot-out-form';
+import { MovementHistory } from './movement-history';
 import { OutputTypeDialog } from './output-type-dialog';
+import { ProductMovementDialog, ProductMovementKind } from './product-movement-dialog';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 
 export const WRITE_OFF_CONFIRM = 'Se dejarán en 0 todos los lotes vencidos. ¿Continuar?';
 export const CSV_ERROR = 'No se pudo exportar el CSV.';
 export const NO_EXPIRED_LOTS = 'No hay lotes vencidos.';
-export const INVENTORY_PAGE_SIZE = DEFAULT_PAGE_SIZE;
-/** Espera de la búsqueda por texto antes de pedir la tabla (CA3). */
-export const SEARCH_DEBOUNCE_MS = 250;
-const DEFAULT_ICON = '🍽';
 
 /** Mensaje de éxito de una entrada (LCV-HU-04 CA1). */
 export function lotRegisteredMessage(lot: Lot): string {
@@ -54,22 +43,67 @@ export function writeOffMessage(result: WriteOffResult): string {
     : `Se dieron de baja ${result.lots} lote(s), ${result.units} unidad(es).`;
 }
 
-const EMPTY_SUMMARY: InventorySummary = { outOfStock: 0, lowStock: 0, expiring: 0, expiredUnits: 0, seasons: [] };
-
-/** Filtro de estado válido de `?state=` o null (D48). */
-export function initialState(value: string | null): InventoryStateFilter | null {
-  return INVENTORY_STATE_FILTERS.find((f) => f.value !== null && f.value === value)?.value ?? null;
+/** Filtro de existencias válido de `?state=` (enlaces del tablero) o null; los estados de vencimiento no aplican a productos. */
+export function initialStockState(value: string | null): InventoryStockFilter | null {
+  return value === 'OUT' || value === 'LOW' || value === 'AVAILABLE' ? value : null;
 }
 
-type OpenDialog = 'none' | 'entry' | 'output' | 'writeOff' | 'types';
+/** Vistas de la pantalla, como las pestañas de la demo. */
+export type InventoryView = 'products' | 'categories' | 'history';
+
+/** Encabezado único de cada vista (título y subtítulo de la demo). */
+export const INVENTORY_HEADS: Readonly<Record<InventoryView, { readonly title: string; readonly subtitle: string }>> = {
+  products: { title: 'Inventario', subtitle: 'Administra tus productos y controla las existencias de La Cava.' },
+  categories: { title: 'Categorías', subtitle: 'Organiza y administra las categorías de los productos de La Cava.' },
+  history: {
+    title: 'Movimientos',
+    subtitle: 'Registra entradas, salidas y ajustes; consulta la trazabilidad completa de cada cambio de existencia.',
+  },
+};
+
+type OpenDialog = 'none' | 'chooser' | 'entry' | 'output' | 'adjustment' | 'writeOff' | 'types';
+
+/** Fila mínima para el detalle de lotes a partir de un producto del catálogo. */
+function rowOfProduct(product: Product): InventoryRow {
+  return {
+    productId: product.id,
+    name: product.name,
+    icon: product.icon,
+    categoryId: product.categoryId,
+    categoryName: product.categoryName,
+    seasonName: product.seasonName,
+    seasonUntil: product.seasonUntil,
+    available: product.available,
+    minStock: product.minStock,
+    nextExpiresOn: null,
+    daysToExpiry: null,
+    expiredUnits: 0,
+    state: 'AVAILABLE',
+    hasExpired: false,
+    active: product.active,
+  };
+}
 
 /**
- * "Inventario" (D32, D34). HU-04: "Registrar entrada"; HU-05: "Registrar salida" y "Dar de baja vencidos";
- * HU-06: contadores, filtros, tabla paginada y detalle de lotes y movimientos, que se refrescan con `reload()`.
+ * "Inventario" (D32, D34, D70–D73): Productos (catálogo con existencias, por defecto), Categorías y Movimientos
+ * (historial). Las entradas, salidas FEFO, ajustes por conteo, baja de vencidos, tipos de salida, CSV y el
+ * detalle de lotes siguen disponibles como acciones secundarias.
  */
 @Component({
   selector: 'app-inventory-page',
-  imports: [InventoryStats, LotInForm, LotOutForm, OutputTypeDialog, ConfirmDialog, LotDetail, Pagination, CdkTrapFocus],
+  imports: [
+    MenuPage,
+    CategoryDialog,
+    LotInForm,
+    LotOutForm,
+    InventoryAdjustmentForm,
+    MovementHistory,
+    OutputTypeDialog,
+    ProductMovementDialog,
+    ConfirmDialog,
+    LotDetail,
+    CdkTrapFocus,
+  ],
   templateUrl: './inventory-page.html',
   styleUrl: './inventory-page.scss',
   host: { '(document:keydown.escape)': 'closeForm()' },
@@ -78,149 +112,84 @@ export class InventoryPage {
   readonly #inventory = inject(InventoryService);
   readonly #reports = inject(ReportsService);
   readonly #toast = inject(ToastService);
-  readonly #router = inject(Router);
   readonly #route = inject(ActivatedRoute);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly writeOffConfirm = WRITE_OFF_CONFIRM;
+  protected readonly view = signal<InventoryView>('products');
+  protected readonly head = computed(() => INVENTORY_HEADS[this.view()]);
   protected readonly open = signal<OpenDialog>('none');
   protected readonly writingOff = signal(false);
   protected readonly exportingCsv = signal(false);
-  /** Se incrementa tras cada cambio de existencias; cada incremento recarga contadores y tabla. */
+  /** Se incrementa tras cada cambio de existencias; cada incremento recarga las tarjetas y la lista. */
   readonly reloadTick = signal(0);
 
-  protected readonly pageSize = INVENTORY_PAGE_SIZE;
-  protected readonly defaultIcon = DEFAULT_ICON;
-  protected readonly warnDays = EXPIRY_WARN_DAYS;
-  protected readonly stateFilters = INVENTORY_STATE_FILTERS;
-  protected readonly statePills = STATE_PILLS;
-  protected readonly expiryLabel = expiryLabel;
-  protected readonly formatDate = formatIsoDate;
-
-  protected readonly q = signal('');
-  protected readonly categoryId = signal<number | null>(null);
-  /** Filtro inicial desde `?state=` (enlaces del dashboard, D48); un valor desconocido se ignora. */
-  protected readonly state = signal<InventoryStateFilter | null>(
-    initialState(this.#route.snapshot.queryParamMap.get('state')),
-  );
-  protected readonly season = signal<string | null>(null);
-  protected readonly page = signal(0);
-  /** Hay algún filtro activo (estado, búsqueda, categoría o temporada): muestra "Ver todos". */
-  protected readonly hasFilters = computed(
-    () => this.state() !== null || this.q().trim() !== '' || this.categoryId() !== null || this.season() !== null,
-  );
-  protected readonly rows = signal<readonly InventoryRow[]>([]);
-  protected readonly totalElements = signal(0);
-  protected readonly loading = signal(false);
-  protected readonly summary = signal<InventorySummary>(EMPTY_SUMMARY);
-  protected readonly categories = signal<readonly CategoryOption[]>([]);
+  /** Filtro de existencias inicial desde `?state=` (D48); un valor desconocido se ignora. */
+  protected readonly initialStock = initialStockState(this.#route.snapshot.queryParamMap.get('state'));
+  protected readonly categories = signal<readonly Category[]>([]);
+  /** Producto de la fila "Movimiento" y producto que llega preseleccionado al formulario. */
+  protected readonly movementProduct = signal<Product | null>(null);
+  protected readonly preselectedProductId = signal<number | null>(null);
   /** Producto con el detalle de lotes y movimientos abierto (CA4). */
   protected readonly detail = signal<InventoryRow | null>(null);
 
-  /** Detalle abierto, para refrescarlo junto con la tabla. */
+  private readonly catalog = viewChild(MenuPage);
   private readonly detailView = viewChild(LotDetail);
 
-  #requestId = 0;
-  #searchTimer: ReturnType<typeof setTimeout> | undefined;
-
-  constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.#searchTimer));
-    void this.load();
-    void this.loadSummary();
-    void this.loadCategories();
-  }
-
-  /** Recarga contadores, tabla y el detalle abierto tras una entrada, salida o baja. */
+  /** Recarga tarjetas, lista y el detalle abierto tras una entrada, salida, ajuste o baja. */
   reload(): void {
     this.reloadTick.update((n) => n + 1);
-    void this.load();
-    void this.loadSummary();
+    this.catalog()?.refresh();
     this.detailView()?.refresh();
   }
 
-  /** CA1: un contador aplica su filtro de estado y vuelve a la primera página. */
-  protected applyStat(filter: InventoryStateFilter): void {
-    if (this.state() === filter) {
-      this.clearFilters();
-      return;
+  protected showView(view: InventoryView): void {
+    this.view.set(view);
+    this.detail.set(null);
+    if (view === 'categories') {
+      void this.loadCategories();
     }
-    this.state.set(filter);
-    this.page.set(0);
-    void this.load();
   }
 
-  /** HU-24 CA1: "Ver todos" o un segundo clic en la tarjeta activa vuelve al estado inicial. */
-  protected clearFilters(): void {
-    clearTimeout(this.#searchTimer);
-    this.q.set('');
-    this.categoryId.set(null);
-    this.state.set(null);
-    this.season.set(null);
-    this.page.set(0);
-    if (this.#route.snapshot.queryParamMap.has('state')) {
-      void this.#router.navigate([], {
-        relativeTo: this.#route,
-        queryParams: { state: null },
-        queryParamsHandling: 'merge',
-        replaceUrl: true,
-      });
-    }
-    void this.load();
-  }
-
-  /** CA3: búsqueda con espera de {@link SEARCH_DEBOUNCE_MS} ms para no pedir en cada tecla. */
-  protected onSearch(value: string): void {
-    this.q.set(value);
-    clearTimeout(this.#searchTimer);
-    this.#searchTimer = setTimeout(() => {
-      this.page.set(0);
-      void this.load();
-    }, SEARCH_DEBOUNCE_MS);
-  }
-
-  protected onCategory(value: string): void {
-    this.categoryId.set(value ? Number(value) : null);
-    this.page.set(0);
-    void this.load();
-  }
-
-  protected onState(value: string): void {
-    this.state.set((value || null) as InventoryStateFilter | null);
-    this.page.set(0);
-    void this.load();
-  }
-
-  protected onSeason(value: string): void {
-    this.season.set(value || null);
-    this.page.set(0);
-    void this.load();
-  }
-
-  protected onPage(page: number): void {
-    this.page.set(page);
-    void this.load();
-  }
-
-  protected openDetail(row: InventoryRow): void {
-    this.detail.set(row);
+  protected openDetail(product: Product): void {
+    this.detail.set(rowOfProduct(product));
   }
 
   protected closeDetail(): void {
     this.detail.set(null);
   }
 
-  protected openEntry(): void {
-    this.open.set('entry');
+  protected askMovement(product: Product): void {
+    this.movementProduct.set(product);
+    this.open.set('chooser');
   }
 
-  protected openOutput(): void {
-    this.open.set('output');
+  protected chooseMovement(kind: ProductMovementKind): void {
+    this.preselectedProductId.set(this.movementProduct()?.id ?? null);
+    this.open.set(kind);
+  }
+
+  /** «＋ Registrar movimiento»: el mismo selector de tipo, sin producto preseleccionado. */
+  protected openMovement(): void {
+    this.movementProduct.set(null);
+    this.open.set('chooser');
+  }
+
+  /** «＋ Nuevo producto» del encabezado: abre el formulario del catálogo. */
+  protected newProduct(): void {
+    this.catalog()?.openCreate();
+  }
+
+  /** «＋ Nueva categoría»: enfoca el formulario en línea de la vista de categorías. */
+  protected newCategory(): void {
+    this.#host.nativeElement.querySelector<HTMLInputElement>('#cat-new')?.focus();
   }
 
   protected openTypes(): void {
     this.open.set('types');
   }
 
-  protected closeTypes(): void {
+  protected closeDialog(): void {
     this.open.set('none');
   }
 
@@ -247,10 +216,10 @@ export class InventoryPage {
 
   /**
    * Escape: cierra el formulario abierto o, si no hay ninguno, el detalle.
-   * La confirmación maneja su propio Escape.
+   * Las confirmaciones y el selector de movimiento manejan su propio Escape.
    */
   protected closeForm(): void {
-    if (this.open() === 'entry' || this.open() === 'output') {
+    if (this.open() === 'entry' || this.open() === 'output' || this.open() === 'adjustment') {
       this.open.set('none');
     } else if (this.open() === 'none') {
       this.detail.set(null);
@@ -273,6 +242,12 @@ export class InventoryPage {
     this.reload();
   }
 
+  protected onAdjustmentSaved(): void {
+    this.open.set('none');
+    this.#toast.success('Ajuste registrado.');
+    this.reload();
+  }
+
   protected async confirmWriteOff(): Promise<void> {
     this.writingOff.set(true);
     try {
@@ -292,64 +267,11 @@ export class InventoryPage {
     }
   }
 
-  protected async load(): Promise<void> {
-    const requestId = ++this.#requestId;
-    this.loading.set(true);
-    try {
-      const result = await this.#inventory.list({
-        q: this.q(),
-        categoryId: this.categoryId(),
-        state: this.state(),
-        season: this.season(),
-        page: this.page(),
-        size: INVENTORY_PAGE_SIZE,
-      });
-      if (requestId !== this.#requestId) {
-        return;
-      }
-      // La página quedó fuera de rango (p. ej. una baja encogió la lista): ir a la última válida.
-      const lastPage = Math.max(0, Math.ceil(result.totalElements / INVENTORY_PAGE_SIZE) - 1);
-      if (result.content.length === 0 && result.totalElements > 0 && this.page() > lastPage) {
-        this.page.set(lastPage);
-        void this.load();
-        return;
-      }
-      this.rows.set(result.content);
-      this.totalElements.set(result.totalElements);
-      this.#syncDetail(result.content);
-    } catch (e) {
-      if (requestId === this.#requestId) {
-        this.#toast.error(problemMessage(e));
-      }
-    } finally {
-      if (requestId === this.#requestId) {
-        this.loading.set(false);
-      }
-    }
-  }
-
-  /** Si el producto del detalle abierto vino en la página recargada, el detalle usa su fila nueva. */
-  #syncDetail(rows: readonly InventoryRow[]): void {
-    const open = this.detail();
-    const fresh = open && rows.find((r) => r.productId === open.productId);
-    if (fresh) {
-      this.detail.set(fresh);
-    }
-  }
-
-  protected async loadSummary(): Promise<void> {
-    try {
-      this.summary.set(await this.#inventory.summary());
-    } catch {
-      // La tabla ya informa el error de carga; los contadores conservan el último valor conocido.
-    }
-  }
-
   protected async loadCategories(): Promise<void> {
     try {
       this.categories.set(await this.#inventory.categories());
-    } catch {
-      // Sin categorías el filtro queda en "Todas las categorías" y la pantalla sigue siendo usable.
+    } catch (e) {
+      this.#toast.error(problemMessage(e));
     }
   }
 }

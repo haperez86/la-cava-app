@@ -1,0 +1,397 @@
+@use 'styles/breakpoints' as bp;
+@use 'modal';
+
+@include modal.modal-shell(560px);
+@include modal.modal-actions;
+
+.history-page {
+  min-width: 0;
+}
+
+// Tarjetas de resumen: etiqueta arriba-izquierda, icono arriba-derecha, valor y nota (demo). 2×2 hasta 900 px.
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.stat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'label dot'
+    'value value'
+    'note note';
+  gap: 4px 8px;
+  align-items: start;
+  min-width: 0;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+
+  .dot {
+    grid-area: dot;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    color: var(--green);
+    background: var(--stat-icon-bg);
+    border-radius: var(--radius-btn);
+    font-size: 16px;
+  }
+}
+
+.stat-label {
+  grid-area: label;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.stat-value {
+  grid-area: value;
+  font-size: 22px;
+}
+
+.stat-note {
+  grid-area: note;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+// Panel de la demo: cabecera, filtros, tabla, pie y aviso.
+.history-card {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+}
+
+.history-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px;
+  border-bottom: 1px solid var(--line);
+
+  h3 {
+    margin: 0 0 5px;
+    font-size: 16px;
+  }
+
+  p {
+    margin: 0;
+    font-size: 13px;
+  }
+}
+
+.toolbar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+
+  .field {
+    min-width: 0;
+    margin: 0;
+  }
+
+  .search-field {
+    grid-column: 1 / -1;
+  }
+
+  input[aria-invalid='true'] {
+    border-color: var(--red);
+  }
+}
+
+.range-error {
+  margin: 0;
+  padding: 8px 16px 0;
+}
+
+.table-wrap {
+  min-width: 0;
+  padding: 12px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+tbody {
+  display: grid;
+  gap: 10px;
+}
+
+tbody tr[data-testid='movement-row'] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+  cursor: pointer;
+
+  td {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+  }
+
+  td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  td[data-label='Producto'],
+  td[data-label='Motivo / referencia'] {
+    grid-column: 1 / -1;
+  }
+
+  &:hover {
+    background: var(--hint-bg);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--gold);
+    outline-offset: -3px;
+  }
+}
+
+.secondary {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+// Tipo como píldora de la demo; el color nunca es la única señal (lleva texto).
+.movement-type {
+  display: inline-block;
+  padding: 5px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.movement-in {
+  background: var(--move-in-bg);
+  color: var(--move-in);
+}
+
+.movement-out {
+  background: var(--move-out-bg);
+  color: var(--move-out);
+}
+
+.movement-sale {
+  background: var(--move-sale-bg);
+  color: var(--move-sale);
+}
+
+.movement-adjust {
+  background: var(--move-adjust-bg);
+  color: var(--move-adjust);
+}
+
+.quantity {
+  font-weight: 700;
+}
+
+.qty-in {
+  color: var(--move-in);
+}
+
+.qty-out {
+  color: var(--move-out);
+}
+
+.qty-adjust {
+  color: var(--move-adjust);
+}
+
+.empty {
+  padding: 28px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 13px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.hint {
+  padding: 13px 16px;
+  background: var(--hint-bg);
+  border-top: 1px solid var(--line);
+  color: var(--hint-ink);
+  font-size: 11px;
+}
+
+// Detalle del movimiento (modal de solo lectura).
+.detail-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0 0;
+
+  > div {
+    min-width: 0;
+  }
+
+  .wide {
+    grid-column: 1 / -1;
+  }
+
+  dt {
+    margin-bottom: 3px;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: bp.$bp-xs-max) {
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 901px) {
+  .stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .stat {
+    padding: 16px;
+  }
+
+  .stat-value {
+    font-size: 25px;
+  }
+}
+
+@media (min-width: #{bp.$bp-mobile-max + 1}) {
+  .history-heading {
+    padding: 16px 18px;
+  }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 14px 16px;
+
+    .field {
+      min-width: 145px;
+    }
+
+    .search-field {
+      flex: 1 1 280px;
+      min-width: 190px;
+    }
+  }
+
+  .table-wrap {
+    padding: 0;
+    overflow-x: auto;
+  }
+
+  table {
+    min-width: 780px;
+  }
+
+  thead {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+  }
+
+  tbody {
+    display: table-row-group;
+  }
+
+  tbody tr[data-testid='movement-row'] {
+    display: table-row;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+
+    td {
+      display: table-cell;
+      padding: 12px 8px;
+      border-top: 1px solid var(--line);
+      vertical-align: middle;
+      font-size: 12px;
+    }
+
+    // Fechas, cantidades y usuario en una línea; Producto y Motivo son las columnas elásticas.
+    td:not([data-label='Producto'], [data-label='Motivo / referencia']) {
+      white-space: nowrap;
+    }
+
+    td::before {
+      content: none;
+    }
+
+    td[data-label='Producto'],
+    td[data-label='Motivo / referencia'] {
+      grid-column: auto;
+    }
+  }
+
+  th {
+    padding: 12px 8px;
+    color: var(--muted);
+    background: var(--bg);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: left;
+  }
+}

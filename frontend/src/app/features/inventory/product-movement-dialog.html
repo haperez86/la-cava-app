@@ -1,0 +1,27 @@
+<div class="modal-back" (click)="closed.emit()">
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="movement-chooser-title"
+    data-testid="movement-chooser"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="modal-head">
+      <h3 id="movement-chooser-title">Registrar movimiento</h3>
+      <button type="button" class="close" aria-label="Cerrar" (click)="closed.emit()">×</button>
+    </div>
+    @if (productName(); as name) {
+      <p class="muted" data-testid="movement-chooser-product">{{ name }}</p>
+    } @else {
+      <p class="muted" data-testid="movement-chooser-hint">Elige el tipo de movimiento; el producto se selecciona en el formulario.</p>
+    }
+    <div class="choices">
+      <button type="button" class="btn primary" data-testid="movement-choice-entry" (click)="chosen.emit('entry')">Registrar entrada</button>
+      <button type="button" class="btn" data-testid="movement-choice-output" (click)="chosen.emit('output')">Registrar salida</button>
+      <button type="button" class="btn" data-testid="movement-choice-adjustment" (click)="chosen.emit('adjustment')">Ajustar existencia</button>
+    </div>
+  </div>
+</div>

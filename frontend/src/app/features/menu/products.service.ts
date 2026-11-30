@@ -34,11 +34,19 @@ export class ProductsService {
   }
 
   createCategory(name: string): Promise<Category> {
-    return firstValueFrom(this.#http.post<Category>(CATEGORIES_URL, { name }));
+    return this.createCategoryWithDetails(name, '');
+  }
+
+  createCategoryWithDetails(name: string, description: string): Promise<Category> {
+    return firstValueFrom(this.#http.post<Category>(CATEGORIES_URL, { name, description, active: true }));
   }
 
   renameCategory(id: number, name: string): Promise<Category> {
     return firstValueFrom(this.#http.put<Category>(`${CATEGORIES_URL}/${id}`, { name }));
+  }
+
+  updateCategory(id: number, body: { name: string; description: string; active: boolean }): Promise<Category> {
+    return firstValueFrom(this.#http.put<Category>(`${CATEGORIES_URL}/${id}`, body));
   }
 
   deleteCategory(id: number): Promise<unknown> {

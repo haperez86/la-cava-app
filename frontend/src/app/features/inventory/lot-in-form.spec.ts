@@ -92,6 +92,7 @@ describe('LotInForm', () => {
     await chooseProduct(9);
     type('li-qty', '12');
     type('li-exp', dayFromToday(30));
+    type('li-reason', 'Compra a proveedor');
     await fixture.whenStable();
     await save();
 
@@ -102,10 +103,32 @@ describe('LotInForm', () => {
       quantity: 12,
       expiresOn: dayFromToday(30),
       seasonName: 'Navidad',
+      reason: 'Compra a proveedor',
     });
     request.flush(CREATED, { status: 201, statusText: 'Created' });
     await settle();
     expect(saved).toEqual([CREATED]);
+  });
+
+  it('requires a reason for an inventory entry and includes it in the lot request', async () => {
+    await chooseProduct(3);
+    type('li-qty', '4');
+    type('li-exp', dayFromToday(5));
+    await fixture.whenStable();
+
+    const reason = root.querySelector<HTMLInputElement>('#li-reason');
+    expect(reason).not.toBeNull();
+    if (!reason) return;
+    await save();
+    expect(errorText('reason')).toBe('Escribe el motivo de la entrada.');
+    http.expectNone(LOTS_URL);
+
+    type('li-reason', 'Compra a proveedor');
+    await save();
+    const request = http.expectOne(LOTS_URL);
+    expect(request.request.body.reason).toBe('Compra a proveedor');
+    request.flush(CREATED, { status: 201, statusText: 'Created' });
+    await settle();
   });
 
   it('CA1 preloads the product season and lets the user edit it', async () => {
@@ -115,6 +138,7 @@ describe('LotInForm', () => {
     type('li-season', 'Fin de año');
     type('li-qty', '6');
     type('li-exp', businessToday());
+    type('li-reason', 'Compra a proveedor');
     await fixture.whenStable();
     await save();
 
@@ -132,11 +156,12 @@ describe('LotInForm', () => {
 
     type('li-qty', '4');
     type('li-exp', dayFromToday(5));
+    type('li-reason', 'Reposición');
     await fixture.whenStable();
     await save();
 
     const request = http.expectOne(LOTS_URL);
-    expect(request.request.body).toEqual({ productId: 3, quantity: 4, expiresOn: dayFromToday(5), seasonName: null });
+    expect(request.request.body).toEqual({ productId: 3, quantity: 4, expiresOn: dayFromToday(5), seasonName: null, reason: 'Reposición' });
     request.flush({ ...CREATED, productId: 3, productName: 'Copa de Malbec', seasonName: null });
     await settle();
   });
@@ -181,6 +206,7 @@ describe('LotInForm', () => {
     await chooseProduct(9);
     type('li-qty', '12');
     type('li-exp', dayFromToday(3));
+    type('li-reason', 'Compra a proveedor');
     await fixture.whenStable();
     await save();
 
@@ -208,6 +234,7 @@ describe('LotInForm', () => {
     await chooseProduct(9);
     type('li-qty', '1');
     type('li-exp', dayFromToday(3));
+    type('li-reason', 'Compra a proveedor');
     await fixture.whenStable();
     await save();
 

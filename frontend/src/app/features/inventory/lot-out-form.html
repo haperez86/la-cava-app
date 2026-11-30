@@ -13,7 +13,7 @@
       }
     </select>
     @if (selected(); as product) {
-      <p id="lo-available" class="hint" data-testid="available">Disponible: {{ product.available }}</p>
+      <p id="lo-available" class="stock-block" data-testid="available">Disponible: {{ product.available }}</p>
     }
     @if (errorOf(outForm.productId); as error) {
       <p class="field-error" data-testid="error-productId">{{ error }}</p>
