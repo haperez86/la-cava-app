@@ -120,7 +120,8 @@ public class BillingService {
      */
     @Transactional
     public BillView pay(long tableId, PayCommand command, long cashierId) {
-        // Orden único de bloqueos: turno de caja → dining_table → pedidos abiertos (→ producto → lotes al crear).
+        // Orden único de bloqueos (S16): turno de caja (exclusivo aquí; no toma el consultivo de pedidos, que va antes en crear/cancelar/abrir/cerrar) → dining_table →
+        // pedidos abiertos (→ producto → lotes al crear). Nunca se promueve un bloqueo compartido a exclusivo.
         long sessionId = cash.lockOpenSessionId();
         DiningTable account = tables.findByIdForUpdate(tableId).orElse(null);
         List<OrderView> open = orderService.lockOpenOrders(tableId);

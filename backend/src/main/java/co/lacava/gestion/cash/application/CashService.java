@@ -19,7 +19,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import co.lacava.gestion.shared.AccountLabels;
@@ -103,10 +105,12 @@ public class CashService {
     private final Clock clock;
     private final CashCountSnapshotRepository snapshots;
     private final OpenAccountsQuery openAccounts;
+    private final JdbcTemplate jdbc;
 
     public CashService(CashSessionRepository sessions, CashMovementRepository movements, CashCountRepository counts,
             CashReconciliationRepository reconciliations, AppUserRepository users, Clock clock,
-            CashCountSnapshotRepository snapshots, OpenAccountsQuery openAccounts) {
+            CashCountSnapshotRepository snapshots, OpenAccountsQuery openAccounts, JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.sessions = sessions;
         this.movements = movements;
         this.counts = counts;
@@ -120,6 +124,7 @@ public class CashService {
     /** Abre el turno con una base &gt; 0 (D54). 409 si ya hay uno abierto. */
     @Transactional
     public CashSessionView open(BigDecimal rawOpeningAmount, long userId) {
+        lockOrdersExclusive();
         BigDecimal openingAmount = rawOpeningAmount.setScale(2, RoundingMode.HALF_UP);
         if (openingAmount.signum() <= 0) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "La base inicial debe ser mayor que cero.");
@@ -235,9 +240,17 @@ public class CashService {
      * Cierra el turno con el último conteo guardado; sin conteo responde 409, y también si un medio con facturas en
      * el turno no tiene reportado (CA3 de HU-32). Las diferencias no bloquean: se recalculan y quedan guardadas por
      * turno y medio, y la del efectivo con esperado y contado.
+     *
+     * <p>S16: primero toma el bloqueo consultivo de pedidos en modo EXCLUSIVO ({@link #lockOrdersExclusive()}) y luego
+     * el turno FOR UPDATE. Crear y cancelar pedidos toman ese mismo bloqueo en modo COMPARTIDO ({@link #lockOrdersShared()}),
+     * así que el cierre espera a los pedidos en vuelo y los nuevos esperan al cierre, haya o no turno abierto. Con eso las
+     * cuentas abiertas son estables hasta el commit: lo comparado con la confirmación y lo grabado en
+     * {@code closed_with_open_accounts_*} es exactamente lo que queda abierto al cierre efectivo (sin carrera residual).
+     * Lo que se cree después del commit ya no encuentra turno abierto.
      */
     @Transactional
     public CashSessionView close(long userId, OpenAccountsSummary confirmOpenAccounts) {
+        lockOrdersExclusive();
         CashSession session = openSessionForUpdate();
         List<CashCount> savedCounts = counts.findForSession(session.getId());
         if (savedCounts.isEmpty()) {
@@ -379,6 +392,36 @@ public class CashService {
     @Transactional
     public long lockOpenSessionId() {
         return openSessionForUpdate().getId();
+    }
+
+    /**
+     * Clave fija del bloqueo consultivo de PostgreSQL que ordena pedidos contra apertura y cierre de caja (S16).
+     * Es un bloqueo de transacción ({@code pg_advisory_xact_lock*}): se libera solo al terminar la transacción, así que
+     * nunca queda retenido en una conexión del pool.
+     */
+    public static final long ORDERS_LOCK_KEY = 7_160_001L;
+
+    /**
+     * Primer bloqueo de crear y cancelar pedidos: consultivo COMPARTIDO (varios pedidos a la vez no se bloquean), exista o
+     * no un turno abierto. Un turno no puede abrirse ni cerrarse mientras haya una creación o cancelación en vuelo, y
+     * ninguna nueva empieza durante la apertura o el cierre.
+     *
+     * <p>Orden único de bloqueos del sistema: consultivo (compartido en crear/cancelar; exclusivo en abrir/cerrar) →
+     * turno (exclusivo en apertura, cobro, cierre, movimiento y conteo) → dining_table → pedidos → producto → lotes. Cobro,
+     * movimiento y conteo no toman el consultivo. Nadie promueve un bloqueo compartido a exclusivo en su transacción.
+     * Debe llamarse dentro de una transacción.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockOrdersShared() {
+        jdbc.query("select pg_advisory_xact_lock_shared(?)", rs -> {
+        }, ORDERS_LOCK_KEY);
+    }
+
+    /** Bloqueo consultivo EXCLUSIVO de abrir y cerrar caja: espera a los pedidos en vuelo (ver {@link #lockOrdersShared()}). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockOrdersExclusive() {
+        jdbc.query("select pg_advisory_xact_lock(?)", rs -> {
+        }, ORDERS_LOCK_KEY);
     }
 
     private CashSession openSessionForUpdate() {

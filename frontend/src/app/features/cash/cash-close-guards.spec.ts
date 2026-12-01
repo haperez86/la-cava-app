@@ -165,7 +165,9 @@ describe('ArqueoPage cierre (S16)', () => {
 
     expect(text('[data-testid="open-accounts-summary"]')).toContain('Hay 2 cuentas abiertas sin cobrar por');
     expect(text('[data-testid="open-accounts-summary"]')).toContain('54.000');
-    expect(text('[data-testid="open-accounts-note"]')).toContain('seguirán abiertas');
+    expect(text('[data-testid="open-accounts-note"]')).toBe(
+      'Las cuentas permanecerán abiertas y pendientes de cobro. El cierre de caja no realizará ningún cobro ni modificará estas cuentas',
+    );
     expect(($('[data-testid="confirm-accept"]') as HTMLButtonElement).disabled).toBe(true);
 
     await click('[data-testid="confirm-open-accounts"]');
