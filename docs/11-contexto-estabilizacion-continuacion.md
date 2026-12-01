@@ -10,7 +10,8 @@ Fecha: 2026-12-01. Documento para que otro agente retome el trabajo sin releer l
 | `fix/lcv-responsive-s15` | `f34da09` | Responsive S15. **No modificar** sin informar al dueño |
 | `fix/lcv-fase3-caja` | `c5110d0` | Fase 3 (`7470cc4`) y corrección de concurrencia |
 | `fix/lcv-estabilizacion-consolidada` | `71d2ec9` | Fase 3 + S15 integradas, arreglo del menú y del Historial (`d153bc5`). Aprobada por el dueño |
-| `fix/lcv-fase4-menu-inventario` | `a3e70cb` | Fase 4 (Menú e Inventario) sobre la consolidada. **Rama de trabajo actual**, pendiente de aprobación |
+| `fix/lcv-fase4-menu-inventario` | `1ae597f` | Fase 4 (Menú e Inventario), aprobada por el dueño (código en `a3e70cb`) |
+| `fix/lcv-fase5-regresion` | ver `git log` | Fase 5 (regresión integral, sin cambios de código). **Rama de trabajo actual**, pendiente de aprobación. Informe en `docs/12-regresion-integral-fase5.md` |
 
 Punto de partida de todo: `origin/main` `6a39197`. Las ramas anteriores deben seguir en su commit.
 
