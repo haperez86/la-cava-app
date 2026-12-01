@@ -200,6 +200,14 @@ describe('IssuedBills (LCV-HU-18 CA3)', () => {
 
   afterEach(() => http.verify());
 
+  it('S15 the print column does not compress (col-actions on a fit-actions table inside a scroll wrapper)', async () => {
+    await create([SUMMARY]);
+
+    expect($('.table-wrap table.fit-actions')).not.toBeNull();
+    expect($('[data-testid="bill-row"] td.col-actions [data-testid="reprint-bill"]')).not.toBeNull();
+    expect($('thead th.col-actions')).not.toBeNull();
+  });
+
   it('CA3 lists "Facturas emitidas hoy" as a table with number, time, table, customer, method and total', async () => {
     await create([SUMMARY, { ...SUMMARY, number: 'LC-2026-00002', paymentMethod: 'CARD', total: 50000, customerName: 'Ana Pérez' }]);
 

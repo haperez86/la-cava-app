@@ -35,7 +35,11 @@
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin; // S15: la barra fina indica que hay más chips por desplazar
+  min-width: 0;
+  max-width: 100%;
+  padding-bottom: 8px;
   margin-bottom: 14px;
 }
 
@@ -227,9 +231,25 @@ tbody {
       display: table-cell;
     }
 
+    // S15: la columna de acciones mide lo que mide su botón y nunca se comprime.
+    .actions-cell {
+      width: 1%;
+      white-space: nowrap;
+    }
+
     .item {
       display: block;
     }
+  }
+
+  // S15: cifras, fechas y encabezados no se parten; la tabla se desplaza dentro de .table-wrap.
+  th,
+  .row .order-cell,
+  .row td[data-label='Cuenta'],
+  .row td[data-label='Mesero'],
+  .row td[data-label='Total'],
+  .row td[data-label='Creado'] {
+    white-space: nowrap;
   }
 
   th,
