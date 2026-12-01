@@ -51,7 +51,8 @@ export interface ProductRequest {
   readonly supplier: string;
   readonly description: string;
   readonly icon?: string;
-  readonly minStock: number;
+  /** Solo lo envía Inventario (0 = sin mínimo); el formulario de Menú lo omite y el backend conserva el valor. */
+  readonly minStock?: number;
   readonly seasonName: string | null;
   readonly seasonUntil: string | null;
 }

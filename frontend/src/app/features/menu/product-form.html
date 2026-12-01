@@ -33,7 +33,7 @@
     <div class="field">
       <label for="pf-control-unit">Unidad de control *</label>
       <select id="pf-control-unit" [formField]="productForm.controlUnit">
-        @for (unit of controlUnits; track unit) {
+        @for (unit of controlUnits(); track unit) {
           <option [value]="unit">{{ unit }}</option>
         }
       </select>
@@ -42,13 +42,25 @@
       }
     </div>
 
-    <div class="field">
-      <label for="pf-min">Stock mínimo *</label>
-      <input id="pf-min" type="number" step="1" inputmode="numeric" [formField]="productForm.minStock" />
-      @if (errorOf(productForm.minStock); as error) {
-        <p class="field-error" data-testid="error-minStock">{{ error }}</p>
-      }
-    </div>
+    @if (inventoryMode()) {
+      <div class="field">
+        <label for="pf-min">Stock mínimo</label>
+        <input
+          id="pf-min"
+          type="number"
+          step="1"
+          inputmode="numeric"
+          aria-describedby="pf-min-help"
+          [formField]="productForm.minStock"
+        />
+        <p class="muted" id="pf-min-help" data-testid="min-stock-help">
+          Opcional. Déjalo vacío o en 0 si no quieres alertas de stock bajo.
+        </p>
+        @if (errorOf(productForm.minStock); as error) {
+          <p class="field-error" data-testid="error-minStock">{{ error }}</p>
+        }
+      </div>
+    }
 
     <div class="field">
       <label for="pf-purchase-cost">Costo de compra (COP)</label>

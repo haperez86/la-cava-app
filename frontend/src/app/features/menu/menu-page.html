@@ -89,7 +89,7 @@
                   <small class="sale-price">Venta: {{ product.price | cop }}</small>
                 </td>
                 <td data-label="Categoría">{{ product.categoryName }}</td>
-                <td data-label="Unidad">{{ product.controlUnit || '—' }}</td>
+                <td data-label="Unidad">{{ unitOf(product) }}</td>
                 <td data-label="Existencia">
                   <strong>{{ product.available }}</strong>
                   @if (unitLabel(product); as unit) {
@@ -97,9 +97,13 @@
                   }
                 </td>
                 <td data-label="Stock mínimo">
-                  <span>{{ product.minStock }}</span>
-                  @if (unitLabel(product); as unit) {
-                    <small>{{ unit }}</small>
+                  @if (product.minStock > 0) {
+                    <span>{{ product.minStock }}</span>
+                    @if (unitLabel(product); as unit) {
+                      <small>{{ unit }}</small>
+                    }
+                  } @else {
+                    <span data-testid="no-min-stock">Sin mínimo</span>
                   }
                 </td>
                 <td data-label="Costo de compra">{{ product.purchaseCost === null || product.purchaseCost === undefined ? '—' : (product.purchaseCost | cop) }}</td>
@@ -218,8 +222,7 @@
         </div>
         <p class="stock" data-testid="product-available">{{ product.available }} disponible(s)</p>
         <div class="inventory-details" data-testid="product-inventory-details">
-          <span><strong>Unidad:</strong> {{ product.controlUnit || '—' }}</span>
-          <span><strong>Stock mínimo:</strong> {{ product.minStock }}</span>
+          <span><strong>Unidad:</strong> {{ unitOf(product) }}</span>
           @if (product.purchaseCost !== null && product.purchaseCost !== undefined) {
             <span data-testid="product-purchase-cost"><strong>Costo:</strong> {{ product.purchaseCost | cop }}</span>
           }
@@ -272,6 +275,7 @@
       <app-product-form
         [product]="state.product"
         [categories]="categories()"
+        [inventoryMode]="inventoryMode()"
         (saved)="onSaved($event)"
         (cancelled)="closeEditor()"
       />

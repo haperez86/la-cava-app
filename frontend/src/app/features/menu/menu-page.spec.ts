@@ -110,7 +110,8 @@ describe('MenuPage', () => {
     expect(malbec.textContent).toContain('$ 22.000');
     expect(malbec.querySelector('[data-testid="product-available"]')?.textContent).toContain('18 disponible(s)');
     expect(malbec.querySelector('[data-testid="product-inventory-details"]')?.textContent).toContain('Unidad: Botella');
-    expect(malbec.querySelector('[data-testid="product-inventory-details"]')?.textContent).toContain('Stock mínimo: 6');
+    // S17: el Menú no muestra el stock mínimo en tarjetas ni detalles.
+    expect(malbec.textContent).not.toContain('Stock mínimo');
     expect(malbec.querySelector('[data-testid="product-purchase-cost"]')?.textContent).toContain('$ 12.000');
     expect(malbec.querySelector('[data-testid="product-presentation"]')?.textContent).toContain('Caja de 6');
     expect(malbec.querySelector('[data-testid="product-supplier"]')?.textContent).toContain('Distribuidora local');
@@ -585,13 +586,15 @@ describe('MenuPage', () => {
   });
 
   describe('Inventory mode (S11)', () => {
-    async function renderInventory(initialStock: 'AVAILABLE' | 'LOW' | 'OUT' | null = null): Promise<Product[]> {
+    async function renderInventory(
+      initialStock: 'AVAILABLE' | 'LOW' | 'OUT' | null = null,
+      products: Product[] = [MALBEC, PONCHE],
+    ): Promise<Product[]> {
       fixture = TestBed.createComponent(MenuPage);
       fixture.componentRef.setInput('inventoryMode', true);
       fixture.componentRef.setInput('initialStockState', initialStock);
       root = fixture.nativeElement as HTMLElement;
       fixture.detectChanges();
-      const products = [MALBEC, PONCHE];
       for (const request of http.match((r) => r.url === PRODUCTS_URL)) {
         request.flush(page(request.request.params.get('size') === '1' ? [] : products));
       }
@@ -609,6 +612,29 @@ describe('MenuPage', () => {
       fixture.componentInstance.inventoryMovementRequested.subscribe((p) => emitted.push(p));
       root.querySelector<HTMLButtonElement>('[data-testid="movement-product"]')!.click();
       expect(emitted.map((p) => p.id)).toEqual([MALBEC.id]);
+    });
+
+    it('S17 without a configured minimum the row shows «Sin mínimo» and never a LOW state, even with little stock', async () => {
+      await renderInventory(null, [{ ...MALBEC, minStock: 0, available: 1, controlUnit: 'UNIDAD' }]);
+      const row = root.querySelector('[data-testid="inventory-product-row"]')!;
+      expect(row.querySelector('[data-label="Stock mínimo"]')?.textContent?.trim()).toBe('Sin mínimo');
+      expect(row.querySelector('[data-label="Estado"]')?.textContent?.trim()).toBe('Disponible');
+      expect(row.querySelector('[data-label="Estado"] .pill.busy')).toBeNull();
+      expect(row.querySelector('[data-label="Unidad"]')?.textContent?.trim()).toBe('Unidad');
+    });
+
+    it('S17 with a minimum configured a product at or under it is LOW', async () => {
+      await renderInventory(null, [{ ...MALBEC, minStock: 6, available: 6 }]);
+      const row = root.querySelector('[data-testid="inventory-product-row"]')!;
+      expect(row.querySelector('[data-label="Estado"]')?.textContent?.trim()).toBe('Stock bajo');
+    });
+
+    it('S17 the product editor opened from Inventario shows the optional minimum field', async () => {
+      await renderInventory();
+      root.querySelector<HTMLButtonElement>('[data-testid="edit-product"]')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(root.querySelector('#pf-min')).not.toBeNull();
     });
 
     it('S11 shows the demo columns, with Lugar de compra and without a season filter', async () => {

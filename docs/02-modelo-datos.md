@@ -38,7 +38,7 @@ erDiagram
 | price | numeric(14,2) | `> 0` |
 | description | varchar(120) | |
 | icon | varchar(16) | emoji |
-| min_stock | integer | `>= 0` |
+| min_stock | integer NOT NULL, default 0 | `>= 0`. `0` = sin mínimo (sin alerta ni `LOW`); opcional y solo editable desde Inventario (D79) |
 | control_unit | varchar(30) | `UNIDAD` por defecto para productos existentes |
 | purchase_presentation | varchar(80) | presentación comercial de compra |
 | purchase_cost | numeric(14,2) | nullable; si se informa, `> 0` |

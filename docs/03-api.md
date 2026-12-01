@@ -20,7 +20,7 @@ Roles: **A** Administrador · **C** Cajero · **M** Mesero · **P** Preparación
 | Método | Ruta | Rol | Descripción |
 |---|---|---|---|
 | GET | `/products` | todos | Filtros `q`, `categoryId`, `state` (`ON_MENU`, `OUT_OF_STOCK`, `SEASONAL`, `OUT_OF_SEASON`, `INACTIVE`). Cada producto trae `available` (vigente), `orderable` (bool) y `blockReason` |
-| POST | `/products` | A | `{name, categoryId, price, description, icon, minStock, controlUnit?, purchasePresentation?, purchaseCost?, supplier?, seasonName?, seasonUntil?, initialLot?:{quantity, expiresOn}}` |
+| POST | `/products` | A | `{name, categoryId, price, description, icon, minStock?, controlUnit?, purchasePresentation?, purchaseCost?, supplier?, seasonName?, seasonUntil?, initialLot?:{quantity, expiresOn}}` |
 | PUT | `/products/{id}` | A | Mismo cuerpo que el alta, sin `initialLot`. `categoryId` obligatorio; inexistente → 422 "La categoría no existe." (D57). Los campos de compra omitidos por clientes anteriores se conservan al editar |
 | PATCH | `/products/{id}/active` | A | `{active}` |
 | GET | `/categories` | todos | `[{id, name, description, active}]` ordenado por nombre; `?active=true` filtra para selectores |
@@ -29,6 +29,8 @@ Roles: **A** Administrador · **C** Cajero · **M** Mesero · **P** Preparación
 | DELETE | `/categories/{id}` | A | 204. Con productos asociados → 409 "No se puede eliminar la categoría porque tiene productos asociados. Cambia la categoría de esos productos y vuelve a intentarlo."; inexistente → 404 |
 
 Respuesta de producto: `{id, name, categoryId, categoryName, price, description, icon, minStock, controlUnit, purchasePresentation, purchaseCost, supplier, active, seasonName, seasonUntil, available}`; `controlUnit` toma `UNIDAD` si falta en un cliente anterior; los demás datos de compra son opcionales. `GET /products` devuelve `{content, page, size, totalElements, totalPages}` (`page` desde 0; `sort` admite `name`, `price`, `minStock`, `createdAt`). Desde HU-03 cada producto trae además `state` (`ON_MENU`, `OUT_OF_STOCK`, `OUT_OF_SEASON`, `INACTIVE`), `orderable` y `blockReason` ("Retirado de la carta", "Fuera de temporada", "Agotado" o `null`); el filtro `state` admite también `SEASONAL` y un valor inválido → 400 (D31). Nombre duplicado → 409 "Ya existe un producto con ese nombre.". El precio sigue siendo el precio de venta positivo del Menú, independiente de `purchaseCost`.
+Stock mínimo (D79): `minStock` es opcional en `POST` y `PUT /products`. En `PUT`, si no viene, se **conserva** el valor guardado; en `POST` se guarda 0. `0` significa «sin mínimo» y nunca produce el estado `LOW`. La pantalla del Menú no lo envía; Inventario lo envía (vacío = 0).
+
 
 ## Inventario
 | Método | Ruta | Rol | Descripción |
