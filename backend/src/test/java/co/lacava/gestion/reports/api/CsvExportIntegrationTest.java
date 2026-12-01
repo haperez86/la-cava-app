@@ -123,9 +123,9 @@ class CsvExportIntegrationTest extends IntegrationTest {
     @DisplayName("CA1 movimientos: filas del rango con tipo de salida, notas y usuario; fuera del rango no salen")
     void ca1MovementsCsv() throws Exception {
         jdbcTemplate.update("INSERT INTO output_type (name) VALUES (?)", "Merma");
-        movement("2026-11-12T15:00:00Z", "MANUAL_OUT", -2, "Se cayó; \"una\"", "Merma");
-        movement("2026-11-13T15:00:00Z", "LOT_IN", 10, null, null);
-        movement(OCT_LAST, "LOT_IN", 99, "viejo", null);
+        movement("2026-11-12T15:00:00Z", "MANUAL_OUT", -2, "Se cayó; \"una\"", "Merma", 99, 97);
+        movement("2026-11-13T15:00:00Z", "LOT_IN", 10, null, null, 97, 107);
+        movement(OCT_LAST, "LOT_IN", 99, "viejo", null, 0, 99);
 
         List<String> lines = lines(as("admin", get(BASE + "movements.csv").param("month", "2026-11"))
                 .andExpect(status().isOk())
@@ -199,7 +199,7 @@ class CsvExportIntegrationTest extends IntegrationTest {
     @DisplayName("CA3 Excel: BOM UTF-8 y un solo separador ; en cada fila de cada archivo")
     void ca3BomAndConsistentSeparator() throws Exception {
         bill("2026-11-15T15:00:00Z", 30000, "CASH", null, null, null);
-        movement("2026-11-12T15:00:00Z", "LOT_IN", 3, null, null);
+        movement("2026-11-12T15:00:00Z", "LOT_IN", 3, null, null, 0, 3);
         for (String endpoint : ENDPOINTS) {
             MvcResult result = as("admin", get(BASE + endpoint).param("month", "2026-11")).andExpect(status().isOk())
                     .andReturn();
@@ -251,11 +251,14 @@ class CsvExportIntegrationTest extends IntegrationTest {
                 """, tableId, waiterId, waiterId, created, billId);
     }
 
-    private void movement(String createdAt, String type, int quantity, String note, String outputType) {
+    private void movement(String createdAt, String type, int quantity, String note, String outputType,
+            int previousStock, int newStock) {
         jdbcTemplate.update("""
-                INSERT INTO stock_movement (product_id, type, quantity, note, user_id, created_at, output_type_id)
-                VALUES (?, ?, ?, ?, ?, ?, (SELECT id FROM output_type WHERE name = ?))
-                """, copa, type, quantity, note, adminId, Timestamp.from(Instant.parse(createdAt)), outputType);
+                INSERT INTO stock_movement (product_id, type, quantity, note, user_id, created_at, output_type_id,
+                                            previous_stock, new_stock, origin)
+                VALUES (?, ?, ?, ?, ?, ?, (SELECT id FROM output_type WHERE name = ?), ?, ?, 'INVENTORY')
+                """, copa, type, quantity, note, adminId, Timestamp.from(Instant.parse(createdAt)), outputType,
+                previousStock, newStock);
     }
 
     private void cashMovement(String type, int amount) {

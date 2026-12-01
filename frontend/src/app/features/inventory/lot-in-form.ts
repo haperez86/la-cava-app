@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import {
   FieldTree,
   FormField,
@@ -13,7 +13,7 @@ import {
 import { problemMessage, problemOf } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { businessToday } from '../../shared/dates/business-date';
-import { Lot, LotInRequest, ProductOption } from './inventory.model';
+import { Lot, LotInRequest, StockProductOption } from './inventory.model';
 import { InventoryService } from './inventory.service';
 
 export const PRODUCT_REQUIRED = 'Elige un producto.';
@@ -21,6 +21,8 @@ export const QUANTITY_POSITIVE = 'Ingresa una cantidad mayor que cero.';
 export const QUANTITY_INTEGER = 'La cantidad debe ser un número entero.';
 export const EXPIRY_REQUIRED = 'Indica la fecha de vencimiento del lote.';
 export const EXPIRY_PAST = 'El vencimiento no puede ser anterior a hoy.';
+export const ENTRY_REASON_REQUIRED = 'Escribe el motivo de la entrada.';
+export const ENTRY_REASON_MAX_LENGTH = 140;
 /** Longitud máxima de la temporada (docs/02-modelo-datos.md). */
 export const SEASON_MAX_LENGTH = 40;
 
@@ -30,6 +32,7 @@ interface LotInModel {
   quantity: number;
   expiresOn: string;
   seasonName: string;
+  reason: string;
 }
 
 /**
@@ -49,11 +52,12 @@ export class LotInForm {
   readonly saved = output<Lot>();
   readonly cancelled = output<void>();
 
-  protected readonly products = signal<readonly ProductOption[]>([]);
+  protected readonly products = signal<readonly StockProductOption[]>([]);
   protected readonly loadingProducts = signal(true);
   protected readonly submitting = signal(false);
 
-  protected readonly model = signal<LotInModel>({ productId: '', quantity: 0, expiresOn: '', seasonName: '' });
+  protected readonly model = signal<LotInModel>({ productId: '', quantity: 0, expiresOn: '', seasonName: '', reason: '' });
+  protected readonly selected = computed(() => this.products().find((p) => String(p.id) === this.model().productId));
   protected readonly lotForm = form(this.model, (p) => {
     required(p.productId, { message: PRODUCT_REQUIRED });
     // Un input numérico vacío deja NaN en el modelo: cuenta como "sin cantidad".
@@ -69,7 +73,14 @@ export class LotInForm {
       value() !== '' && value() < businessToday() ? { kind: 'past', message: EXPIRY_PAST } : undefined,
     );
     maxLength(p.seasonName, SEASON_MAX_LENGTH, { message: `Máximo ${SEASON_MAX_LENGTH} caracteres.` });
+    validate(p.reason, ({ value }) =>
+      value().trim() ? null : { kind: 'required', message: ENTRY_REASON_REQUIRED },
+    );
+    maxLength(p.reason, ENTRY_REASON_MAX_LENGTH, { message: `Máximo ${ENTRY_REASON_MAX_LENGTH} caracteres.` });
   });
+
+  /** Producto que llega preseleccionado desde la acción "Movimiento" de una fila. */
+  readonly productId = input<number | null>(null);
 
   constructor() {
     void this.#loadProducts();
@@ -104,6 +115,10 @@ export class LotInForm {
   async #loadProducts(): Promise<void> {
     try {
       this.products.set(await this.#inventory.productOptions());
+      const preselected = this.productId();
+      if (preselected !== null && this.products().some((p) => p.id === preselected)) {
+        this.onProductChange(String(preselected));
+      }
     } catch (e) {
       this.#toast.error(problemMessage(e));
     } finally {
@@ -118,6 +133,7 @@ export class LotInForm {
       quantity: m.quantity,
       expiresOn: m.expiresOn,
       seasonName: m.seasonName.trim() || null,
+      reason: m.reason.trim(),
     };
   }
 
@@ -148,6 +164,7 @@ export class LotInForm {
       quantity: f.quantity,
       expiresOn: f.expiresOn,
       seasonName: f.seasonName,
+      reason: f.reason,
     };
     return fields[apiField] ?? null;
   }

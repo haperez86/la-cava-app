@@ -1,3 +1,158 @@
+@if (inventoryMode()) {
+  <section class="inventory-catalog" aria-label="Productos de inventario">
+    <div class="inventory-stats" data-testid="inventory-product-stats">
+      <article class="card">
+        <span class="card-dot" aria-hidden="true">▦</span>
+        <span class="card-label">Productos registrados</span>
+        <strong class="card-value" data-testid="inventory-registered-count">{{ inventoryStats().registered }}</strong>
+        <span class="card-note">Productos activos</span>
+      </article>
+      <article class="card">
+        <span class="card-dot" aria-hidden="true">✓</span>
+        <span class="card-label">Existencias disponibles</span>
+        <strong class="card-value" data-testid="inventory-available-count">{{ inventoryStats().available }}</strong>
+        <span class="card-note">Con stock por encima del mínimo</span>
+      </article>
+      <article class="card">
+        <span class="card-dot" aria-hidden="true">!</span>
+        <span class="card-label">Stock bajo</span>
+        <strong class="card-value" data-testid="inventory-low-count">{{ inventoryStats().low }}</strong>
+        <span class="card-note">Requieren reabastecimiento</span>
+      </article>
+      <article class="card">
+        <span class="card-dot" aria-hidden="true">⊘</span>
+        <span class="card-label">Agotados</span>
+        <strong class="card-value" data-testid="inventory-out-count">{{ inventoryStats().out }}</strong>
+        <span class="card-note">Sin unidades disponibles</span>
+      </article>
+    </div>
+
+    <div class="panel">
+      <div class="toolbar">
+        <div class="field">
+          <label class="sr-only" for="menu-search">Buscar producto</label>
+          <input
+            id="menu-search"
+            type="search"
+            placeholder="Buscar producto…"
+            autocomplete="off"
+            [value]="q()"
+            (input)="onSearch($any($event.target).value)"
+          />
+        </div>
+        <div class="field">
+          <label class="sr-only" for="menu-category">Categoría</label>
+          <select id="menu-category" (change)="onCategory($any($event.target).value)">
+            <option value="">Todas las categorías</option>
+            @for (category of categories(); track category.id) {
+              <option [value]="category.id" [selected]="category.id === categoryId()">{{ category.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label class="sr-only" for="inventory-stock-state">Estado de inventario</label>
+          <select
+            id="inventory-stock-state"
+            data-testid="inventory-stock-filter"
+            [value]="inventoryState() ?? ''"
+            (change)="onInventoryState($any($event.target).value)"
+          >
+            <option value="">Todos los estados</option>
+            <option value="AVAILABLE">Disponible</option>
+            <option value="LOW">Stock bajo</option>
+            <option value="OUT">Agotado</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="inventory-table-wrap" [attr.aria-busy]="loading()">
+        <table class="inventory-table" data-testid="product-inventory-table">
+          <thead>
+            <tr>
+              <th scope="col">Producto</th>
+              <th scope="col">Categoría</th>
+              <th scope="col">Unidad</th>
+              <th scope="col">Existencia</th>
+              <th scope="col">Stock mínimo</th>
+              <th scope="col">Costo de compra</th>
+              <th scope="col">Lugar de compra</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (product of inventoryItems(); track product.id) {
+              <tr data-testid="inventory-product-row">
+                <td data-label="Producto" class="inventory-product-name">
+                  <strong>{{ product.name }}</strong>
+                  <small data-testid="inventory-product-presentation">{{ product.purchasePresentation || 'Sin presentación definida' }}</small>
+                  <small class="sale-price">Venta: {{ product.price | cop }}</small>
+                </td>
+                <td data-label="Categoría">{{ product.categoryName }}</td>
+                <td data-label="Unidad">{{ product.controlUnit || '—' }}</td>
+                <td data-label="Existencia">
+                  <strong>{{ product.available }}</strong>
+                  @if (unitLabel(product); as unit) {
+                    <small>{{ unit }}</small>
+                  }
+                </td>
+                <td data-label="Stock mínimo">
+                  <span>{{ product.minStock }}</span>
+                  @if (unitLabel(product); as unit) {
+                    <small>{{ unit }}</small>
+                  }
+                </td>
+                <td data-label="Costo de compra">{{ product.purchaseCost === null || product.purchaseCost === undefined ? '—' : (product.purchaseCost | cop) }}</td>
+                <td data-label="Lugar de compra">{{ product.supplier || '—' }}</td>
+                <td data-label="Estado">
+                  <span
+                    class="pill"
+                    [class.busy]="product.active && stockState(product) === 'LOW'"
+                    [class.danger]="!product.active || stockState(product) === 'OUT'"
+                  >
+                    {{ product.active ? stockStateLabel(product) : 'Inactivo' }}
+                  </span>
+                </td>
+                <td data-label="Acciones">
+                  <div class="inventory-row-actions">
+                    <button type="button" class="btn small" data-testid="movement-product" (click)="requestMovement(product)">Movimiento</button>
+                    <button type="button" class="btn small" data-testid="edit-product" (click)="openEdit(product)">Editar</button>
+                  </div>
+                  <div class="inventory-row-links">
+                    <button type="button" class="btn-link" data-testid="view-product-lots" (click)="selectInventoryProduct(product)">Ver lotes</button>
+                    <button
+                      type="button"
+                      class="btn-link"
+                      data-testid="toggle-active"
+                      [disabled]="toggling() === product.id"
+                      (click)="toggleActive(product)"
+                    >{{ product.active ? 'Retirar de la carta' : 'Volver a la carta' }}</button>
+                  </div>
+                </td>
+              </tr>
+            } @empty {
+              @if (!loading()) {
+                <tr><td colspan="9" class="empty" data-testid="empty">No hay productos con ese filtro.</td></tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (inventoryState() === null) {
+        <app-pagination [page]="page()" [size]="pageSize" [totalElements]="totalElements()" (pageChange)="onPage($event)" />
+      }
+      <div class="panel-footer">
+        <span data-testid="inventory-products-count">
+          Mostrando {{ inventoryItems().length }} de {{ inventoryState() === null ? totalElements() : items().length }} productos
+        </span>
+        <span>Valores en COP</span>
+      </div>
+      <div class="panel-hint" data-testid="inventory-hint">
+        El inventario controla productos y cantidades. No calcula recetas, ingredientes por plato ni costos de preparación.
+      </div>
+    </div>
+  </section>
+} @else {
 <div class="page-head">
   <div>
     <div class="eyebrow">La Cava · Copas y tablas</div>
@@ -62,6 +217,19 @@
           }
         </div>
         <p class="stock" data-testid="product-available">{{ product.available }} disponible(s)</p>
+        <div class="inventory-details" data-testid="product-inventory-details">
+          <span><strong>Unidad:</strong> {{ product.controlUnit || '—' }}</span>
+          <span><strong>Stock mínimo:</strong> {{ product.minStock }}</span>
+          @if (product.purchaseCost !== null && product.purchaseCost !== undefined) {
+            <span data-testid="product-purchase-cost"><strong>Costo:</strong> {{ product.purchaseCost | cop }}</span>
+          }
+          @if (product.purchasePresentation) {
+            <span data-testid="product-presentation"><strong>Presentación:</strong> {{ product.purchasePresentation }}</span>
+          }
+          @if (product.supplier) {
+            <span data-testid="product-supplier"><strong>Proveedor:</strong> {{ product.supplier }}</span>
+          }
+        </div>
         <div class="actions">
           <button type="button" class="btn small" data-testid="edit-product" (click)="openEdit(product)">Editar</button>
           <button
@@ -84,6 +252,7 @@
 </div>
 
 <app-pagination [page]="page()" [size]="pageSize" [totalElements]="totalElements()" (pageChange)="onPage($event)" />
+}
 
 @if (editor(); as state) {
   <div class="modal-back" (click)="closeEditor()">

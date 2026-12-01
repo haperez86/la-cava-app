@@ -33,6 +33,11 @@
   gap: 0 12px;
 }
 
+// Campos de ancho completo (nombre, proveedor, descripción) como en la demo.
+.form2 .full {
+  grid-column: 1 / -1;
+}
+
 .modal-actions {
   display: flex;
   flex-wrap: wrap;

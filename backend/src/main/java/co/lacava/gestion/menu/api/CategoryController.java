@@ -38,8 +38,8 @@ class CategoryController {
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER', 'WAITER', 'KITCHEN')")
     @Operation(summary = "Categorías ordenadas por nombre")
-    List<CategoryResponse> list() {
-        return categoryService.list().stream().map(CategoryController::toResponse).toList();
+    List<CategoryResponse> list(@org.springframework.web.bind.annotation.RequestParam(required = false) Boolean active) {
+        return categoryService.list(active).stream().map(CategoryController::toResponse).toList();
     }
 
     @PostMapping
@@ -47,14 +47,14 @@ class CategoryController {
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Crea una categoría (nombre único sin distinguir mayúsculas)")
     CategoryResponse create(@Valid @RequestBody CategoryRequest request) {
-        return toResponse(categoryService.create(request.name()));
+        return toResponse(categoryService.create(request.name(), request.description(), request.active()));
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Renombra una categoría")
+    @Operation(summary = "Actualiza nombre, descripción y estado de una categoría")
     CategoryResponse rename(@PathVariable long id, @Valid @RequestBody CategoryRequest request) {
-        return toResponse(categoryService.rename(id, request.name()));
+        return toResponse(categoryService.update(id, request.name(), request.description(), request.active()));
     }
 
     @DeleteMapping("/{id}")
@@ -66,13 +66,15 @@ class CategoryController {
     }
 
     private static CategoryResponse toResponse(CategoryService.CategoryView view) {
-        return new CategoryResponse(view.id(), view.name());
+        return new CategoryResponse(view.id(), view.name(), view.description(), view.active());
     }
 
     record CategoryRequest(
-            @NotBlank(message = NAME_REQUIRED) @Size(max = 40, message = NAME_SIZE) String name) {
+            @NotBlank(message = NAME_REQUIRED) @Size(max = 40, message = NAME_SIZE) String name,
+            @Size(max = 120, message = "La descripción admite máximo 120 caracteres.") String description,
+            Boolean active) {
     }
 
-    record CategoryResponse(Long id, String name) {
+    record CategoryResponse(Long id, String name, String description, boolean active) {
     }
 }

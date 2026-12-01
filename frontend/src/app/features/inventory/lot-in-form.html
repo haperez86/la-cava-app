@@ -12,6 +12,11 @@
         <option [value]="product.id">{{ product.name }}</option>
       }
     </select>
+    @if (selected(); as product) {
+      @if (product.available !== undefined) {
+        <p class="stock-block" data-testid="current-stock">Existencia actual: <strong>{{ product.available }}</strong></p>
+      }
+    }
     @if (errorOf(lotForm.productId); as error) {
       <p class="field-error" data-testid="error-productId">{{ error }}</p>
     }
@@ -53,6 +58,14 @@
     <p id="li-season-help" class="hint">Por defecto, la del producto.</p>
     @if (errorOf(lotForm.seasonName); as error) {
       <p class="field-error" data-testid="error-seasonName">{{ error }}</p>
+    }
+  </div>
+
+  <div class="field">
+    <label for="li-reason">Motivo de la entrada *</label>
+    <textarea id="li-reason" rows="2" [formField]="lotForm.reason" [attr.aria-invalid]="!!errorOf(lotForm.reason)"></textarea>
+    @if (errorOf(lotForm.reason); as error) {
+      <p class="field-error" data-testid="error-reason">{{ error }}</p>
     }
   </div>
 

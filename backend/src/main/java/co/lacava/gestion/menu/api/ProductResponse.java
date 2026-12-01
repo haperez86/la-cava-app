@@ -20,6 +20,10 @@ public record ProductResponse(
         String description,
         String icon,
         int minStock,
+        String controlUnit,
+        String purchasePresentation,
+        BigDecimal purchaseCost,
+        String supplier,
         boolean active,
         String seasonName,
         LocalDate seasonUntil,
@@ -30,7 +34,8 @@ public record ProductResponse(
 
     static ProductResponse from(ProductView view) {
         return new ProductResponse(view.id(), view.name(), view.categoryId(), view.categoryName(), view.price(),
-                view.description(), view.icon(), view.minStock(), view.active(), view.seasonName(),
-                view.seasonUntil(), view.available(), view.state(), view.orderable(), view.blockReason());
+                view.description(), view.icon(), view.minStock(), view.controlUnit(), view.purchasePresentation(),
+                view.purchaseCost(), view.supplier(), view.active(), view.seasonName(), view.seasonUntil(),
+                view.available(), view.state(), view.orderable(), view.blockReason());
     }
 }

@@ -19,6 +19,12 @@ public class Category {
     @Column(nullable = false, length = 40)
     private String name;
 
+    @Column(length = 120)
+    private String description;
+
+    @Column(nullable = false)
+    private boolean active = true;
+
     protected Category() {
     }
 
@@ -26,8 +32,20 @@ public class Category {
         this.name = name;
     }
 
+    public Category(String name, String description, boolean active) {
+        this.name = name;
+        this.description = description;
+        this.active = active;
+    }
+
     public void rename(String name) {
         this.name = name;
+    }
+
+    public void update(String name, String description, boolean active) {
+        this.name = name;
+        this.description = description;
+        this.active = active;
     }
 
     public Long getId() {
@@ -36,5 +54,13 @@ public class Category {
 
     public String getName() {
         return name;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public boolean isActive() {
+        return active;
     }
 }

@@ -3,13 +3,15 @@ import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Page } from '../../shared/http/page';
 import {
+  AdjustmentRequest,
   CategoryOption,
-  InventoryQuery,
-  InventoryRow,
   InventorySummary,
   Lot,
   LotInRequest,
   Movement,
+  MovementFilters,
+  MovementQuery,
+  MovementSummary,
   OutputRequest,
   OutputType,
   OutputResult,
@@ -19,6 +21,7 @@ import {
 
 export const LOTS_URL = '/api/v1/inventory/lots';
 export const OUTPUTS_URL = '/api/v1/inventory/outputs';
+export const ADJUSTMENTS_URL = '/api/v1/inventory/adjustments';
 export const OUTPUT_TYPES_URL = '/api/v1/inventory/output-types';
 export const WRITE_OFF_URL = '/api/v1/inventory/expired/write-off';
 /** PUT, PATCH …/active y DELETE de un tipo de salida. */
@@ -29,7 +32,19 @@ export const PRODUCTS_URL = '/api/v1/products';
 export const INVENTORY_URL = '/api/v1/inventory';
 export const SUMMARY_URL = '/api/v1/inventory/summary';
 export const MOVEMENTS_URL = '/api/v1/inventory/movements';
+export const MOVEMENTS_SUMMARY_URL = '/api/v1/inventory/movements/summary';
 export const CATEGORIES_URL = '/api/v1/categories';
+
+/** Filtros comunes del listado y del resumen de movimientos. */
+function movementFilterParams(filters: MovementFilters): HttpParams {
+  let params = new HttpParams();
+  if (filters.q.trim()) params = params.set('q', filters.q.trim());
+  if (filters.type) params = params.set('type', filters.type);
+  if (filters.outputTypeId) params = params.set('outputTypeId', filters.outputTypeId);
+  if (filters.from) params = params.set('from', filters.from);
+  if (filters.to) params = params.set('to', filters.to);
+  return params;
+}
 /** Movimientos recientes que muestra el detalle de un producto (CA4). */
 export const RECENT_MOVEMENTS_SIZE = 10;
 
@@ -50,24 +65,6 @@ export class InventoryService {
     const params = new HttpParams().set('size', PRODUCT_OPTIONS_SIZE).set('sort', 'name,asc');
     const page = await firstValueFrom(this.#http.get<Page<StockProductOption>>(PRODUCTS_URL, { params }));
     return page.content.filter((product) => product.active);
-  }
-
-  /** HU-06 CA2/CA3: filas de la vista de inventario, filtradas y paginadas por el backend. */
-  list(query: InventoryQuery): Promise<Page<InventoryRow>> {
-    let params = new HttpParams().set('page', query.page).set('size', query.size).set('sort', 'name,asc');
-    if (query.q.trim()) {
-      params = params.set('q', query.q.trim());
-    }
-    if (query.categoryId !== null) {
-      params = params.set('categoryId', query.categoryId);
-    }
-    if (query.state) {
-      params = params.set('state', query.state);
-    }
-    if (query.season) {
-      params = params.set('season', query.season);
-    }
-    return firstValueFrom(this.#http.get<Page<InventoryRow>>(INVENTORY_URL, { params }));
   }
 
   /** HU-06 CA1: contadores y temporadas del filtro. */
@@ -92,9 +89,30 @@ export class InventoryService {
     return page.content;
   }
 
+  /** Full read-only ledger; filters and pagination are applied by the backend. */
+  listMovements(query: MovementQuery): Promise<Page<Movement>> {
+    const params = movementFilterParams(query)
+      .set('page', query.page)
+      .set('size', query.size)
+      .set('sort', 'createdAt,desc');
+    return firstValueFrom(this.#http.get<Page<Movement>>(MOVEMENTS_URL, { params }));
+  }
+
+  /** Tarjetas del historial: mismos filtros que el listado, calculados por el backend sobre todo el resultado. */
+  movementSummary(filters: MovementFilters): Promise<MovementSummary> {
+    return firstValueFrom(
+      this.#http.get<MovementSummary>(MOVEMENTS_SUMMARY_URL, { params: movementFilterParams(filters) }),
+    );
+  }
+
   /** HU-04 CA1: registra el lote; el backend crea el movimiento `LOT_IN`. */
   registerLot(body: LotInRequest): Promise<Lot> {
     return firstValueFrom(this.#http.post<Lot>(LOTS_URL, body));
+  }
+
+  /** D73: the backend computes the signed difference and applies FEFO or creates an expiring lot. */
+  adjust(body: AdjustmentRequest): Promise<void> {
+    return firstValueFrom(this.#http.post<void>(ADJUSTMENTS_URL, body));
   }
 
   /** HU-05 CA1/CA2: salida manual; el backend consume FEFO y devuelve el reparto por lote. */

@@ -282,6 +282,164 @@ class InventoryViewIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.errors[0].field").value("from"));
     }
 
+    @Test
+    @DisplayName("T4 historial filtra por texto y tipo, pagina en backend y devuelve origen y snapshots")
+    void movementHistoryFiltersAndSnapshots() throws Exception {
+        long productId = product("Copa de vino", "Vinos", 0, null, null);
+        inventory.receiveLot(productId, 5, TODAY.plusDays(10), null, adminId);
+        long outputTypeId = jdbcTemplate.queryForObject(
+                "INSERT INTO output_type (name) VALUES ('Merma') RETURNING id", Long.class);
+        inventory.registerOutput(productId, 2, outputTypeId, "Botella rota", adminId);
+
+        JsonNode all = page(MOVEMENTS + "?size=1");
+        assertThat(all.get("totalElements").asInt()).isEqualTo(2);
+        assertThat(all.get("totalPages").asInt()).isEqualTo(2);
+        assertThat(all.get("content").get(0).get("type").asString()).isEqualTo("MANUAL_OUT");
+        assertThat(all.get("content").get(0).get("previousStock").asInt()).isEqualTo(5);
+        assertThat(all.get("content").get(0).get("newStock").asInt()).isEqualTo(3);
+        assertThat(all.get("content").get(0).get("origin").asString()).isEqualTo("INVENTORY");
+
+        JsonNode byProduct = page(MOVEMENTS + "?q=Copa");
+        assertThat(byProduct.get("totalElements").asInt()).isEqualTo(2);
+        assertThat(page(MOVEMENTS + "?q=Administrador").get("totalElements").asInt()).isEqualTo(2);
+        String reasonPage = as(Role.ADMIN, get(MOVEMENTS).param("q", "Botella rota"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(reasonPage).get("totalElements").asInt()).isEqualTo(1);
+        assertThat(ids(page(MOVEMENTS + "?type=LOT_IN"))).hasSize(1);
+        assertThat(ids(page(MOVEMENTS + "?type=MANUAL_OUT"))).hasSize(1);
+        as(Role.ADMIN, get(MOVEMENTS + "?type=UNKNOWN"))
+                .andExpect(status().isBadRequest());
+    }
+
+    /**
+     * Historial de un producto: LOT_IN 10, ADJUSTMENT_IN +2 (conteo 12), ADJUSTMENT_OUT -3 (conteo 9), salida manual
+     * «Consumo interno» -1, y un legado INTERNAL_USE_OUT vinculado por V9 al mismo tipo.
+     */
+    private long[] seedHistory(long wine) {
+        inventory.receiveLot(wine, 10, TODAY.plusDays(20), null, adminId);
+        inventory.adjustCount(wine, 12, "Conteo al alza", TODAY.plusDays(25), adminId);
+        inventory.adjustCount(wine, 9, "Conteo a la baja", null, adminId);
+        long internal = jdbcTemplate.queryForObject(
+                "INSERT INTO output_type (name) VALUES ('Consumo interno') RETURNING id", Long.class);
+        inventory.registerOutput(wine, 1, internal, "Cata del equipo", adminId);
+        jdbcTemplate.update("INSERT INTO stock_movement (product_id, type, output_type_id, quantity, note, user_id, "
+                + "created_at, previous_stock, new_stock) "
+                + "VALUES (?, 'INTERNAL_USE_OUT', ?, -1, 'Legado', ?, ?, 1, 0)", wine, internal, adminId,
+                java.sql.Timestamp.from(NOW));
+        return new long[] { internal };
+    }
+
+    @Test
+    @DisplayName("T5 el tipo virtual ADJUSTMENT encuentra ajustes de entrada y de salida; los tipos previos siguen funcionando")
+    void t5AdjustmentFilterAndBackwardCompatibleTypes() throws Exception {
+        long wine = product("Copa de vino", "Vinos", 0, null, null);
+        seedHistory(wine);
+
+        JsonNode adjustments = page(MOVEMENTS + "?type=ADJUSTMENT");
+        assertThat(adjustments.get("totalElements").asInt()).isEqualTo(2);
+        List<String> types = new ArrayList<>();
+        adjustments.get("content").forEach(m -> types.add(m.get("type").asString()));
+        assertThat(types).containsExactlyInAnyOrder("ADJUSTMENT_IN", "ADJUSTMENT_OUT");
+
+        assertThat(page(MOVEMENTS + "?type=ADJUSTMENT_IN").get("totalElements").asInt()).isEqualTo(1);
+        assertThat(page(MOVEMENTS + "?type=ADJUSTMENT_OUT").get("totalElements").asInt()).isEqualTo(1);
+        assertThat(page(MOVEMENTS + "?type=LOT_IN").get("totalElements").asInt()).isEqualTo(1);
+        assertThat(page(MOVEMENTS + "?type=MANUAL_OUT").get("totalElements").asInt()).isEqualTo(1);
+        assertThat(page(MOVEMENTS + "?type=INTERNAL_USE_OUT").get("totalElements").asInt()).isEqualTo(1);
+        assertThat(page(MOVEMENTS).get("totalElements").asInt()).isEqualTo(5);
+        as(Role.ADMIN, get(MOVEMENTS + "?type=ADJUSTMENT_X")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("type"));
+        as(Role.ADMIN, get(MOVEMENTS + "/summary?type=ADJUSTMENT_X")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("T5 outputTypeId encuentra el consumo interno nuevo y el legado vinculado por la migración")
+    void t5OutputTypeFilter() throws Exception {
+        long wine = product("Copa de vino", "Vinos", 0, null, null);
+        long internal = seedHistory(wine)[0];
+
+        JsonNode byType = page(MOVEMENTS + "?outputTypeId=" + internal);
+        assertThat(byType.get("totalElements").asInt()).isEqualTo(2);
+        List<String> types = new ArrayList<>();
+        byType.get("content").forEach(m -> types.add(m.get("type").asString()));
+        assertThat(types).containsExactlyInAnyOrder("MANUAL_OUT", "INTERNAL_USE_OUT");
+        byType.get("content").forEach(m -> assertThat(m.get("outputTypeName").asString())
+                .isEqualTo("Consumo interno"));
+        assertThat(page(MOVEMENTS + "?outputTypeId=" + internal + "&type=MANUAL_OUT").get("totalElements").asInt())
+                .isEqualTo(1);
+        assertThat(page(MOVEMENTS + "?outputTypeId=999999").get("totalElements").asInt()).isZero();
+    }
+
+    @Test
+    @DisplayName("T5 el resumen cuenta entradas, salidas y ajustes en la base y cuadra con el listado bajo los mismos filtros")
+    void t5MovementsSummaryMatchesListing() throws Exception {
+        long wine = product("Copa de vino", "Vinos", 0, null, null);
+        long cheese = product("Tabla de quesos", "Tablas", 0, null, null);
+        long internal = seedHistory(wine)[0];
+        inventory.receiveLot(cheese, 4, TODAY.plusDays(5), null, adminId);
+
+        assertSummary(MOVEMENTS + "/summary", 2, 2, 2, 6);
+        assertSummary(MOVEMENTS + "/summary?productId=" + wine, 1, 2, 2, 5);
+        assertSummary(MOVEMENTS + "/summary?productId=" + cheese, 1, 0, 0, 1);
+        assertSummary(MOVEMENTS + "/summary?type=ADJUSTMENT", 0, 0, 2, 2);
+        assertSummary(MOVEMENTS + "/summary?type=LOT_IN", 2, 0, 0, 2);
+        assertSummary(MOVEMENTS + "/summary?outputTypeId=" + internal, 0, 2, 0, 2);
+        assertSummary(MOVEMENTS + "/summary?q=Tabla", 1, 0, 0, 1);
+        assertSummary(MOVEMENTS + "/summary?q=Cata", 0, 1, 0, 1);
+        assertSummary(MOVEMENTS + "/summary?from=2026-03-09&to=2026-03-09", 2, 2, 2, 6);
+        assertSummary(MOVEMENTS + "/summary?to=2026-03-08", 0, 0, 0, 0);
+        assertSummary(MOVEMENTS + "/summary?from=2026-03-10", 0, 0, 0, 0);
+
+        // El total del resumen cuadra con totalElements del listado con los mismos filtros.
+        for (String filters : List.of("", "?productId=" + wine, "?type=ADJUSTMENT", "?q=Tabla",
+                "?outputTypeId=" + internal)) {
+            long total = page(MOVEMENTS + filters).get("totalElements").asLong();
+            JsonNode summary = page(MOVEMENTS + "/summary" + filters);
+            assertThat(summary.get("total").asLong()).as(filters).isEqualTo(total);
+        }
+        as(Role.ADMIN, get(MOVEMENTS + "/summary?from=2026-03-09&to=2026-03-08"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("from"));
+    }
+
+    @Test
+    @DisplayName("T5 el resumen clasifica salidas legadas, ventas, devoluciones y bajas por vencimiento")
+    void t5SummaryClassifiesAllTypes() throws Exception {
+        long wine = product("Copa de vino", "Vinos", 0, null, null);
+        for (String type : List.of("LOT_IN", "ORDER_CANCEL_RETURN", "SALE", "MANUAL_OUT", "WASTE_OUT", "DAMAGED_OUT",
+                "INTERNAL_USE_OUT", "EXPIRED_WRITE_OFF", "ADJUSTMENT_IN", "ADJUSTMENT_OUT")) {
+            jdbcTemplate.update("INSERT INTO stock_movement (product_id, type, quantity, user_id, created_at, "
+                    + "previous_stock, new_stock) VALUES (?, ?, 1, ?, ?, 0, 1)", wine, type, adminId, java.sql.Timestamp.from(NOW));
+        }
+        assertSummary(MOVEMENTS + "/summary", 2, 6, 2, 10);
+    }
+
+    @ParameterizedTest(name = "{0} en el resumen → 403")
+    @CsvSource({ "CASHIER", "WAITER", "KITCHEN" })
+    @DisplayName("T5 solo el administrador consulta el resumen de movimientos")
+    void t5SummaryForbiddenForNonAdmin(Role role) throws Exception {
+        as(role, get(MOVEMENTS + "/summary")).andExpect(status().isForbidden());
+    }
+
+    private void assertSummary(String url, long entries, long exits, long adjustments, long total) throws Exception {
+        JsonNode summary = page(url);
+        assertThat(summary.get("entries").asLong()).as(url + " entries").isEqualTo(entries);
+        assertThat(summary.get("exits").asLong()).as(url + " exits").isEqualTo(exits);
+        assertThat(summary.get("adjustments").asLong()).as(url + " adjustments").isEqualTo(adjustments);
+        assertThat(summary.get("total").asLong()).as(url + " total").isEqualTo(total);
+    }
+
+    @Test
+    @DisplayName("T4 includeInactive permite al administrador encontrar y reactivar productos retirados")
+    void includeInactiveReturnsInactiveProducts() throws Exception {
+        long inactiveId = product("Producto retirado", "Vinos", 0, null, null);
+        productService.setActive(inactiveId, false);
+
+        assertThat(page(INVENTORY).get("totalElements").asInt()).isZero();
+        JsonNode inactivePage = page(INVENTORY + "?includeInactive=true");
+        assertThat(inactivePage.get("totalElements").asInt()).isEqualTo(1);
+        assertThat(row(inactivePage, "Producto retirado").get("active").asBoolean()).isFalse();
+    }
+
     @ParameterizedTest(name = "{0} en {1} → 403")
     @CsvSource({
             "CASHIER, /api/v1/inventory", "WAITER, /api/v1/inventory", "KITCHEN, /api/v1/inventory",

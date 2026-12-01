@@ -1,0 +1,17 @@
+@use 'modal';
+
+@include modal.modal-shell(420px);
+
+.muted {
+  margin: 8px 0 14px;
+  overflow-wrap: anywhere;
+}
+
+.choices {
+  display: grid;
+  gap: 8px;
+
+  .btn {
+    min-height: 44px;
+  }
+}

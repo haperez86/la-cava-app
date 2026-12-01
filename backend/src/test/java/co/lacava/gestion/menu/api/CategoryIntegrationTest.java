@@ -2,6 +2,7 @@ package co.lacava.gestion.menu.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -60,16 +61,84 @@ class CategoryIntegrationTest extends IntegrationTest {
         as(Role.ADMIN, get(CATEGORIES), null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(id))
-                .andExpect(jsonPath("$[0].name").value("Vinos"));
+                .andExpect(jsonPath("$[0].name").value("Vinos"))
+                .andExpect(jsonPath("$[0].active").value(true));
 
         as(Role.ADMIN, put(CATEGORIES + "/" + id), Map.of("name", "Vinos y licores"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id))
-                .andExpect(jsonPath("$.name").value("Vinos y licores"));
+                .andExpect(jsonPath("$.name").value("Vinos y licores"))
+                .andExpect(jsonPath("$.active").value(true));
         assertThat(name(id)).isEqualTo("Vinos y licores");
 
         as(Role.ADMIN, delete(CATEGORIES + "/" + id), null).andExpect(status().isNoContent());
         assertThat(count("SELECT count(*) FROM category")).isZero();
+    }
+
+    @Test
+    @DisplayName("T4 categorías conservan descripción y estado; las inactivas no se asignan y se filtran opcionalmente")
+    void categoryDescriptionActiveAndAssignmentRules() throws Exception {
+        String created = as(Role.ADMIN, post(CATEGORIES), Map.of("name", "Vinos", "description", "Bebidas de uva"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.description").value("Bebidas de uva"))
+                .andExpect(jsonPath("$.active").value(true))
+                .andReturn().getResponse().getContentAsString();
+        long id = json.readTree(created).get("id").asLong();
+        Map<String, Object> product = new HashMap<>();
+        product.put("name", "Copa de vino tinto");
+        product.put("categoryId", id);
+        product.put("price", 18000);
+        as(Role.ADMIN, post(PRODUCTS), product).andExpect(status().isCreated());
+        long bodega = create("Bodega");
+        Map<String, Object> secondProduct = new HashMap<>(product);
+        secondProduct.put("name", "Botella de vino");
+        secondProduct.put("categoryId", bodega);
+        String secondProductJson = as(Role.ADMIN, post(PRODUCTS), secondProduct).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long secondProductId = json.readTree(secondProductJson).get("id").asLong();
+
+        as(Role.ADMIN, put(CATEGORIES + "/" + id), Map.of("name", "Vinos", "description", "Selección de vinos",
+                "active", false))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Selección de vinos"))
+                .andExpect(jsonPath("$.active").value(false));
+        as(Role.ADMIN, put(CATEGORIES + "/" + id), Map.of("name", "Vinos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Selección de vinos"))
+                .andExpect(jsonPath("$.active").value(false));
+        as(Role.ADMIN, get(CATEGORIES), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Bodega"))
+                .andExpect(jsonPath("$[1].active").value(false));
+        as(Role.ADMIN, get(CATEGORIES).param("active", "true"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name").value(hasItem("Bodega")))
+                .andExpect(jsonPath("$[*].name").value(not(hasItem("Vinos"))));
+
+        product.put("name", "Nueva botella de vino");
+        as(Role.ADMIN, post(PRODUCTS), product).andExpect(status().isUnprocessableEntity());
+        secondProduct.put("categoryId", id);
+        as(Role.ADMIN, put(PRODUCTS + "/" + secondProductId), secondProduct)
+                .andExpect(status().isUnprocessableEntity());
+        assertThat(jdbcTemplate.queryForObject("SELECT category_id FROM product WHERE id = ?", Long.class,
+                secondProductId)).isEqualTo(bodega);
+        assertThat(count("SELECT count(*) FROM product")).isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM category WHERE active = false")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("T4 crear categoría puede marcarla inactiva y una descripción demasiado larga no crea nada")
+    void createInactiveCategoryAndValidateDescription() throws Exception {
+        as(Role.ADMIN, post(CATEGORIES), Map.of("name", "Retirada", "description", "Antigua", "active", false))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.description").value("Antigua"));
+        as(Role.ADMIN, get(CATEGORIES).param("active", "true"), null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        as(Role.ADMIN, post(CATEGORIES), Map.of("name", "Inválida", "description", "x".repeat(121)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[?(@.field == 'description')].message")
+                        .value(hasItem("La descripción admite máximo 120 caracteres.")));
+        assertThat(count("SELECT count(*) FROM category")).isEqualTo(1);
     }
 
     @Test
@@ -153,6 +222,59 @@ class CategoryIntegrationTest extends IntegrationTest {
         as(Role.ADMIN, put(PRODUCTS + "/" + productId), product).andExpect(status().isOk());
 
         as(Role.ADMIN, delete(CATEGORIES + "/" + vinos), null).andExpect(status().isNoContent());
+    }
+
+    @Test
+    @DisplayName("T5 renombrar una categoría hace que sus productos expongan el nombre nuevo")
+    void t5RenamedCategoryShowsInProducts() throws Exception {
+        long id = create("Vinos");
+        Map<String, Object> product = new HashMap<>();
+        product.put("name", "Copa de vino tinto");
+        product.put("categoryId", id);
+        product.put("price", 18000);
+        String response = as(Role.ADMIN, post(PRODUCTS), product).andExpect(status().isCreated()).andReturn()
+                .getResponse().getContentAsString();
+        long productId = json.readTree(response).get("id").asLong();
+
+        as(Role.ADMIN, put(CATEGORIES + "/" + id), Map.of("name", "Vinos y licores")).andExpect(status().isOk());
+
+        as(Role.ADMIN, get(PRODUCTS), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].categoryId").value(id))
+                .andExpect(jsonPath("$.content[0].categoryName").value("Vinos y licores"));
+        assertThat(productId).isPositive();
+    }
+
+    @Test
+    @DisplayName("T5 un producto ya asociado a una categoría que se inactiva la conserva al editarlo; moverlo a otra inactiva da 422")
+    void t5InactiveCategoryKeepsExistingProducts() throws Exception {
+        long vinos = create("Vinos");
+        long bodega = create("Bodega");
+        Map<String, Object> product = new HashMap<>();
+        product.put("name", "Copa de vino tinto");
+        product.put("categoryId", vinos);
+        product.put("price", 18000);
+        String response = as(Role.ADMIN, post(PRODUCTS), product).andExpect(status().isCreated()).andReturn()
+                .getResponse().getContentAsString();
+        long productId = json.readTree(response).get("id").asLong();
+
+        as(Role.ADMIN, put(CATEGORIES + "/" + vinos), Map.of("name", "Vinos", "active", false))
+                .andExpect(status().isOk());
+
+        // El producto ya asociado sigue visible y se puede editar sin cambiar su categoría inactiva.
+        as(Role.ADMIN, get(PRODUCTS), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].categoryName").value("Vinos"));
+        product.put("price", 19000);
+        as(Role.ADMIN, put(PRODUCTS + "/" + productId), product).andExpect(status().isOk());
+        assertThat(jdbcTemplate.queryForObject("SELECT category_id FROM product WHERE id = ?", Long.class,
+                productId)).isEqualTo(vinos);
+
+        // Salir a una categoría activa funciona, pero volver a la inactiva ya es una asignación nueva.
+        product.put("categoryId", bodega);
+        as(Role.ADMIN, put(PRODUCTS + "/" + productId), product).andExpect(status().isOk());
+        product.put("categoryId", vinos);
+        as(Role.ADMIN, put(PRODUCTS + "/" + productId), product).andExpect(status().isUnprocessableEntity());
     }
 
     @Test

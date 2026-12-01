@@ -14,6 +14,9 @@ public record MovementView(
         MovementType type,
         String outputTypeName,
         int quantity,
+        int previousStock,
+        int newStock,
+        String origin,
         String note,
         Long orderId,
         String userName) {

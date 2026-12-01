@@ -15,6 +15,10 @@ const MALBEC: Product = {
   categoryId: 2,
   categoryName: 'Vinos',
   price: 22000,
+  controlUnit: 'Botella',
+  purchasePresentation: 'Caja de 6',
+  purchaseCost: 12000,
+  supplier: 'Distribuidora local',
   description: 'Copa de la casa',
   icon: '🍷',
   minStock: 6,
@@ -73,11 +77,12 @@ describe('MenuPage', () => {
 
   async function render(products: Product[] = [MALBEC, PONCHE]): Promise<void> {
     fixture = TestBed.createComponent(MenuPage);
+    fixture.detectChanges();
     root = fixture.nativeElement as HTMLElement;
     expectList().flush(page(products));
     http.expectOne(CATEGORIES_URL).flush([
-      { id: 1, name: 'Cócteles' },
-      { id: 2, name: 'Vinos' },
+      { id: 1, name: 'Cócteles', description: 'Bebidas', active: true },
+      { id: 2, name: 'Vinos', description: 'Vinos de la casa', active: true },
     ]);
     await flushAndRender();
   }
@@ -88,6 +93,7 @@ describe('MenuPage', () => {
 
   it('lists products with icon, category, COP price without decimals, stock, season and state pill', async () => {
     fixture = TestBed.createComponent(MenuPage);
+    fixture.detectChanges();
     root = fixture.nativeElement as HTMLElement;
     const req = expectList();
     expect(req.request.params.get('page')).toBe('0');
@@ -103,6 +109,11 @@ describe('MenuPage', () => {
     expect(malbec.textContent).toContain('Vinos');
     expect(malbec.textContent).toContain('$ 22.000');
     expect(malbec.querySelector('[data-testid="product-available"]')?.textContent).toContain('18 disponible(s)');
+    expect(malbec.querySelector('[data-testid="product-inventory-details"]')?.textContent).toContain('Unidad: Botella');
+    expect(malbec.querySelector('[data-testid="product-inventory-details"]')?.textContent).toContain('Stock mínimo: 6');
+    expect(malbec.querySelector('[data-testid="product-purchase-cost"]')?.textContent).toContain('$ 12.000');
+    expect(malbec.querySelector('[data-testid="product-presentation"]')?.textContent).toContain('Caja de 6');
+    expect(malbec.querySelector('[data-testid="product-supplier"]')?.textContent).toContain('Distribuidora local');
     expect(malbec.querySelector('[data-testid="product-state"]')?.textContent?.trim()).toBe('En la carta');
     expect(malbec.querySelector('[data-testid="product-season"]')).toBeNull();
     expect(ponche.querySelector('[data-testid="product-season"]')?.textContent).toContain('Navidad · hasta 31/12/2026');
@@ -137,6 +148,7 @@ describe('MenuPage', () => {
 
   it('requests the next page from the paginator', async () => {
     fixture = TestBed.createComponent(MenuPage);
+    fixture.detectChanges();
     root = fixture.nativeElement as HTMLElement;
     expectList().flush(page([MALBEC], 30));
     http.expectOne(CATEGORIES_URL).flush([]);
@@ -293,6 +305,7 @@ describe('MenuPage', () => {
 
   it('CA2 changing the state filter returns to page 0 and combines with q and category', async () => {
     fixture = TestBed.createComponent(MenuPage);
+    fixture.detectChanges();
     root = fixture.nativeElement as HTMLElement;
     expectList().flush(page([MALBEC], 30));
     http.expectOne(CATEGORIES_URL).flush([{ id: 2, name: 'Vinos' }]);
@@ -331,7 +344,24 @@ describe('MenuPage', () => {
     async function openDialog(): Promise<void> {
       await render();
       root.querySelector<HTMLButtonElement>('[data-testid="open-categories"]')!.click();
+      fixture.detectChanges();
+      await flushCategoryCounts({ 1: 3, 2: 2 });
       await flushAndRender();
+    }
+
+    async function flushCategoryCounts(counts: Readonly<Record<number, number>>): Promise<void> {
+      await settle();
+      const requests = http.match((r) => r.url === PRODUCTS_URL && r.params.has('categoryId'));
+      expect(requests.map((r) => Number(r.request.params.get('categoryId'))).sort()).toEqual(
+        Object.keys(counts).map(Number).sort(),
+      );
+      for (const request of requests) {
+        const categoryId = Number(request.request.params.get('categoryId'));
+        expect(request.request.params.get('size')).toBe('1');
+        request.flush(page([], counts[categoryId]));
+      }
+      await settle();
+      await fixture.whenStable();
     }
 
     function typeIn(selector: string, value: string): void {
@@ -345,9 +375,11 @@ describe('MenuPage', () => {
     }
 
     /** Tras un cambio el padre recarga las categorías y luego los productos. */
-    async function flushReload(categories: { id: number; name: string }[]): Promise<void> {
+    async function flushReload(categories: { id: number; name: string; description?: string | null; active?: boolean }[]): Promise<void> {
       http.expectOne(CATEGORIES_URL).flush(categories);
       await settle();
+      fixture.detectChanges();
+      await flushCategoryCounts(Object.fromEntries(categories.map((category, index) => [category.id, index === 0 ? 3 : 2])));
       expectList().flush(page([MALBEC, PONCHE]));
       await flushAndRender();
     }
@@ -364,6 +396,19 @@ describe('MenuPage', () => {
       expect(root.querySelector('[role="dialog"]')).toBeNull();
     });
 
+    it('shows category description and active state and provides fields to manage both', async () => {
+      await openDialog();
+
+      expect(root.textContent).toContain('Bebidas');
+      expect(root.querySelector('[data-testid="category-active"]')).not.toBeNull();
+      expect(root.querySelector('[data-testid="category-count"]')?.textContent).toContain('3 productos asociados');
+      expect(root.querySelector('#cat-new-description')).not.toBeNull();
+      click('edit-category', 0);
+      await flushAndRender();
+      expect(root.querySelector('#cat-edit-description')).not.toBeNull();
+      expect(root.querySelector('#cat-edit-active')).not.toBeNull();
+    });
+
     it('CA1 creates a category with POST, trims the name and refreshes categories and products', async () => {
       const toast = vi.spyOn(TestBed.inject(ToastService), 'success');
       await openDialog();
@@ -372,7 +417,7 @@ describe('MenuPage', () => {
       click('add-category');
       await settle();
       const req = http.expectOne((r) => r.url === CATEGORIES_URL && r.method === 'POST');
-      expect(req.request.body).toEqual({ name: 'Tablas' });
+      expect(req.request.body).toEqual({ name: 'Tablas', description: '', active: true });
       req.flush({ id: 3, name: 'Tablas' }, { status: 201, statusText: 'Created' });
       await settle();
       await flushReload([
@@ -384,6 +429,24 @@ describe('MenuPage', () => {
       expect(toast).toHaveBeenCalledWith('Categoría «Tablas» creada.');
       expect(root.querySelectorAll('[data-testid="category-row"]').length).toBe(3);
       expect(root.querySelector<HTMLInputElement>('#cat-new')!.value).toBe('');
+    });
+
+    it('saves a category description and defaults a new category to active', async () => {
+      await openDialog();
+      typeIn('#cat-new', 'Charcutería');
+      typeIn('#cat-new-description', 'Embutidos y quesos curados');
+      click('add-category');
+      await settle();
+      const request = http.expectOne((r) => r.url === CATEGORIES_URL && r.method === 'POST');
+      expect(request.request.body).toEqual({ name: 'Charcutería', description: 'Embutidos y quesos curados', active: true });
+      request.flush({ id: 3, name: 'Charcutería', description: 'Embutidos y quesos curados', active: true });
+      await settle();
+      await flushReload([
+        { id: 1, name: 'Cócteles', description: 'Bebidas', active: true },
+        { id: 2, name: 'Vinos', description: 'Vinos de la casa', active: true },
+        { id: 3, name: 'Charcutería', description: 'Embutidos y quesos curados', active: true },
+      ]);
+      expect(root.textContent).toContain('Embutidos y quesos curados');
     });
 
     it('CA1 the name is required and limited to 40 characters: no request is sent', async () => {
@@ -428,24 +491,42 @@ describe('MenuPage', () => {
       const toast = vi.spyOn(TestBed.inject(ToastService), 'success');
       await openDialog();
 
-      click('rename-category', 0);
+      click('edit-category', 0);
       await flushAndRender();
       expect(root.querySelector<HTMLInputElement>('#cat-edit')!.value).toBe('Cócteles');
+      expect(root.querySelector<HTMLInputElement>('#cat-edit-description')!.value).toBe('Bebidas');
       typeIn('#cat-edit', 'Coctelería');
       click('save-category');
       await settle();
       const req = http.expectOne((r) => r.url === CATEGORY_URL(1) && r.method === 'PUT');
-      expect(req.request.body).toEqual({ name: 'Coctelería' });
-      req.flush({ id: 1, name: 'Coctelería' });
+      expect(req.request.body).toEqual({ name: 'Coctelería', description: 'Bebidas', active: true });
+      req.flush({ id: 1, name: 'Coctelería', description: 'Bebidas', active: true });
       await settle();
       await flushReload([
         { id: 1, name: 'Coctelería' },
         { id: 2, name: 'Vinos' },
       ]);
 
-      expect(toast).toHaveBeenCalledWith('Categoría renombrada a «Coctelería».');
+      expect(toast).toHaveBeenCalledWith('Categoría «Coctelería» actualizada.');
       expect(root.querySelector('#cat-edit')).toBeNull();
       expect(root.querySelector('[data-testid="category-name"]')?.textContent?.trim()).toBe('Coctelería');
+    });
+
+    it('deactivates a category with its description preserved', async () => {
+      const toast = vi.spyOn(TestBed.inject(ToastService), 'success');
+      await openDialog();
+      click('toggle-category-active', 0);
+      await settle();
+      const request = http.expectOne((r) => r.url === CATEGORY_URL(1) && r.method === 'PUT');
+      expect(request.request.body).toEqual({ name: 'Cócteles', description: 'Bebidas', active: false });
+      request.flush({ id: 1, name: 'Cócteles', description: 'Bebidas', active: false });
+      await settle();
+      await flushReload([
+        { id: 1, name: 'Cócteles', description: 'Bebidas', active: false },
+        { id: 2, name: 'Vinos', description: 'Vinos de la casa', active: true },
+      ]);
+      expect(root.querySelector('[data-testid="category-active"]')?.textContent?.trim()).toBe('Inactiva');
+      expect(toast).toHaveBeenCalledWith('Categoría «Cócteles» desactivada.');
     });
 
     it('CA1 deleting asks for confirmation first; cancelling sends nothing', async () => {
@@ -500,6 +581,60 @@ describe('MenuPage', () => {
       expect(alertSpy).not.toHaveBeenCalled();
       expect(root.querySelector('[role="alertdialog"]')).toBeNull();
       expect(root.querySelectorAll('[data-testid="category-row"]').length).toBe(2);
+    });
+  });
+
+  describe('Inventory mode (S11)', () => {
+    async function renderInventory(initialStock: 'AVAILABLE' | 'LOW' | 'OUT' | null = null): Promise<Product[]> {
+      fixture = TestBed.createComponent(MenuPage);
+      fixture.componentRef.setInput('inventoryMode', true);
+      fixture.componentRef.setInput('initialStockState', initialStock);
+      root = fixture.nativeElement as HTMLElement;
+      fixture.detectChanges();
+      const products = [MALBEC, PONCHE];
+      for (const request of http.match((r) => r.url === PRODUCTS_URL)) {
+        request.flush(page(request.request.params.get('size') === '1' ? [] : products));
+      }
+      http.match((r) => r.url === CATEGORIES_URL).forEach((r) => r.flush([]));
+      http.match((r) => r.url === '/api/v1/inventory/summary').forEach((r) =>
+        r.flush({ outOfStock: 0, lowStock: 0, expiring: 0, expiredUnits: 0, seasons: [] }),
+      );
+      await flushAndRender();
+      return products;
+    }
+
+    it('S11 the Movimiento action of a row emits that product', async () => {
+      const emitted: Product[] = [];
+      await renderInventory();
+      fixture.componentInstance.inventoryMovementRequested.subscribe((p) => emitted.push(p));
+      root.querySelector<HTMLButtonElement>('[data-testid="movement-product"]')!.click();
+      expect(emitted.map((p) => p.id)).toEqual([MALBEC.id]);
+    });
+
+    it('S11 shows the demo columns, with Lugar de compra and without a season filter', async () => {
+      await renderInventory();
+      const headers = Array.from(root.querySelectorAll('[data-testid="product-inventory-table"] th')).map((h) => h.textContent?.trim());
+      expect(headers).toEqual([
+        'Producto', 'Categoría', 'Unidad', 'Existencia', 'Stock mínimo', 'Costo de compra', 'Lugar de compra', 'Estado', 'Acciones',
+      ]);
+      expect(root.textContent).not.toContain('Temporada');
+    });
+
+    it('S11 an initial stock state filters from the start and asks for a wide page so no product is lost', async () => {
+      fixture = TestBed.createComponent(MenuPage);
+      fixture.componentRef.setInput('inventoryMode', true);
+      fixture.componentRef.setInput('initialStockState', 'OUT');
+      root = fixture.nativeElement as HTMLElement;
+      fixture.detectChanges();
+      const lists = http.match((r) => r.url === PRODUCTS_URL);
+      expect(lists.some((r) => r.request.params.get('size') === '100')).toBe(true);
+      lists.forEach((r) => r.flush(page([])));
+      http.match((r) => r.url === CATEGORIES_URL).forEach((r) => r.flush([]));
+      http.match((r) => r.url === '/api/v1/inventory/summary').forEach((r) =>
+        r.flush({ outOfStock: 0, lowStock: 0, expiring: 0, expiredUnits: 0, seasons: [] }),
+      );
+      await flushAndRender();
+      expect(root.querySelector<HTMLSelectElement>('#inventory-stock-state')!.value).toBe('OUT');
     });
   });
 });

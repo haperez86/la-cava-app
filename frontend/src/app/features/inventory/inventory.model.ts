@@ -21,6 +21,7 @@ export interface LotInRequest {
   readonly quantity: number;
   readonly expiresOn: string;
   readonly seasonName: string | null;
+  readonly reason: string;
 }
 
 /** Lo que el selector de productos necesita de GET /api/v1/products. */
@@ -88,9 +89,6 @@ export interface WriteOffResult {
 /** Estado de una fila de inventario, con prioridad OUT_OF_SEASON → OUT → LOW → EXPIRING → AVAILABLE (D34). */
 export type InventoryState = 'AVAILABLE' | 'LOW' | 'OUT' | 'EXPIRING' | 'OUT_OF_SEASON';
 
-/** Valor del filtro `state`: un estado de fila o la marca aparte `HAS_EXPIRED` (conjuntos que se solapan). */
-export type InventoryStateFilter = InventoryState | 'HAS_EXPIRED';
-
 /** Fila de GET /api/v1/inventory. */
 export interface InventoryRow {
   readonly productId: number;
@@ -110,6 +108,7 @@ export interface InventoryRow {
   readonly expiredUnits: number;
   readonly state: InventoryState;
   readonly hasExpired: boolean;
+  readonly active?: boolean;
 }
 
 /** Respuesta de GET /api/v1/inventory/summary (CA1) con las temporadas del filtro. */
@@ -121,24 +120,24 @@ export interface InventorySummary {
   readonly seasons: readonly string[];
 }
 
-/** Parámetros de GET /api/v1/inventory. */
-export interface InventoryQuery {
-  readonly q: string;
-  readonly categoryId: number | null;
-  readonly state: InventoryStateFilter | null;
-  readonly season: string | null;
-  readonly page: number;
-  readonly size: number;
-}
-
 /** Categoría para el filtro (GET /api/v1/categories). */
 export interface CategoryOption {
   readonly id: number;
   readonly name: string;
+  readonly description?: string | null;
+  readonly active?: boolean;
 }
 
 /** Tipos de movimiento de inventario. */
-export type MovementType = 'LOT_IN' | 'SALE' | 'ORDER_CANCEL_RETURN' | 'EXPIRED_WRITE_OFF' | 'MANUAL_OUT' | LegacyOutputType;
+export type MovementType =
+  | 'LOT_IN'
+  | 'SALE'
+  | 'ORDER_CANCEL_RETURN'
+  | 'EXPIRED_WRITE_OFF'
+  | 'MANUAL_OUT'
+  | 'ADJUSTMENT'
+  | 'ADJUSTMENT_IN'
+  | LegacyOutputType;
 
 /** Movimiento de GET /api/v1/inventory/movements (más reciente primero). */
 export interface Movement {
@@ -156,6 +155,42 @@ export interface Movement {
   readonly note: string | null;
   readonly orderId: number | null;
   readonly userName: string | null;
+  /** Present on the extended history endpoint; optional for older movements returned by legacy clients. */
+  readonly previousStock?: number;
+  readonly newStock?: number;
+  readonly origin?: string;
+}
+
+/** Body of POST /api/v1/inventory/adjustments; expiry exists only for a positive delta. */
+export interface AdjustmentRequest {
+  readonly productId: number;
+  readonly countedStock: number;
+  readonly reason: string;
+  readonly expiresOn?: string;
+}
+
+/** Filtros del historial; los comparten el listado y el resumen (GET /inventory/movements[/summary]). */
+export interface MovementFilters {
+  readonly q: string;
+  readonly type: MovementType | null;
+  /** Tipo de salida configurable (D58); solo tiene sentido con `MANUAL_OUT`. */
+  readonly outputTypeId?: number | null;
+  readonly from: string;
+  readonly to: string;
+}
+
+export interface MovementQuery extends MovementFilters {
+  readonly page: number;
+  readonly size: number;
+  readonly includeInactive?: boolean;
+}
+
+/** Respuesta de GET /api/v1/inventory/movements/summary con los mismos filtros del listado. */
+export interface MovementSummary {
+  readonly entries: number;
+  readonly exits: number;
+  readonly adjustments: number;
+  readonly total: number;
 }
 
 /** Etiquetas en español de cada tipo de movimiento (CA4). */
@@ -168,8 +203,95 @@ export const MOVEMENT_LABELS: Readonly<Record<MovementType, string>> = {
   DAMAGED_OUT: 'Producto dañado',
   INTERNAL_USE_OUT: 'Consumo interno',
   ADJUSTMENT_OUT: 'Ajuste',
+  ADJUSTMENT_IN: 'Ajuste',
   EXPIRED_WRITE_OFF: 'Baja por vencimiento',
+  ADJUSTMENT: 'Ajuste',
 };
+
+/** Opción del filtro de tipo: `key` es el valor del `<select>`; `type` y `outputTypeId` son lo que se envía. */
+export interface MovementFilterOption {
+  readonly key: string;
+  readonly label: string;
+  readonly type: MovementType | null;
+  readonly outputTypeId: number | null;
+}
+
+const OUTPUT_TYPE_KEY = 'OUTPUT_TYPE:';
+
+/**
+ * `OutputType` no trae indicador de sistema/legado: el tipo «Ajuste» heredado (migración V9) se identifica por su
+ * nombre normalizado (sin tildes, mayúsculas ni espacios sobrantes). Ya está cubierto por el filtro `ADJUSTMENT`.
+ */
+function isLegacyAdjustmentType(outputType: OutputType): boolean {
+  const normalized = outputType.name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .trim()
+    .toLowerCase();
+  return normalized === 'ajuste';
+}
+
+/**
+ * Opciones del filtro de tipo, en orden: todos, entrada, ajuste (virtual: al alza o a la baja, incluye los
+ * legados), salida manual (todas), una por cada tipo de salida configurable (`outputTypeId`, sin el «Ajuste»
+ * legado), venta directa, devolución y baja por vencimiento.
+ */
+export function movementFilterOptions(outputTypes: readonly OutputType[]): readonly MovementFilterOption[] {
+  const fixed = (type: MovementType | null, label: string): MovementFilterOption => ({
+    key: type ?? '',
+    label,
+    type,
+    outputTypeId: null,
+  });
+  return [
+    fixed(null, 'Todos los tipos'),
+    fixed('LOT_IN', 'Entrada'),
+    fixed('ADJUSTMENT', 'Ajuste'),
+    fixed('MANUAL_OUT', 'Salida manual (todas)'),
+    ...outputTypes
+      .filter((outputType) => !isLegacyAdjustmentType(outputType))
+      .map((outputType) => ({
+        key: `${OUTPUT_TYPE_KEY}${outputType.id}`,
+        label: outputType.active ? outputType.name : `${outputType.name} (inactivo)`,
+        type: 'MANUAL_OUT' as MovementType,
+        outputTypeId: outputType.id,
+      })),
+    fixed('SALE', 'Venta directa'),
+    fixed('ORDER_CANCEL_RETURN', 'Devolución por cancelación'),
+    fixed('EXPIRED_WRITE_OFF', 'Baja por vencimiento'),
+  ];
+}
+
+/** Etiquetas de `origin` (D58 y anteriores); un origen desconocido nunca se muestra crudo. */
+const ORIGIN_LABELS: Readonly<Record<string, string>> = {
+  INITIAL_STOCK: 'Existencia inicial',
+  INVENTORY: 'Inventario manual',
+  ORDERS: 'Pedido / venta',
+  MANUAL: 'Manual',
+  ORDER: 'Pedido',
+  OPENING: 'Apertura',
+  ADJUSTMENT: 'Ajuste',
+  LEGACY: 'Histórico',
+};
+
+export const UNKNOWN_ORIGIN_LABEL = 'Otro';
+export const INITIAL_STOCK_NOTE = 'Existencia inicial al crear el producto';
+
+/** Texto de la columna «Origen»: con pedido asociado conserva el identificador («Pedido #12») para auditoría. */
+export function movementOriginLabel(move: Pick<Movement, 'origin' | 'orderId'>): string {
+  const base = move.origin ? ORIGIN_LABELS[move.origin] : undefined;
+  if (move.orderId !== null && move.orderId !== undefined && (move.origin === 'ORDERS' || move.origin === 'ORDER')) {
+    return `Pedido #${move.orderId}`;
+  }
+  return base ?? UNKNOWN_ORIGIN_LABEL;
+}
+
+/** Motivo visible: el guardado, la referencia al pedido o, en la existencia inicial, el texto de la demo (solo UI). */
+export function movementNote(move: Pick<Movement, 'note' | 'origin' | 'orderId'>): string {
+  if (move.note) return move.note;
+  if (move.origin === 'INITIAL_STOCK') return INITIAL_STOCK_NOTE;
+  return move.orderId === null || move.orderId === undefined ? '—' : `Pedido #${move.orderId}`;
+}
 
 /** Etiqueta de un movimiento: para salidas manuales, el nombre del tipo; para los viejos, la etiqueta histórica. */
 export function movementLabel(move: Pick<Movement, 'type' | 'outputTypeName'>): string {
@@ -182,15 +304,6 @@ export interface PillStyle {
   readonly tone: '' | 'busy' | 'danger' | 'season' | 'neutral';
 }
 
-/** Pill de cada estado de fila (CA2). */
-export const STATE_PILLS: Readonly<Record<InventoryState, PillStyle>> = {
-  AVAILABLE: { label: 'Disponible', tone: '' },
-  LOW: { label: 'Stock bajo', tone: 'busy' },
-  OUT: { label: 'Agotado', tone: 'danger' },
-  EXPIRING: { label: 'Por vencer', tone: 'busy' },
-  OUT_OF_SEASON: { label: 'Fuera de temporada', tone: 'season' },
-};
-
 /** Pill de cada estado de lote (CA4), con los textos de la demo. */
 export const LOT_STATUS_PILLS: Readonly<Record<LotStatus, PillStyle>> = {
   ACTIVE: { label: 'Vigente', tone: '' },
@@ -199,29 +312,33 @@ export const LOT_STATUS_PILLS: Readonly<Record<LotStatus, PillStyle>> = {
   CONSUMED: { label: 'Consumido', tone: 'neutral' },
 };
 
-/** Opciones del filtro de estado (CA3); `null` = Todos, no se envía. */
-export const INVENTORY_STATE_FILTERS: readonly { readonly value: InventoryStateFilter | null; readonly label: string }[] = [
-  { value: null, label: 'Todos los estados' },
-  { value: 'AVAILABLE', label: 'Disponible' },
-  { value: 'LOW', label: 'Stock bajo' },
-  { value: 'OUT', label: 'Agotado' },
-  { value: 'EXPIRING', label: 'Por vencer' },
-  { value: 'HAS_EXPIRED', label: 'Con vencidos' },
-  { value: 'OUT_OF_SEASON', label: 'Fuera de temporada' },
-];
+/** Tono visual de un tipo de movimiento (clases `movement-in|out|sale|adjust` de la demo). */
+export type MovementTone = 'in' | 'out' | 'sale' | 'adjust';
 
-/** Redacta `daysToExpiry` (CA2): 0 → "vence hoy", 1 → "vence mañana", N → "en N días", null → "—". */
-export function expiryLabel(daysToExpiry: number | null | undefined): string {
-  if (daysToExpiry === null || daysToExpiry === undefined) {
-    return '—';
+export function movementTone(type: MovementType): MovementTone {
+  switch (type) {
+    case 'LOT_IN':
+    case 'ORDER_CANCEL_RETURN':
+      return 'in';
+    case 'SALE':
+      return 'sale';
+    case 'ADJUSTMENT':
+    case 'ADJUSTMENT_IN':
+    case 'ADJUSTMENT_OUT':
+      return 'adjust';
+    case 'MANUAL_OUT':
+    case 'WASTE_OUT':
+    case 'DAMAGED_OUT':
+    case 'INTERNAL_USE_OUT':
+    case 'EXPIRED_WRITE_OFF':
+      return 'out';
   }
-  if (daysToExpiry === 0) {
-    return 'vence hoy';
-  }
-  if (daysToExpiry === 1) {
-    return 'vence mañana';
-  }
-  return `en ${daysToExpiry} días`;
+}
+
+/** Color de la cantidad: ajuste en ámbar; el resto verde si suma y rojo si resta. */
+export function quantityTone(move: Pick<Movement, 'type' | 'quantity'>): MovementTone {
+  if (movementTone(move.type) === 'adjust') return 'adjust';
+  return move.quantity >= 0 ? 'in' : 'out';
 }
 
 /** Cantidad de un movimiento con signo: "+12" o "−3" (signo menos tipográfico). */

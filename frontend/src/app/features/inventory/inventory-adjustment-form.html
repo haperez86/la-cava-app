@@ -1,0 +1,75 @@
+<form class="adjustment-form" (submit)="onSubmit(); $event.preventDefault()" novalidate>
+  <div class="field">
+    <label for="adj-product">Producto *</label>
+    <select
+      id="adj-product"
+      [formField]="form.productId"
+      [attr.aria-invalid]="!!errorOf(form.productId)"
+      (change)="onProductChange($any($event.target).value)"
+    >
+      <option value="">{{ loadingProducts() ? 'Cargando productos…' : 'Elige un producto' }}</option>
+      @for (product of products(); track product.id) {
+        <option [value]="product.id">{{ product.name }} · Disponible: {{ product.available }}</option>
+      }
+    </select>
+    @if (errorOf(form.productId); as error) {
+      <p class="field-error" data-testid="error-productId">{{ error }}</p>
+    }
+  </div>
+
+  @if (selected(); as product) {
+    <p class="stock-block" data-testid="current-stock">Existencia actual: <strong>{{ product.available }}</strong></p>
+  }
+
+  <div class="field">
+    <label for="adj-counted-stock">Existencia real contada *</label>
+    <input
+      id="adj-counted-stock"
+      type="number"
+      step="1"
+      inputmode="numeric"
+      [formField]="form.countedStock"
+      [attr.aria-invalid]="!!errorOf(form.countedStock)"
+    />
+    @if (errorOf(form.countedStock); as error) {
+      <p class="field-error" data-testid="error-countedStock">{{ error }}</p>
+    }
+  </div>
+
+  <div class="field">
+    <label for="adj-reason">Motivo del ajuste *</label>
+    <textarea
+      id="adj-reason"
+      rows="3"
+      [formField]="form.reason"
+      [attr.aria-invalid]="!!errorOf(form.reason)"
+    ></textarea>
+    @if (errorOf(form.reason); as error) {
+      <p class="field-error" data-testid="error-reason">{{ error }}</p>
+    }
+  </div>
+
+  @if (positiveDelta()) {
+    <div class="field">
+      <label for="adj-expires-on">Vencimiento del sobrante *</label>
+      <input
+        id="adj-expires-on"
+        type="date"
+        [formField]="form.expiresOn"
+        [attr.aria-invalid]="!!errorOf(form.expiresOn)"
+      />
+      @if (errorOf(form.expiresOn); as error) {
+        <p class="field-error" data-testid="error-expiresOn">{{ error }}</p>
+      }
+    </div>
+  } @else if (selected()) {
+    <p class="hint">La diferencia se consume de los lotes por vencimiento (FEFO).</p>
+  }
+
+  <div class="modal-actions">
+    <button type="button" class="btn" (click)="cancelled.emit()">Cancelar</button>
+    <button type="submit" class="btn primary" data-testid="save-adjustment" [disabled]="submitting()">
+      {{ submitting() ? 'Guardando…' : 'Guardar ajuste' }}
+    </button>
+  </div>
+</form>

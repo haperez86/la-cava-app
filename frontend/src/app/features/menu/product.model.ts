@@ -5,6 +5,11 @@ export interface Product {
   readonly categoryId: number;
   readonly categoryName: string;
   readonly price: number;
+  /** Purchase/inventory details added by the inventory contract; optional for legacy responses. */
+  readonly controlUnit?: string | null;
+  readonly purchasePresentation?: string | null;
+  readonly purchaseCost?: number | null;
+  readonly supplier?: string | null;
   readonly description: string | null;
   readonly icon: string | null;
   readonly minStock: number;
@@ -30,6 +35,9 @@ export type ProductStateFilter = 'ON_MENU' | 'OUT_OF_STOCK' | 'SEASONAL' | 'OUT_
 export interface Category {
   readonly id: number;
   readonly name: string;
+  /** Optional on legacy API responses. */
+  readonly description?: string | null;
+  readonly active?: boolean;
 }
 
 /** Cuerpo de PUT /api/v1/products/{id}. */
@@ -37,6 +45,10 @@ export interface ProductRequest {
   readonly name: string;
   readonly categoryId: number;
   readonly price: number;
+  readonly controlUnit: string;
+  readonly purchasePresentation: string;
+  readonly purchaseCost: number | null;
+  readonly supplier: string;
   readonly description: string;
   readonly icon?: string;
   readonly minStock: number;

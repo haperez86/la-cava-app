@@ -3,199 +3,77 @@
 
 @include modal.modal-shell;
 
+// Encabezado único por pestaña (demo): título y subtítulo a la izquierda, acción principal a la derecha.
 .page-head {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 14px;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 
   h2 {
     font-size: 25px;
-    margin: 4px 0;
+    margin: 0 0 4px;
   }
 
   p {
     margin: 0;
   }
+
+  > .btn {
+    width: 100%;
+  }
 }
 
-// Móvil: botones apilados a todo el ancho.
-.head-actions {
+// Navegación compacta bajo el encabezado: pestañas a la izquierda y acciones secundarias a la derecha.
+.nav-row {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+// Las pestañas se desplazan dentro de su contenedor en móvil.
+.tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.tab {
+  flex: 1 0 auto;
+  min-height: 42px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  background: var(--white);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+
+  &.active {
+    background: var(--green);
+    border-color: var(--green);
+    color: var(--white);
+  }
+}
+
+// Acciones secundarias discretas: 2 columnas en móvil, fila desde tablet.
+.secondary-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 
   .btn {
-    width: 100%;
-  }
-}
-
-.eyebrow {
-  color: var(--eyebrow);
-  text-transform: uppercase;
-  letter-spacing: 2px;
-  font-size: 10px;
-  font-weight: 700;
-}
-
-// --- Filtros: 2 col en móvil con el buscador en toda la fila; 1 col ≤ 380px ---
-.toolbar {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
-  margin-bottom: 16px;
-
-  .field {
-    margin: 0;
-  }
-
-  .field:first-child {
-    grid-column: 1 / -1;
-  }
-}
-
-// "Ver todos": a todo el ancho y táctil en móvil.
-.filter-actions {
-  margin: -6px 0 14px;
-
-  .btn {
-    width: 100%;
     min-height: 42px;
-  }
-}
-
-@media (min-width: #{bp.$bp-mobile-max + 1}) {
-  .filter-actions .btn {
-    width: auto;
-    min-height: 0;
-  }
-}
-
-// --- Tabla: tarjetas apiladas en móvil, tabla desde tablet (scroll solo dentro de su contenedor) ---
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-thead {
-  // Móvil: los encabezados se leen en cada celda (data-label).
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-}
-
-tbody {
-  display: grid;
-  gap: 10px;
-}
-
-.row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 12px;
-  cursor: pointer;
-  min-width: 0;
-
-  td {
-    display: grid;
-    align-content: start;
-    gap: 2px;
-    font-size: 13px;
-    min-width: 0;
     overflow-wrap: anywhere;
+    color: var(--label);
   }
-
-  td[data-label]::before {
-    content: attr(data-label);
-    color: var(--muted);
-    font-size: 11px;
-  }
-
-  .product-cell {
-    grid-column: 1 / -1;
-  }
-
-  td[data-label='Estado'] {
-    grid-column: 1 / -1;
-  }
-}
-
-.product-link {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  text-align: left;
-  color: inherit;
-}
-
-.product-icon {
-  font-size: 24px;
-  flex: none;
-}
-
-.product-text {
-  display: grid;
-  min-width: 0;
-
-  strong {
-    font-size: 14px;
-  }
-
-  small {
-    color: var(--muted);
-    font-size: 11px;
-  }
-}
-
-.sub {
-  color: var(--muted);
-}
-
-td small {
-  font-size: 11px;
-}
-
-.pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-// Variante local de pill para "Fuera de temporada".
-.pill.season {
-  background: var(--season-bg);
-  color: var(--season);
-}
-
-// Solo en el diseño de tarjetas (≤ 700px) la fila vacía se vuelve bloque; desde tablet es una fila normal.
-@media (max-width: bp.$bp-mobile-max) {
-  .empty-row,
-  .empty {
-    display: block;
-  }
-}
-
-.empty {
-  padding: 28px;
-  text-align: center;
-  color: var(--muted);
-  font-size: 13px;
 }
 
 @media (max-width: bp.$bp-xs-max) {
-  .toolbar {
+  .secondary-actions {
     grid-template-columns: 1fr;
   }
 }
@@ -203,105 +81,37 @@ td small {
 @media (min-width: #{bp.$bp-mobile-max + 1}) {
   .page-head {
     flex-direction: row;
-    flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
 
     h2 {
       font-size: 29px;
     }
-  }
 
-  // El título nunca se aplasta: si los botones no caben, bajan a otra línea.
-  .head-title {
-    flex: 1 1 auto;
-    min-width: 260px;
-
-    h2 {
-      overflow-wrap: normal;
-      word-break: normal;
+    > .btn {
+      width: auto;
+      flex: 0 0 auto;
     }
   }
 
-  .head-actions {
+  .nav-row {
     flex-direction: row;
     flex-wrap: wrap;
-    justify-content: flex-end;
-    flex: 0 1 auto;
-    margin-left: auto;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .tab {
+    flex: 0 0 auto;
+    min-height: 0;
+  }
+
+  .secondary-actions {
+    display: flex;
+    flex-wrap: wrap;
 
     .btn {
-      width: auto;
+      min-height: 0;
     }
-  }
-
-  .toolbar {
-    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
-
-    .field:first-child {
-      grid-column: auto;
-    }
-  }
-
-  .table-wrap {
-    overflow-x: auto;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-  }
-
-  table {
-    min-width: 680px;
-  }
-
-  thead {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip: auto;
-  }
-
-  tbody {
-    display: table-row-group;
-  }
-
-  .row {
-    display: table-row;
-    border: 0;
-    border-radius: 0;
-    padding: 0;
-
-    td {
-      display: table-cell;
-      vertical-align: top;
-    }
-
-    td[data-label]::before {
-      content: none;
-    }
-
-    td > small,
-    td > span + small {
-      display: block;
-    }
-  }
-
-  th,
-  td {
-    text-align: left;
-    padding: 13px 15px;
-    border-bottom: 1px solid var(--line);
-    font-size: 12px;
-  }
-
-  th {
-    color: var(--muted);
-    font-weight: 600;
-    background: var(--bg);
-  }
-
-  tbody tr:last-child td {
-    border-bottom: 0;
   }
 }

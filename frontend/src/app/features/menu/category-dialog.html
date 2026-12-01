@@ -1,17 +1,38 @@
-<div class="modal-back" (click)="closed.emit()">
+<div
+  [class.modal-back]="!pageMode()"
+  [class.category-page-shell]="pageMode()"
+  (click)="!pageMode() && closed.emit()"
+>
   <div
-    class="modal"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="category-modal-title"
-    cdkTrapFocus
-    [cdkTrapFocusAutoCapture]="true"
+    [class.modal]="!pageMode()"
+    [class.category-page]="pageMode()"
+    [attr.role]="pageMode() ? null : 'dialog'"
+    [attr.aria-modal]="pageMode() ? null : 'true'"
+    [attr.aria-labelledby]="pageMode() ? null : 'category-modal-title'"
+    [attr.aria-label]="pageMode() ? 'Categorías' : null"
+    [cdkTrapFocus]="!pageMode()"
+    [cdkTrapFocusAutoCapture]="!pageMode()"
     (click)="$event.stopPropagation()"
   >
-    <div class="modal-head">
-      <h3 id="category-modal-title">Categorías</h3>
-      <button type="button" class="close" aria-label="Cerrar" data-testid="close-categories" (click)="closed.emit()">×</button>
-    </div>
+    @if (pageMode()) {
+      <div class="category-stats">
+        <article class="card">
+          <span class="card-label">Categorías activas</span>
+          <strong class="card-value">{{ activeCategoryCount() }}</strong>
+          <span class="card-note">Disponibles para asignar productos</span>
+        </article>
+        <article class="card">
+          <span class="card-label">Productos clasificados</span>
+          <strong class="card-value">{{ classifiedProductCount() }}</strong>
+          <span class="card-note">Productos con categoría registrada</span>
+        </article>
+      </div>
+    } @else {
+      <div class="modal-head">
+        <h3 id="category-modal-title">Categorías</h3>
+        <button type="button" class="close" aria-label="Cerrar" data-testid="close-categories" (click)="closed.emit()">×</button>
+      </div>
+    }
     <p class="muted">Las categorías agrupan los productos de la carta. Solo se puede eliminar una categoría sin productos.</p>
 
     <form class="new-category" (submit)="onCreate(); $event.preventDefault()" novalidate>
@@ -30,6 +51,10 @@
         @if (errorOf(newForm.name); as error) {
           <p class="field-error" data-testid="error-new-category">{{ error }}</p>
         }
+      </div>
+      <div class="field">
+        <label for="cat-new-description">Descripción</label>
+        <input id="cat-new-description" [formField]="newForm.description" />
       </div>
     </form>
 
@@ -50,15 +75,36 @@
                   <p class="field-error" data-testid="error-edit-category">{{ error }}</p>
                 }
               </div>
+              <div class="field">
+                <label class="sr-only" for="cat-edit-description">Descripción</label>
+                <input id="cat-edit-description" [formField]="editForm.description" />
+              </div>
+              <label class="active-control" for="cat-edit-active">
+                <input id="cat-edit-active" type="checkbox" [formField]="editForm.active" /> Activa
+              </label>
               <div class="row-actions">
                 <button type="submit" class="btn primary small" data-testid="save-category" [disabled]="busy()">Guardar</button>
                 <button type="button" class="btn small" data-testid="cancel-edit-category" (click)="cancelEdit()">Cancelar</button>
               </div>
             </form>
           } @else {
-            <span class="name" data-testid="category-name">{{ category.name }}</span>
+            <div class="category-summary">
+              <span class="name" data-testid="category-name">{{ category.name }}</span>
+              @if (category.description) {
+                <small>{{ category.description }}</small>
+              }
+              <small data-testid="category-count">
+                {{ categoryCount(category.id) ?? '—' }} {{ categoryCount(category.id) === 1 ? 'producto asociado' : 'productos asociados' }}
+              </small>
+              <span class="pill" [class.danger]="!isActive(category)" data-testid="category-active">
+                {{ isActive(category) ? 'Activa' : 'Inactiva' }}
+              </span>
+            </div>
             <div class="row-actions">
-              <button type="button" class="btn small" data-testid="rename-category" (click)="startEdit(category)">Renombrar</button>
+              <button type="button" class="btn small" data-testid="edit-category" (click)="startEdit(category)">Editar</button>
+              <button type="button" class="btn small" data-testid="toggle-category-active" [disabled]="busy()" (click)="toggleActive(category)">
+                {{ isActive(category) ? 'Desactivar' : 'Activar' }}
+              </button>
               <button type="button" class="btn small danger" data-testid="delete-category" (click)="askDelete(category)">Eliminar</button>
             </div>
           }

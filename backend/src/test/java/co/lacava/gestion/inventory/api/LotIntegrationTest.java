@@ -198,6 +198,20 @@ class LotIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("T4 entrada sin motivo no crea lote ni movimiento")
+    void receiveLotRequiresReason() throws Exception {
+        long productId = createProduct("Copa de vino", null, null);
+        Map<String, Object> body = lot(productId, 5, TODAY.plusDays(5), null);
+        body.remove("reason");
+
+        as(Role.ADMIN, post(LOTS), body)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[?(@.field == 'reason')].message")
+                        .value(contains("El motivo es obligatorio.")));
+        assertNothingCreated();
+    }
+
+    @Test
     @DisplayName("CA1 producto inexistente da 404 y no crea nada")
     void ca1MissingProduct() throws Exception {
         as(Role.ADMIN, post(LOTS), lot(999L, 5, TODAY.plusDays(5), null))
@@ -318,6 +332,7 @@ class LotIntegrationTest extends IntegrationTest {
         body.put("quantity", quantity);
         body.put("expiresOn", expiresOn == null ? null : expiresOn.toString());
         body.put("seasonName", season);
+        body.put("reason", "Recepción de compra");
         return body;
     }
 

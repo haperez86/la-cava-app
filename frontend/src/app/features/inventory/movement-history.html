@@ -1,0 +1,198 @@
+<section class="history-page">
+  <div class="stats" data-testid="movement-summary">
+    <article class="stat">
+      <span class="dot" aria-hidden="true">↓</span>
+      <span class="stat-label">Entradas registradas</span>
+      <strong class="stat-value" data-testid="movement-summary-entries">{{ summary()?.entries ?? '—' }}</strong>
+      <span class="stat-note">Movimientos de entrada</span>
+    </article>
+    <article class="stat">
+      <span class="dot" aria-hidden="true">↑</span>
+      <span class="stat-label">Salidas registradas</span>
+      <strong class="stat-value" data-testid="movement-summary-exits">{{ summary()?.exits ?? '—' }}</strong>
+      <span class="stat-note">Salidas manuales y ventas</span>
+    </article>
+    <article class="stat">
+      <span class="dot" aria-hidden="true">↔</span>
+      <span class="stat-label">Ajustes registrados</span>
+      <strong class="stat-value" data-testid="movement-summary-adjustments">{{ summary()?.adjustments ?? '—' }}</strong>
+      <span class="stat-note">Correcciones de existencia</span>
+    </article>
+    <article class="stat">
+      <span class="dot" aria-hidden="true">▤</span>
+      <span class="stat-label">Total de movimientos</span>
+      <strong class="stat-value" data-testid="movement-summary-total">{{ summary()?.total ?? '—' }}</strong>
+      <span class="stat-note">Historial disponible</span>
+    </article>
+  </div>
+
+  <div class="history-card">
+    <div class="history-heading">
+      <div>
+        <h3 data-testid="movement-history-title">Historial de movimientos</h3>
+        <p class="muted">Registro cronológico de todas las entradas, salidas, ventas directas y ajustes de inventario.</p>
+      </div>
+      <span class="pill">Solo lectura · Trazabilidad</span>
+    </div>
+
+    <div class="toolbar">
+      <div class="field search-field">
+        <label class="sr-only" for="movement-search">Buscar producto, motivo o usuario</label>
+        <input
+          id="movement-search"
+          type="search"
+          placeholder="Buscar producto, motivo o usuario…"
+          [value]="q()"
+          (input)="onSearch($any($event.target).value)"
+        />
+      </div>
+      <div class="field">
+        <label class="sr-only" for="movement-type">Tipo de movimiento</label>
+        <select id="movement-type" (change)="onType($any($event.target).value)">
+          @for (filter of filters(); track filter.key) {
+            <option [value]="filter.key" [selected]="filter.key === typeKey()">{{ filter.label }}</option>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label class="sr-only" for="movement-from">Desde</label>
+        <input
+          id="movement-from"
+          type="date"
+          aria-label="Desde"
+          [value]="from()"
+          [attr.aria-invalid]="invalidRange() ? 'true' : null"
+          [attr.aria-describedby]="invalidRange() ? 'movement-range-error' : null"
+          (change)="onFrom($any($event.target).value)"
+        />
+      </div>
+      <div class="field">
+        <label class="sr-only" for="movement-to">Hasta</label>
+        <input
+          id="movement-to"
+          type="date"
+          aria-label="Hasta"
+          [value]="to()"
+          [attr.aria-invalid]="invalidRange() ? 'true' : null"
+          [attr.aria-describedby]="invalidRange() ? 'movement-range-error' : null"
+          (change)="onTo($any($event.target).value)"
+        />
+      </div>
+    </div>
+    @if (invalidRange()) {
+      <p id="movement-range-error" class="field-error range-error" role="alert" data-testid="movement-range-error">
+        La fecha inicial no puede ser posterior a la fecha final.
+      </p>
+    }
+
+    <div class="table-wrap" [attr.aria-busy]="loading()">
+      <table data-testid="movement-table">
+        <thead>
+          <tr>
+            <th scope="col">Fecha y hora</th>
+            <th scope="col">Producto</th>
+            <th scope="col">Tipo</th>
+            <th scope="col">Cantidad</th>
+            <th scope="col">Existencia anterior</th>
+            <th scope="col">Existencia nueva</th>
+            <th scope="col">Motivo / referencia</th>
+            <th scope="col">Usuario</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (movement of rows(); track movement.id) {
+            <tr
+              data-testid="movement-row"
+              role="button"
+              tabindex="0"
+              aria-haspopup="dialog"
+              (click)="openDetail(movement, $event)"
+              (keydown.enter)="onRowKey(movement, $event)"
+              (keydown.space)="onRowKey(movement, $event)"
+            >
+              <td data-label="Fecha y hora">
+                {{ dateOf(movement.createdAt) }}
+                <span class="secondary">{{ timeOf(movement.createdAt) }}</span>
+              </td>
+              <td data-label="Producto">
+                <strong>{{ movement.productName }}</strong>
+                <span class="secondary" data-label="Origen" data-testid="movement-origin" [attr.title]="movement.origin ?? null">{{ originLabel(movement) }}</span>
+              </td>
+              <td data-label="Tipo"><span class="movement-type" [class]="'movement-type movement-' + tone(movement.type)">{{ label(movement) }}</span></td>
+              <td data-label="Cantidad"><span class="quantity" [class]="'quantity qty-' + quantityTone(movement)">{{ signed(movement.quantity) }}</span></td>
+              <td data-label="Existencia anterior">{{ movement.previousStock ?? '—' }}</td>
+              <td data-label="Existencia nueva"><strong>{{ movement.newStock ?? '—' }}</strong></td>
+              <td data-label="Motivo / referencia">{{ note(movement) }}</td>
+              <td data-label="Usuario">{{ movement.userName || '—' }}</td>
+            </tr>
+          } @empty {
+            @if (!loading()) {
+              <tr class="empty-row">
+                <td colspan="8" class="empty" data-testid="movement-empty">No hay movimientos con esos filtros.</td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-pagination [page]="page()" [size]="pageSize" [totalElements]="totalElements()" (pageChange)="onPage($event)" />
+    <div class="footer">
+      <span data-testid="movement-count">Mostrando {{ rows().length }} de {{ totalElements() }} movimientos</span>
+      <span>Historial de solo lectura · COP</span>
+    </div>
+    <div class="hint" data-testid="movement-hint">
+      <strong>Importante:</strong> este historial conserva cada cambio de existencia con fecha, hora, producto, tipo, cantidad,
+      existencia anterior y nueva, motivo y usuario. Los registros no se editan ni eliminan; cualquier corrección debe
+      realizarse mediante un nuevo movimiento compensatorio. Los datos se guardan en la base de datos.
+    </div>
+  </div>
+</section>
+
+@if (selected(); as move) {
+  <div class="modal-back" (click)="closeDetail()">
+    <div
+      class="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="movement-detail-title"
+      data-testid="movement-detail"
+      cdkTrapFocus
+      [cdkTrapFocusAutoCapture]="true"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="modal-head">
+        <h3 id="movement-detail-title">Detalle del movimiento</h3>
+        <button type="button" class="close" aria-label="Cerrar" data-testid="movement-detail-close" (click)="closeDetail()">×</button>
+      </div>
+      <dl class="detail-list">
+        <div><dt>Fecha y hora</dt><dd data-testid="detail-date">{{ formatDateTime(move.createdAt) }}</dd></div>
+        <div><dt>Producto</dt><dd data-testid="detail-product"><strong>{{ move.productName }}</strong></dd></div>
+        <div>
+          <dt>Tipo</dt>
+          <dd><span [class]="'movement-type movement-' + tone(move.type)" data-testid="detail-type">{{ label(move) }}</span></dd>
+        </div>
+        <div>
+          <dt>Cantidad</dt>
+          <dd><span [class]="'quantity qty-' + quantityTone(move)" data-testid="detail-quantity">{{ signed(move.quantity) }}</span></dd>
+        </div>
+        <div><dt>Existencia anterior</dt><dd data-testid="detail-previous">{{ move.previousStock ?? '—' }}</dd></div>
+        <div><dt>Existencia nueva</dt><dd data-testid="detail-new"><strong>{{ move.newStock ?? '—' }}</strong></dd></div>
+        <div class="wide"><dt>Motivo / referencia</dt><dd data-testid="detail-note">{{ note(move) }}</dd></div>
+        <div><dt>Origen</dt><dd data-testid="detail-origin" [attr.title]="move.origin ?? null">{{ originLabel(move) }}</dd></div>
+        @if (extraOrderRef(move); as orderRef) {
+          <div><dt>Pedido</dt><dd data-testid="detail-order">{{ orderRef }}</dd></div>
+        }
+        @if (move.type === 'MANUAL_OUT' && move.outputTypeName) {
+          <div><dt>Tipo de salida</dt><dd data-testid="detail-output-type">{{ move.outputTypeName }}</dd></div>
+        }
+        @if (move.lotId !== null) {
+          <div><dt>Lote</dt><dd data-testid="detail-lot">Lote #{{ move.lotId }}</dd></div>
+        }
+        <div><dt>Usuario</dt><dd data-testid="detail-user">{{ move.userName || '—' }}</dd></div>
+      </dl>
+      <div class="modal-actions">
+        <button type="button" class="btn" (click)="closeDetail()">Cerrar</button>
+      </div>
+    </div>
+  </div>
+}

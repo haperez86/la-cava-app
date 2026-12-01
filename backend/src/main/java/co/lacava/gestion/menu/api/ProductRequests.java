@@ -26,6 +26,11 @@ final class ProductRequests {
     static final String DESCRIPTION_SIZE = "La descripción admite máximo 120 caracteres.";
     static final String ICON_SIZE = "El ícono admite máximo 16 caracteres.";
     static final String MIN_STOCK = "El stock mínimo no puede ser negativo.";
+    static final String CONTROL_UNIT_SIZE = "La unidad de control admite máximo 30 caracteres.";
+    static final String PURCHASE_PRESENTATION_SIZE = "La presentación de compra admite máximo 80 caracteres.";
+    static final String PURCHASE_COST_POSITIVE = "El costo de compra debe ser mayor que 0.";
+    static final String PURCHASE_COST_DIGITS = "El costo de compra admite hasta 12 enteros y 2 decimales.";
+    static final String SUPPLIER_SIZE = "El proveedor admite máximo 80 caracteres.";
     static final String SEASON_SIZE = "El nombre de la temporada admite máximo 40 caracteres.";
     static final String QUANTITY_POSITIVE = "La cantidad debe ser mayor que 0.";
 
@@ -41,12 +46,18 @@ final class ProductRequests {
             @Size(max = 120, message = DESCRIPTION_SIZE) String description,
             @Size(max = 16, message = ICON_SIZE) String icon,
             @PositiveOrZero(message = MIN_STOCK) Integer minStock,
+            @Size(max = 30, message = CONTROL_UNIT_SIZE) String controlUnit,
+            @Size(max = 80, message = PURCHASE_PRESENTATION_SIZE) String purchasePresentation,
+            @jakarta.validation.constraints.Positive(message = PURCHASE_COST_POSITIVE)
+            @Digits(integer = 12, fraction = 2, message = PURCHASE_COST_DIGITS) BigDecimal purchaseCost,
+            @Size(max = 80, message = SUPPLIER_SIZE) String supplier,
             @Size(max = 40, message = SEASON_SIZE) String seasonName,
             LocalDate seasonUntil,
             @Valid InitialLotRequest initialLot) {
 
         ProductData data() {
-            return new ProductData(name, categoryId, price, description, icon, minStock, seasonName, seasonUntil);
+            return new ProductData(name, categoryId, price, description, icon, minStock, controlUnit,
+                    purchasePresentation, purchaseCost, supplier, seasonName, seasonUntil);
         }
 
         InitialLot lot() {
@@ -63,11 +74,17 @@ final class ProductRequests {
             @Size(max = 120, message = DESCRIPTION_SIZE) String description,
             @Size(max = 16, message = ICON_SIZE) String icon,
             @PositiveOrZero(message = MIN_STOCK) Integer minStock,
+            @Size(max = 30, message = CONTROL_UNIT_SIZE) String controlUnit,
+            @Size(max = 80, message = PURCHASE_PRESENTATION_SIZE) String purchasePresentation,
+            @jakarta.validation.constraints.Positive(message = PURCHASE_COST_POSITIVE)
+            @Digits(integer = 12, fraction = 2, message = PURCHASE_COST_DIGITS) BigDecimal purchaseCost,
+            @Size(max = 80, message = SUPPLIER_SIZE) String supplier,
             @Size(max = 40, message = SEASON_SIZE) String seasonName,
             LocalDate seasonUntil) {
 
         ProductData data() {
-            return new ProductData(name, categoryId, price, description, icon, minStock, seasonName, seasonUntil);
+            return new ProductData(name, categoryId, price, description, icon, minStock, controlUnit,
+                    purchasePresentation, purchaseCost, supplier, seasonName, seasonUntil);
         }
     }
 

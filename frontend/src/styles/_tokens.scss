@@ -42,6 +42,19 @@
   --close-bg: #f0f2ef; // .close
   --eyebrow: #9a7746; // .eyebrow
   --label: #536057; // .field label
+  // Inventario (demo docs/la_cava_inventario_fase1_demo_historial_actualizada.html): píldoras de tipo de movimiento.
+  --move-in-bg: #eaf3ec; // .movement-in
+  --move-in: #39734e;
+  --move-out-bg: #fbe9e7; // .movement-out
+  --move-out: #ae443d;
+  --move-sale-bg: #f0ebf8; // .movement-sale
+  --move-sale: #7050a0;
+  --move-adjust-bg: #fff3df; // .movement-adjust
+  --move-adjust: #a56a19;
+  --stat-icon-bg: #eef3ef; // .card .dot
+  --hint-bg: #fbfaf6; // .hint
+  --hint-ink: #756b56;
+  --stock-block-bg: #f7f9f6; // "Existencia actual" del formulario de movimiento
 
   --radius-card: 14px;
   --radius-btn: 9px;

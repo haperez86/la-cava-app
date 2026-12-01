@@ -27,6 +27,9 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import co.lacava.gestion.inventory.application.InventoryService;
+import co.lacava.gestion.menu.application.InitialLot;
+import co.lacava.gestion.menu.application.ProductData;
+import co.lacava.gestion.menu.application.ProductService;
 import co.lacava.gestion.support.IntegrationTest;
 import co.lacava.gestion.users.application.UserService;
 import co.lacava.gestion.users.domain.Role;
@@ -46,6 +49,9 @@ class ProductIntegrationTest extends IntegrationTest {
 
     @Autowired
     private InventoryService inventory;
+
+    @Autowired
+    private ProductService productService;
 
     private final ObjectMapper json = new ObjectMapper();
     private final Map<Role, String> tokens = new HashMap<>();
@@ -82,7 +88,11 @@ class ProductIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.minStock").value(4))
                 .andExpect(jsonPath("$.active").value(true))
                 .andExpect(jsonPath("$.seasonName").doesNotExist())
-                .andExpect(jsonPath("$.available").value(0));
+                .andExpect(jsonPath("$.available").value(0))
+                .andExpect(jsonPath("$.controlUnit").value("UNIDAD"))
+                .andExpect(jsonPath("$.purchasePresentation").doesNotExist())
+                .andExpect(jsonPath("$.purchaseCost").doesNotExist())
+                .andExpect(jsonPath("$.supplier").doesNotExist());
 
         assertThat(count("SELECT count(*) FROM product WHERE name = 'Tabla La Cava'")).isEqualTo(1);
     }
@@ -104,6 +114,71 @@ class ProductIntegrationTest extends IntegrationTest {
 
         assertThat(jdbcTemplate.queryForObject("SELECT name FROM product WHERE id = ?", String.class, id))
                 .isEqualTo("Tabla La Cava Grande");
+    }
+
+    @Test
+    @DisplayName("T4 conserva los datos de compra y unidad de control al crear y editar el producto")
+    void purchaseMetadataPersistsAcrossCreateAndUpdate() throws Exception {
+        Map<String, Object> create = body("Vino botella", "Vinos");
+        create.put("controlUnit", "UNIDAD");
+        create.put("purchasePresentation", "Caja x 12");
+        create.put("purchaseCost", 12500.50);
+        create.put("supplier", "Bodega Central");
+
+        String created = as(Role.ADMIN, post(PRODUCTS), create).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.controlUnit").value("UNIDAD"))
+                .andExpect(jsonPath("$.purchasePresentation").value("Caja x 12"))
+                .andExpect(jsonPath("$.purchaseCost").value(12500.50))
+                .andExpect(jsonPath("$.supplier").value("Bodega Central"))
+                .andReturn().getResponse().getContentAsString();
+        long id = json.readTree(created).get("id").asLong();
+
+        Map<String, Object> update = body("Vino botella", "Vinos");
+        update.put("controlUnit", "BOTELLA");
+        update.put("purchasePresentation", "Botella 750 ml");
+        update.put("purchaseCost", 7800);
+        update.put("supplier", "Importadora Norte");
+        as(Role.ADMIN, put(PRODUCTS + "/" + id), update).andExpect(status().isOk())
+                .andExpect(jsonPath("$.controlUnit").value("BOTELLA"))
+                .andExpect(jsonPath("$.purchasePresentation").value("Botella 750 ml"))
+                .andExpect(jsonPath("$.purchaseCost").value(7800.0))
+                .andExpect(jsonPath("$.supplier").value("Importadora Norte"))
+                .andExpect(jsonPath("$.price").value(58000.0));
+
+        // An older client still sends the previous PUT shape; it must not erase purchase data.
+        as(Role.ADMIN, put(PRODUCTS + "/" + id), body("Vino botella", "Vinos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.controlUnit").value("BOTELLA"))
+                .andExpect(jsonPath("$.purchasePresentation").value("Botella 750 ml"))
+                .andExpect(jsonPath("$.purchaseCost").value(7800.0))
+                .andExpect(jsonPath("$.supplier").value("Importadora Norte"));
+
+        assertThat(jdbcTemplate.queryForMap("SELECT control_unit, purchase_presentation, purchase_cost, supplier "
+                + "FROM product WHERE id = ?", id)).containsEntry("control_unit", "BOTELLA")
+                .containsEntry("purchase_presentation", "Botella 750 ml")
+                .containsEntry("supplier", "Importadora Norte");
+    }
+
+    @Test
+    @DisplayName("T4 costo no positivo y textos de compra fuera de límite se rechazan sin crear producto")
+    void purchaseMetadataValidation() throws Exception {
+        Map<String, Object> invalid = body("Vino inválido", "Vinos");
+        invalid.put("controlUnit", "U".repeat(31));
+        invalid.put("purchasePresentation", "P".repeat(81));
+        invalid.put("purchaseCost", 0);
+        invalid.put("supplier", "S".repeat(81));
+
+        as(Role.ADMIN, post(PRODUCTS), invalid)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[?(@.field == 'controlUnit')].message")
+                        .value(hasItem("La unidad de control admite máximo 30 caracteres.")))
+                .andExpect(jsonPath("$.errors[?(@.field == 'purchasePresentation')].message")
+                        .value(hasItem("La presentación de compra admite máximo 80 caracteres.")))
+                .andExpect(jsonPath("$.errors[?(@.field == 'purchaseCost')].message")
+                        .value(hasItem("El costo de compra debe ser mayor que 0.")))
+                .andExpect(jsonPath("$.errors[?(@.field == 'supplier')].message")
+                        .value(hasItem("El proveedor admite máximo 80 caracteres.")));
+        assertNothingCreated();
     }
 
     @ParameterizedTest
@@ -315,6 +390,9 @@ class ProductIntegrationTest extends IntegrationTest {
         Map<String, Object> movement = jdbcTemplate.queryForMap("SELECT * FROM stock_movement WHERE product_id = ?", id);
         assertThat(movement.get("type")).isEqualTo("LOT_IN");
         assertThat(movement.get("quantity")).isEqualTo(9);
+        assertThat(movement.get("previous_stock")).isEqualTo(0);
+        assertThat(movement.get("new_stock")).isEqualTo(9);
+        assertThat(movement.get("origin")).isEqualTo("INITIAL_STOCK");
         assertThat(((Number) movement.get("user_id")).longValue()).isEqualTo(adminId);
         assertThat(((Number) movement.get("lot_id")).longValue()).isEqualTo(((Number) lot.get("id")).longValue());
     }
@@ -384,6 +462,18 @@ class ProductIntegrationTest extends IntegrationTest {
 
         assertThat(count("SELECT count(*) FROM product")).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM stock_lot")).isZero();
+    }
+
+    @Test
+    @DisplayName("T4 si falla la escritura del lote inicial la transacción tampoco conserva el producto")
+    void initialLotFailureRollsBackProduct() {
+        ProductData data = new ProductData("Producto transaccional", categoryId("Vinos"),
+                new java.math.BigDecimal("20000"), null, null, 0, "UNIDAD", null, null, null, null, null);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> productService.create(data,
+                new InitialLot(3, TODAY), Long.MAX_VALUE));
+
+        assertNothingCreated();
     }
 
     // ---------- Existencia vigente ----------
@@ -487,6 +577,35 @@ class ProductIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.totalPages").value(3));
 
         as(Role.WAITER, get(PRODUCTS).param("sort", "price,desc"), null).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Listado: q busca también por proveedor (parcial, sin mayúsculas), por nombre y combinado con categoryId")
+    void listQueryMatchesSupplierOrName() throws Exception {
+        Map<String, Object> ron = body("Ron añejo", "Licores");
+        ron.put("supplier", "Distribuidora Andina");
+        createProduct(ron);
+        Map<String, Object> agua = body("Agua", "Bebidas");
+        agua.put("supplier", "Andina Bebidas");
+        createProduct(agua);
+        createProduct(body("Andino sour", "Licores"));
+        createProduct(body("Limonada", "Bebidas"));
+
+        as(Role.WAITER, get(PRODUCTS).param("q", "ANDINA"), null)
+                .andExpect(jsonPath("$.content[*].name").value(contains("Agua", "Ron añejo")));
+
+        as(Role.WAITER, get(PRODUCTS).param("q", "andin"), null)
+                .andExpect(jsonPath("$.content[*].name").value(contains("Agua", "Andino sour", "Ron añejo")));
+
+        as(Role.WAITER, get(PRODUCTS).param("q", "limon"), null)
+                .andExpect(jsonPath("$.content[*].name").value(contains("Limonada")));
+
+        long bebidas = jdbcTemplate.queryForObject("SELECT id FROM category WHERE name = 'Bebidas'", Long.class);
+        as(Role.WAITER, get(PRODUCTS).param("q", "andina").param("categoryId", String.valueOf(bebidas)), null)
+                .andExpect(jsonPath("$.content[*].name").value(contains("Agua")));
+
+        as(Role.WAITER, get(PRODUCTS).param("q", "%"), null)
+                .andExpect(jsonPath("$.totalElements").value(0));
     }
 
     @Test

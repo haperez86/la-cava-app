@@ -31,8 +31,14 @@ public class CategoryService {
 
     @Transactional(readOnly = true)
     public List<CategoryView> list() {
+        return list(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CategoryView> list(Boolean active) {
         return categories.findAllByOrderByNameAsc().stream()
-                .map(c -> new CategoryView(c.getId(), c.getName()))
+                .filter(category -> active == null || category.isActive() == active)
+                .map(CategoryService::view)
                 .toList();
     }
 
@@ -42,15 +48,36 @@ public class CategoryService {
         return categories.findById(id).orElseThrow(() -> BusinessException.rule(NOT_FOUND));
     }
 
+    /** Categorías inactivas se conservan en productos existentes, pero no admiten asignaciones nuevas. */
+    @Transactional(readOnly = true)
+    public Category requireForAssignment(Long id, boolean alreadyAssigned) {
+        Category category = require(id);
+        if (!category.isActive() && !alreadyAssigned) {
+            throw BusinessException.rule("La categoría está inactiva y no puede asignarse.");
+        }
+        return category;
+    }
+
     @Transactional
     public CategoryView create(String name) {
+        return create(name, null);
+    }
+
+    @Transactional
+    public CategoryView create(String name, String description) {
+        return create(name, description, null);
+    }
+
+    @Transactional
+    public CategoryView create(String name, String description, Boolean active) {
         String trimmed = name.trim();
         if (categories.existsByNameIgnoreCase(trimmed)) {
             throw BusinessException.conflict(DUPLICATE_NAME);
         }
         try {
-            Category saved = categories.saveAndFlush(new Category(trimmed));
-            return new CategoryView(saved.getId(), saved.getName());
+            Category saved = categories.saveAndFlush(new Category(trimmed, trimToNull(description),
+                    active == null || active));
+            return view(saved);
         } catch (DataIntegrityViolationException e) {
             throw BusinessException.conflict(DUPLICATE_NAME);
         }
@@ -58,18 +85,24 @@ public class CategoryService {
 
     @Transactional
     public CategoryView rename(long id, String name) {
+        return update(id, name, null, null);
+    }
+
+    @Transactional
+    public CategoryView update(long id, String name, String description, Boolean active) {
         Category category = categories.findById(id).orElseThrow(() -> BusinessException.notFound(NOT_FOUND));
         String trimmed = name.trim();
         if (categories.existsByNameIgnoreCaseAndIdNot(trimmed, id)) {
             throw BusinessException.conflict(DUPLICATE_NAME);
         }
-        category.rename(trimmed);
+        category.update(trimmed, description == null ? category.getDescription() : trimToNull(description),
+                active == null ? category.isActive() : active);
         try {
             categories.flush();
         } catch (DataIntegrityViolationException e) {
             throw BusinessException.conflict(DUPLICATE_NAME);
         }
-        return new CategoryView(category.getId(), category.getName());
+        return view(category);
     }
 
     @Transactional
@@ -86,6 +119,22 @@ public class CategoryService {
         }
     }
 
-    public record CategoryView(Long id, String name) {
+    private static CategoryView view(Category category) {
+        return new CategoryView(category.getId(), category.getName(), category.getDescription(), category.isActive());
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    public record CategoryView(Long id, String name, String description, boolean active) {
+
+        public CategoryView(Long id, String name) {
+            this(id, name, null, true);
+        }
     }
 }

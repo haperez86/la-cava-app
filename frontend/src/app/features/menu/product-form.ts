@@ -28,6 +28,10 @@ interface ProductFormModel {
   /** Id de la categoría como texto (valor del <select>); '' = sin elegir. */
   categoryId: string;
   price: number;
+  controlUnit: string;
+  purchasePresentation: string;
+  purchaseCost: number | null;
+  supplier: string;
   description: string;
   minStock: number;
   seasonName: string;
@@ -40,6 +44,10 @@ const EMPTY_MODEL: ProductFormModel = {
   name: '',
   categoryId: '',
   price: 0,
+  controlUnit: 'Unidad',
+  purchasePresentation: '',
+  purchaseCost: null,
+  supplier: '',
   description: '',
   minStock: 5,
   seasonName: '',
@@ -56,6 +64,7 @@ const hasQuantity = (value: number) => Number.isFinite(value) && value > 0;
 export const MAX_LENGTHS = { name: 60, description: 120, seasonName: 40 } as const;
 export const PRICE_REQUIRED = 'Ingresa un precio mayor que cero.';
 const maxLengthMessage = (max: number) => `Máximo ${max} caracteres.`;
+const CONTROL_UNITS = ['Unidad', 'Paquete', 'Gramo', 'Kilogramo', 'Mililitro', 'Litro', 'Botella'] as const;
 
 /**
  * Formulario de alta y edición de productos (LCV-HU-02). Con `product` edita; sin él crea y además
@@ -84,12 +93,14 @@ export class ProductForm implements OnInit {
   /** HU-23 CA2: secciones desplegables, cerradas por defecto. */
   protected readonly seasonOpen = signal(false);
   protected readonly lotOpen = signal(false);
+  protected readonly controlUnits = CONTROL_UNITS;
 
   protected readonly model = signal<ProductFormModel>({ ...EMPTY_MODEL });
   protected readonly productForm = form(this.model, (p) => {
     required(p.name, { message: 'Ingresa el nombre del producto.' });
     maxLength(p.name, MAX_LENGTHS.name, { message: maxLengthMessage(MAX_LENGTHS.name) });
     required(p.categoryId, { message: 'Selecciona la categoría.' });
+    required(p.controlUnit, { message: 'Selecciona la unidad de control.' });
     maxLength(p.description, MAX_LENGTHS.description, { message: maxLengthMessage(MAX_LENGTHS.description) });
     maxLength(p.seasonName, MAX_LENGTHS.seasonName, { message: maxLengthMessage(MAX_LENGTHS.seasonName) });
     // Precio > 0 (especificación §2); 0 inicial o vacío (NaN) cuentan como faltante.
@@ -98,6 +109,17 @@ export class ProductForm implements OnInit {
       Number.isFinite(value()) ? null : { kind: 'required', message: 'Ingresa el stock mínimo.' },
     );
     min(p.minStock, 0, { message: 'El stock mínimo no puede ser negativo.' });
+    validate(p.minStock, ({ value }) =>
+      Number.isFinite(value()) && !Number.isInteger(value())
+        ? { kind: 'integer', message: 'El stock mínimo debe ser un número entero.' }
+        : null,
+    );
+    validate(p.purchaseCost, ({ value }) => {
+      const cost = value();
+      return cost !== null && Number.isFinite(cost) && cost < 0
+        ? { kind: 'min', message: 'El costo de compra no puede ser negativo.' }
+        : null;
+    });
 
     // CA2: con nombre de temporada, "disponible hasta" es obligatoria.
     required(p.seasonUntil, {
@@ -142,6 +164,10 @@ export class ProductForm implements OnInit {
         name: product.name,
         categoryId: String(product.categoryId),
         price: product.price,
+        controlUnit: product.controlUnit || 'Unidad',
+        purchasePresentation: product.purchasePresentation ?? '',
+        purchaseCost: product.purchaseCost ?? null,
+        supplier: product.supplier ?? '',
         description: product.description ?? '',
         minStock: product.minStock,
         seasonName: product.seasonName ?? '',
@@ -197,6 +223,10 @@ export class ProductForm implements OnInit {
       name: m.name.trim(),
       categoryId: Number(m.categoryId),
       price: m.price,
+      controlUnit: m.controlUnit,
+      purchasePresentation: m.purchasePresentation.trim(),
+      purchaseCost: m.purchaseCost !== null && Number.isFinite(m.purchaseCost) ? m.purchaseCost : null,
+      supplier: m.supplier.trim(),
       description: m.description.trim(),
       ...(icon ? { icon } : {}),
       minStock: m.minStock,
@@ -242,6 +272,10 @@ export class ProductForm implements OnInit {
       name: f.name,
       categoryId: f.categoryId,
       price: f.price,
+      controlUnit: f.controlUnit,
+      purchasePresentation: f.purchasePresentation,
+      purchaseCost: f.purchaseCost,
+      supplier: f.supplier,
       description: f.description,
       minStock: f.minStock,
       seasonName: f.seasonName,
