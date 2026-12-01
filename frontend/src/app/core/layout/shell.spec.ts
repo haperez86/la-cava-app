@@ -34,6 +34,7 @@ describe('Shell', () => {
               { path: 'pedidos', component: Blank },
               { path: 'caja', component: Blank },
               { path: 'arqueo', component: Blank },
+              { path: 'arqueo/historial', component: Blank },
               { path: 'preparacion', component: Blank },
               { path: 'menu', component: Blank },
               { path: 'inventario', component: Blank },
@@ -120,6 +121,23 @@ describe('Shell', () => {
         expect(a.querySelector('.ico')?.textContent?.trim()).toBe('');
       }
     }
+  });
+
+  it.each<[string, string]>([
+    ['/arqueo', 'Arqueo de caja'],
+    ['/arqueo/historial', 'Historial de caja'],
+  ])('at %s only "%s" is highlighted in the sidebar, not its sibling', async (url, expected) => {
+    const harness = await open('ADMIN', url);
+    const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
+    const active = Array.from(root.querySelectorAll('.nav a.active')).map((a) => (a.textContent ?? '').replace(/[^A-Za-zÀ-ÿ ]/g, '').trim());
+    expect(active).toEqual([expected]);
+  });
+
+  it.each<Role>(['CASHIER', 'WAITER'])('"Historial de caja" is ADMIN only (%s does not see it)', async (role) => {
+    const harness = await open(role, role === 'WAITER' ? '/mesas' : '/dashboard');
+    const root = await settled(harness, () => http.expectOne('/api/v1/health').flush({ status: 'UP', db: 'UP' }));
+    expect(labels(root, '.nav a')).not.toContain('Historial de caja');
+    expect(labels(root, '.mobile-nav a')).not.toContain('Historial de caja');
   });
 
   it('LCV-HU-02 the Menú option leads ADMIN to /menu', async () => {

@@ -5,7 +5,7 @@
     </div>
     <nav class="nav" aria-label="Menú principal">
       @for (item of items(); track item.path) {
-        <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" [attr.title]="item.label">
+        <a [routerLink]="item.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: !!item.exact }" ariaCurrentWhenActive="page" [attr.title]="item.label">
           <span class="ico"><app-icon [name]="item.icon" [size]="18" /></span>
           <span>{{ item.label }}</span>
         </a>
@@ -47,7 +47,7 @@
 
   <nav class="mobile-nav" aria-label="Menú principal (móvil)">
     @for (item of bottomItems(); track item.path) {
-      <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="closeMore()">
+      <a [routerLink]="item.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: !!item.exact }" ariaCurrentWhenActive="page" (click)="closeMore()">
         <span class="ico"><app-icon [name]="item.icon" [size]="18" /></span>
         <span>{{ item.label }}</span>
       </a>
@@ -72,7 +72,7 @@
     <div class="more-backdrop" (click)="closeMore()" aria-hidden="true"></div>
     <nav id="more-sheet" class="more-sheet" aria-label="Más opciones">
       @for (item of moreItems(); track item.path) {
-        <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="closeMore()">
+        <a [routerLink]="item.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: !!item.exact }" ariaCurrentWhenActive="page" (click)="closeMore()">
           <span class="ico"><app-icon [name]="item.icon" [size]="18" /></span>
           <span>{{ item.label }}</span>
         </a>
