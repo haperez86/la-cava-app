@@ -20,6 +20,7 @@ import { CustomerTab } from '../tables/tables.model';
 import { ticketText } from '../tables/open-tab-dialog';
 import { TablesService } from '../tables/tables.service';
 import { CreateOrderItem, CreateOrderRequest, Order, Waiter } from './order.model';
+import { IdempotencyKeys } from './idempotency-key';
 import { OrdersService } from './orders.service';
 
 /** Observación por ítem (especificación §3.1). */
@@ -114,6 +115,7 @@ export class OrderDialog implements OnInit {
   readonly #orders = inject(OrdersService);
   readonly #products = inject(ProductsService);
   readonly #tables = inject(TablesService);
+  readonly #keys = new IdempotencyKeys();
   readonly #toast = inject(ToastService);
 
   /** `waiter`: el mesero es quien pide y envía `tableCode`; `staff`: se elige el mesero (CA4). */
@@ -300,7 +302,9 @@ export class OrderDialog implements OnInit {
     await submit(this.orderForm, async () => {
       this.submitting.set(true);
       try {
-        const order = await this.#orders.create(this.#body());
+        const body = this.#body();
+        const order = await this.#orders.create(body, this.#keys.keyFor(body));
+        this.#keys.reset();
         this.#toast.success(orderSent(order.id));
         if (!this.#destroyed) {
           this.created.emit(order);

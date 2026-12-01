@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, input, linkedSignal, output, signal } from '@angular/core';
-import { FormField, applyEach, form, min, submit, validate } from '@angular/forms/signals';
+import { FieldTree, FormField, applyEach, form, min, submit, validate } from '@angular/forms/signals';
 import { problemMessage } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { CopCurrencyPipe, formatCop } from '../../shared/pipes/cop-currency.pipe';
@@ -7,9 +7,17 @@ import { ConfirmDialog } from '../inventory/confirm-dialog';
 import {
   CashSession,
   DENOMINATIONS,
+  OBSERVATIONS_MAX,
+  OBSERVATIONS_TOO_LONG,
   ReconciledMethod,
+  RECONCILIATION_KEYS,
   RECONCILIATION_STATUS_LABELS,
+  ReconciliationKey,
   ReconciliationStatus,
+  isLegacyKey,
+  methodOfKey,
+  reconciliationKey,
+  reconciliationLabel,
   reconciliationStatusOf,
 } from './cash.model';
 import { CashService } from './cash.service';
@@ -36,9 +44,28 @@ function reportedError(raw: string): { kind: string; message: string } | undefin
   return parsed !== null && Number.isNaN(parsed) ? { kind: 'reported', message: REPORTED_INVALID } : undefined;
 }
 
+/** Campo del formulario donde se escribe lo reportado de cada balde, y cómo se nombra su input y su etiqueta. */
+const REPORTED_FIELDS = {
+  CARD: { field: 'cardReported', slug: 'card', noun: 'datáfono' },
+  TRANSFER: { field: 'transferReported', slug: 'transfer', noun: 'transferencias' },
+  NEQUI: { field: 'nequiReported', slug: 'nequi', noun: 'Nequi' },
+  DAVIPLATA: { field: 'daviplataReported', slug: 'daviplata', noun: 'Daviplata' },
+  TRANSFER_LEGACY: {
+    field: 'legacyTransferReported',
+    slug: 'transfer-legacy',
+    noun: 'transferencias sin especificar',
+  },
+} as const;
+
 /** Fila de la conciliación con lo reportado en vivo (lo escrito aún sin guardar). */
 export interface ReconciliationRow {
+  readonly key: ReconciliationKey;
   readonly method: ReconciledMethod;
+  readonly legacy: boolean;
+  /** Para los ids del input y de sus errores (`reported-<slug>`). */
+  readonly slug: string;
+  /** Etiqueta del input: «Reportado <noun>». */
+  readonly noun: string;
   readonly label: string;
   readonly expected: number;
   readonly billsCount: number;
@@ -61,9 +88,14 @@ interface CountLine {
 
 interface CountModel {
   lines: CountLine[];
-  /** Reportado por el datáfono y por el banco, como texto: vacío = pendiente. */
+  /** Reportado por cada balde, como texto: vacío = pendiente. */
   cardReported: string;
   transferReported: string;
+  nequiReported: string;
+  daviplataReported: string;
+  legacyTransferReported: string;
+  /** S16: observaciones del arqueo (opcionales, máx. 500). */
+  observations: string;
 }
 
 /**
@@ -90,18 +122,22 @@ export class CashCount {
 
   protected readonly blockKeys = blockNegativeKeys;
   protected readonly busy = signal(false);
+  protected readonly observationsMax = OBSERVATIONS_MAX;
   protected readonly clearMessage = CLEAR_COUNT_MESSAGE;
   /** "Limpiar conteo" pide confirmación antes de poner las cantidades en cero (HU-33 CA6, D56). */
   protected readonly clearAsked = signal(false);
   protected readonly statusLabels = RECONCILIATION_STATUS_LABELS;
-  /** Medio cuyo listado de facturas del turno está abierto (CA4 de HU-32). */
-  protected readonly viewingBills = signal<ReconciledMethod | null>(null);
+  /** Balde cuyo listado de facturas del turno está abierto (CA4 de HU-32). */
+  protected readonly viewingBills = signal<ReconciliationKey | null>(null);
+  protected readonly methodOf = methodOfKey;
+  protected readonly legacyOf = isLegacyKey;
 
   /** Cantidades guardadas por denominación; solo cambia cuando cambian de verdad (no al recargar el turno). */
   readonly #savedKey = computed(() =>
     JSON.stringify([
       this.session().counts.map((c) => [c.denomination, c.quantity]),
-      this.session().reconciliations.map((r) => [r.paymentMethod, r.reported]),
+      this.session().reconciliations.map((r) => [reconciliationKey(r), r.reported]),
+      this.session().observations ?? '',
     ]),
   );
 
@@ -114,6 +150,10 @@ export class CashCount {
       })),
       cardReported: this.#savedReported('CARD'),
       transferReported: this.#savedReported('TRANSFER'),
+      nequiReported: this.#savedReported('NEQUI'),
+      daviplataReported: this.#savedReported('DAVIPLATA'),
+      legacyTransferReported: this.#savedReported('TRANSFER_LEGACY'),
+      observations: this.session().observations ?? '',
     }),
   });
 
@@ -129,20 +169,34 @@ export class CashCount {
     });
     validate(p.cardReported, ({ value }) => reportedError(value()));
     validate(p.transferReported, ({ value }) => reportedError(value()));
+    validate(p.nequiReported, ({ value }) => reportedError(value()));
+    validate(p.daviplataReported, ({ value }) => reportedError(value()));
+    validate(p.legacyTransferReported, ({ value }) => reportedError(value()));
+    validate(p.observations, ({ value }) =>
+      value().trim().length > OBSERVATIONS_MAX ? { kind: 'observations', message: OBSERVATIONS_TOO_LONG } : undefined,
+    );
   });
 
-  /** Datáfono primero y transferencias después, con lo reportado escrito y su diferencia y estado en vivo. */
+  /** Datáfono, transferencias, Nequi, Daviplata y (si las hay) históricas, con lo reportado escrito y su estado en vivo. */
   protected readonly rows = computed<ReconciliationRow[]>(() => {
     const model = this.model();
     return [...this.session().reconciliations]
-      .sort((a, b) => (a.paymentMethod === 'CARD' ? -1 : 1) - (b.paymentMethod === 'CARD' ? -1 : 1))
+      .sort(
+        (a, b) =>
+          RECONCILIATION_KEYS.indexOf(reconciliationKey(a)) - RECONCILIATION_KEYS.indexOf(reconciliationKey(b)),
+      )
       .map((r) => {
-        const typed = parseReported(r.paymentMethod === 'CARD' ? model.cardReported : model.transferReported);
+        const key = reconciliationKey(r);
+        const typed = parseReported(model[REPORTED_FIELDS[key].field]);
         // Un texto inválido se trata como pendiente: el error del campo impide guardarlo.
         const reported = typed === null || Number.isNaN(typed) ? null : typed;
         return {
+          key,
           method: r.paymentMethod,
-          label: r.label,
+          legacy: key === 'TRANSFER_LEGACY',
+          slug: REPORTED_FIELDS[key].slug,
+          noun: REPORTED_FIELDS[key].noun,
+          label: reconciliationLabel(r),
           expected: r.expected,
           billsCount: r.billsCount,
           reported,
@@ -175,20 +229,26 @@ export class CashCount {
     }));
   }
 
-  protected toggleBills(method: ReconciledMethod): void {
-    this.viewingBills.update((current) => (current === method ? null : method));
+  /** Campo del formulario donde se escribe lo reportado de un balde. */
+  protected fieldOf(key: ReconciliationKey): FieldTree<string> {
+    return this.countForm[REPORTED_FIELDS[key].field];
   }
 
-  protected labelOf(method: ReconciledMethod): string {
-    return this.session().reconciliations.find((r) => r.paymentMethod === method)?.label ?? '';
+  protected toggleBills(key: ReconciliationKey): void {
+    this.viewingBills.update((current) => (current === key ? null : key));
+  }
+
+  protected labelOf(key: ReconciliationKey): string {
+    const row = this.session().reconciliations.find((r) => reconciliationKey(r) === key);
+    return row ? reconciliationLabel(row) : '';
   }
 
   protected money(value: number | null): string {
     return value === null ? '—' : formatCop(value);
   }
 
-  #savedReported(method: ReconciledMethod): string {
-    const row = this.session().reconciliations.find((r) => r.paymentMethod === method);
+  #savedReported(key: ReconciliationKey): string {
+    const row = this.session().reconciliations.find((r) => reconciliationKey(r) === key);
     // Un medio sin facturas llega con 0 reportado implícito: se deja vacío para no sugerir un reporte guardado.
     return !row || row.reported === null || (row.billsCount === 0 && row.reported === 0) ? '' : String(row.reported);
   }
@@ -215,7 +275,14 @@ export class CashCount {
         done(
           await this.#service.saveCount(
             model.lines.map((l) => ({ ...l })),
-            { cardReported: parseReported(model.cardReported), transferReported: parseReported(model.transferReported) },
+            {
+              cardReported: parseReported(model.cardReported),
+              transferReported: parseReported(model.transferReported),
+              nequiReported: parseReported(model.nequiReported),
+              daviplataReported: parseReported(model.daviplataReported),
+              legacyTransferReported: parseReported(model.legacyTransferReported),
+            },
+            model.observations,
           ),
         );
       } catch (e) {

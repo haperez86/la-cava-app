@@ -188,7 +188,7 @@ class MonthlyReportIntegrationTest extends IntegrationTest {
         bill(t1, DEC_START, 9000, "TRANSFER");
 
         as("admin", get(MONTHLY).param("month", "2026-11"))
-                .andExpect(jsonPath("$.paymentMethods.length()").value(3))
+                .andExpect(jsonPath("$.paymentMethods.length()").value(5))
                 .andExpect(jsonPath("$.paymentMethods[0].paymentMethod").value("CASH"))
                 .andExpect(jsonPath("$.paymentMethods[0].bills").value(2))
                 .andExpect(jsonPath("$.paymentMethods[0].total").value(50000.0))
@@ -198,6 +198,34 @@ class MonthlyReportIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.paymentMethods[2].paymentMethod").value("CARD"))
                 .andExpect(jsonPath("$.paymentMethods[2].bills").value(1))
                 .andExpect(jsonPath("$.paymentMethods[2].total").value(50000.0));
+    }
+
+    @Test
+    @DisplayName("S1/S14 informe: Nequi y Daviplata como medios propios y las TRANSFER históricas en su propio renglón")
+    void s1PaymentMethodsIncludeNequiDaviplataAndLegacyTransfer() throws Exception {
+        long t1 = table(1);
+        bill(t1, "2026-11-10T15:00:00Z", 10000, "NEQUI");
+        bill(t1, "2026-11-11T15:00:00Z", 20000, "DAVIPLATA");
+        bill(t1, "2026-11-12T15:00:00Z", 30000, "TRANSFER");
+        bill(t1, "2026-11-13T15:00:00Z", 40000, "TRANSFER");
+        jdbcTemplate.update("UPDATE bill SET legacy_transfer = true WHERE number = 'LC-T-4'");
+
+        as("admin", get(MONTHLY).param("month", "2026-11"))
+                .andExpect(jsonPath("$.paymentMethods.length()").value(6))
+                .andExpect(jsonPath("$.paymentMethods[1].paymentMethod").value("TRANSFER"))
+                .andExpect(jsonPath("$.paymentMethods[1].legacyTransfer").value(false))
+                .andExpect(jsonPath("$.paymentMethods[1].total").value(30000.0))
+                .andExpect(jsonPath("$.paymentMethods[3].paymentMethod").value("NEQUI"))
+                .andExpect(jsonPath("$.paymentMethods[3].total").value(10000.0))
+                .andExpect(jsonPath("$.paymentMethods[4].paymentMethod").value("DAVIPLATA"))
+                .andExpect(jsonPath("$.paymentMethods[4].total").value(20000.0))
+                .andExpect(jsonPath("$.paymentMethods[5].paymentMethod").value("TRANSFER"))
+                .andExpect(jsonPath("$.paymentMethods[5].legacyTransfer").value(true))
+                .andExpect(jsonPath("$.paymentMethods[5].bills").value(1))
+                .andExpect(jsonPath("$.paymentMethods[5].total").value(40000.0))
+                .andExpect(jsonPath("$.bills[0].paymentMethod").value("TRANSFER"))
+                .andExpect(jsonPath("$.bills[0].legacyTransfer").value(true))
+                .andExpect(jsonPath("$.collected").value(100000.0));
     }
 
     @Test

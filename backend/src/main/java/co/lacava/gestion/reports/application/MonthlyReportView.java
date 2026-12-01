@@ -19,11 +19,15 @@ public record MonthlyReportView(Period period, long orders, BigDecimal consumpti
     public record TopProduct(long productId, String name, long units, BigDecimal value) {
     }
 
-    /** Facturas del periodo con ese medio de pago (siempre vienen los tres medios, aunque estén en cero). */
-    public record PaymentSummary(PaymentMethod paymentMethod, long bills, BigDecimal total) {
+    /**
+     * Facturas del periodo con ese medio de pago (siempre vienen los cinco medios, aunque estén en cero). Las
+     * {@code TRANSFER} anteriores a la migración V15 vienen aparte con {@code legacyTransfer = true}, solo si el
+     * periodo las tiene (S14).
+     */
+    public record PaymentSummary(PaymentMethod paymentMethod, boolean legacyTransfer, long bills, BigDecimal total) {
     }
 
     public record BillRow(String number, Instant createdAt, int tableNumber, String cashierName,
-            PaymentMethod paymentMethod, BigDecimal total, String accountLabel) {
+            PaymentMethod paymentMethod, boolean legacyTransfer, BigDecimal total, String accountLabel) {
     }
 }

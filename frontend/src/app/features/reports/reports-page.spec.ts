@@ -223,6 +223,37 @@ describe('ReportsPage (LCV-HU-20)', () => {
     expect(rows[2].textContent).toContain('$ 200.000');
   });
 
+  it('S1/S14 payment methods show Nequi, Daviplata and the historical transfers in their own rows', async () => {
+    await open({
+      ...REPORT,
+      paymentMethods: [
+        { paymentMethod: 'CASH', bills: 1, total: 10000 },
+        { paymentMethod: 'TRANSFER', bills: 1, total: 20000 },
+        { paymentMethod: 'CARD', bills: 0, total: 0 },
+        { paymentMethod: 'NEQUI', bills: 2, total: 30000 },
+        { paymentMethod: 'DAVIPLATA', bills: 3, total: 40000 },
+        { paymentMethod: 'TRANSFER', legacyTransfer: true, bills: 4, total: 50000 },
+      ],
+      bills: [{ ...REPORT.bills[0], paymentMethod: 'TRANSFER', legacyTransfer: true }, REPORT.bills[1]],
+    });
+
+    const rows = all('[data-testid="payment-row"]');
+    expect(rows).toHaveLength(6);
+    const names = rows.map((row) => row.querySelector('span')?.firstChild?.textContent?.trim());
+    expect(names).toEqual([
+      'Efectivo',
+      'Transferencia',
+      'Datáfono',
+      'Nequi',
+      'Daviplata',
+      'Transferencia sin especificar',
+    ]);
+    expect(rows[3].textContent).toContain('2 factura(s)');
+    expect(rows[3].textContent).toContain('$ 30.000');
+    expect(rows[5].textContent).toContain('$ 50.000');
+    expect(all('[data-testid="bill-row"]')[0].textContent).toContain('Transferencia sin especificar');
+  });
+
   it('CA2 the account detail lists each bill with its "Reimprimir" button, newest first', async () => {
     await open();
     const rows = all('[data-testid="bill-row"]');

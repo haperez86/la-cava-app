@@ -12,7 +12,7 @@ export const BILLS_PAGE_SIZE = 10;
 export const NO_METHOD_BILLS = 'El turno no tiene facturas por este medio.';
 
 /**
- * Facturas del turno de un medio (datáfono o transferencias), de la más reciente a la más antigua y paginadas, para
+ * Facturas del turno de un medio (datáfono, transferencias, Nequi o Daviplata), de la más reciente a la más antigua y paginadas, para
  * revisarlas una por una contra el cierre de lote o el extracto del banco (CA4 de HU-32, D55). Muestra la aprobación
  * del datáfono o la referencia de la transferencia.
  */
@@ -27,6 +27,8 @@ export class ReconciliationBills {
 
   readonly sessionId = input.required<number>();
   readonly method = input.required<ReconciledMethod>();
+  /** S14: facturas de las transferencias históricas (solo con `method = TRANSFER`). */
+  readonly legacy = input(false);
   readonly label = input.required<string>();
   readonly closed = output<void>();
 
@@ -42,20 +44,21 @@ export class ReconciliationBills {
     effect(() => {
       const id = this.sessionId();
       const method = this.method();
+      const legacy = this.legacy();
       const page = this.page();
-      untracked(() => void this.load(id, method, page));
+      untracked(() => void this.load(id, method, page, legacy));
     });
-    refreshOnOrderChange(() => void this.load(this.sessionId(), this.method(), this.page()));
+    refreshOnOrderChange(() => void this.load(this.sessionId(), this.method(), this.page(), this.legacy()));
   }
 
   protected detailOf(bill: ReconciliationBill): string {
     return (this.method() === 'CARD' ? bill.approvalCode : bill.transferReference) || '—';
   }
 
-  private async load(id: number, method: ReconciledMethod, page: number): Promise<void> {
+  private async load(id: number, method: ReconciledMethod, page: number, legacy: boolean): Promise<void> {
     this.loadError.set('');
     try {
-      this.data.set(await this.#service.reconciliationBills(id, method, page, BILLS_PAGE_SIZE));
+      this.data.set(await this.#service.reconciliationBills(id, method, page, BILLS_PAGE_SIZE, legacy));
     } catch (e) {
       this.loadError.set(problemMessage(e, 'No se pudieron cargar las facturas del turno.'));
     } finally {

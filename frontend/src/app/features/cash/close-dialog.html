@@ -14,11 +14,11 @@
     </div>
     <p id="close-message" class="message">{{ message() }}</p>
 
-    <h4 class="recon-title">Datáfono y transferencias</h4>
+    <h4 class="recon-title">Conciliación por medio de pago</h4>
     <div class="recon" data-testid="close-reconciliations">
-      @for (r of session().reconciliations; track r.paymentMethod) {
-        <div class="recon-row" [attr.data-testid]="'close-recon-' + r.paymentMethod">
-          <strong>{{ r.label }}</strong>
+      @for (r of session().reconciliations; track keyOf(r)) {
+        <div class="recon-row" [attr.data-testid]="'close-recon-' + keyOf(r)">
+          <strong>{{ labelOf(r) }}</strong>
           <span class="line">Esperado <b>{{ r.expected | cop }}</b></span>
           <span class="line">Reportado <b>{{ r.reported === null ? '—' : (r.reported | cop) }}</b></span>
           <span class="line">
@@ -46,6 +46,28 @@
       <p class="form-error" role="alert" data-testid="close-blocked">{{ blockedText() }}</p>
     }
 
+    @if (pending(); as open) {
+      <div class="open-accounts" role="alert" data-testid="close-open-accounts">
+        <strong data-testid="open-accounts-summary">
+          Hay {{ open.count }} {{ open.count === 1 ? 'cuenta abierta' : 'cuentas abiertas' }} sin cobrar por
+          {{ open.total | cop }}.
+        </strong>
+        <p data-testid="open-accounts-note">
+          Las cuentas permanecerán abiertas y pendientes de cobro. El cierre de caja no realizará ningún cobro ni modificará estas
+          cuentas
+        </p>
+        <label class="ack">
+          <input
+            type="checkbox"
+            data-testid="confirm-open-accounts"
+            [checked]="acknowledged()"
+            (change)="acknowledged.set($any($event.target).checked)"
+          />
+          <span>Entiendo y confirmo cerrar la caja con cuentas abiertas.</span>
+        </label>
+      </div>
+    }
+
     <div class="modal-actions">
       <button type="button" class="btn" data-testid="confirm-cancel" [disabled]="busy()" (click)="onCancel()">
         Cancelar
@@ -54,8 +76,8 @@
         type="button"
         class="btn primary"
         data-testid="confirm-accept"
-        [disabled]="busy() || missing().length > 0"
-        (click)="confirmed.emit()"
+        [disabled]="busy() || !canConfirm()"
+        (click)="onConfirm()"
       >
         Confirmar cierre
       </button>

@@ -358,6 +358,43 @@ describe('OrderDialog', () => {
     expect(http.expectOne(ORDERS_URL).request.body.note).toBe('b'.repeat(ORDER_NOTE_MAX_LENGTH));
   });
 
+  // ---------- Estabilización Fase 1 (S7): Idempotency-Key ----------
+
+  it('S7 sends an Idempotency-Key, reuses it when the same submit is retried after a network error and renews it after success or a content change', async () => {
+    await render('waiter');
+    await plus(3);
+    await send();
+
+    const first = http.expectOne(ORDERS_URL);
+    const key = first.request.headers.get('Idempotency-Key');
+    expect(key).toMatch(/^[0-9a-f-]{36}$/);
+    first.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+    await refresh();
+
+    await send();
+    const retry = http.expectOne(ORDERS_URL);
+    expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+    retry.flush(CREATED);
+    await refresh();
+  });
+
+  it('S7 a changed order after a failed attempt gets a new Idempotency-Key', async () => {
+    await render('waiter');
+    await plus(3);
+    await send();
+    const first = http.expectOne(ORDERS_URL);
+    const key = first.request.headers.get('Idempotency-Key');
+    first.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+    await refresh();
+
+    await plus(3);
+    await send();
+    const changed = http.expectOne(ORDERS_URL);
+    expect(changed.request.headers.get('Idempotency-Key')).not.toBe(key);
+    changed.flush(CREATED);
+    await refresh();
+  });
+
   // ---------- CA4 ----------
 
   it('CA4 the waiter sends tableCode = tablePass and no waiterId, with the table fixed', async () => {

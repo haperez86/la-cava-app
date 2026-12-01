@@ -1,0 +1,341 @@
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Caja</div>
+    <h2>Historial de caja</h2>
+    <p class="muted">Consulta los turnos, sus observaciones y los movimientos de efectivo. Solo lectura.</p>
+  </div>
+  <a class="btn" routerLink="/arqueo" data-testid="back-to-arqueo">Volver al arqueo</a>
+</div>
+
+<div class="tabs" role="tablist" aria-label="Historial de caja">
+  <button
+    type="button"
+    role="tab"
+    class="btn"
+    data-testid="tab-sessions"
+    [attr.aria-selected]="tab() === 'sessions'"
+    [class.primary]="tab() === 'sessions'"
+    (click)="selectTab('sessions')"
+  >
+    Turnos
+  </button>
+  <button
+    type="button"
+    role="tab"
+    class="btn"
+    data-testid="tab-movements"
+    [attr.aria-selected]="tab() === 'movements'"
+    [class.primary]="tab() === 'movements'"
+    (click)="selectTab('movements')"
+  >
+    Movimientos de caja
+  </button>
+</div>
+
+@if (tab() === 'sessions') {
+  <section class="card" aria-labelledby="sessions-title" role="tabpanel">
+    <div class="section-title"><h3 id="sessions-title">Turnos</h3></div>
+    <div class="filters">
+      <div class="field">
+        <label for="hist-status">Estado</label>
+        <select id="hist-status" data-testid="filter-status" (change)="onStatus($any($event.target).value)">
+          <option value="" [selected]="status() === ''">Todos</option>
+          <option value="OPEN" [selected]="status() === 'OPEN'">Abiertos</option>
+          <option value="CLOSED" [selected]="status() === 'CLOSED'">Cerrados</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="hist-from">Desde</label>
+        <input
+          id="hist-from"
+          type="date"
+          data-testid="filter-from"
+          [value]="from()"
+          [attr.aria-invalid]="invalidRange() ? 'true' : null"
+          (change)="onFrom($any($event.target).value)"
+        />
+      </div>
+      <div class="field">
+        <label for="hist-to">Hasta</label>
+        <input
+          id="hist-to"
+          type="date"
+          data-testid="filter-to"
+          [value]="to()"
+          [attr.aria-invalid]="invalidRange() ? 'true' : null"
+          (change)="onTo($any($event.target).value)"
+        />
+      </div>
+    </div>
+    @if (invalidRange()) {
+      <p class="field-error" role="alert" data-testid="range-error">{{ rangeInvalidText }}</p>
+    }
+    @if (error()) {
+      <p class="form-error" role="alert" data-testid="history-error">{{ error() }}</p>
+    }
+
+    <div class="scroll" [attr.aria-busy]="loading()">
+      <table class="wide" data-testid="sessions-table">
+        <thead>
+          <tr>
+            <th scope="col">Turno</th>
+            <th scope="col">Abierto</th>
+            <th scope="col">Cerrado</th>
+            <th scope="col">Base</th>
+            <th scope="col">Esperado</th>
+            <th scope="col">Contado</th>
+            <th scope="col">Diferencia</th>
+            <th scope="col">Resultado</th>
+            <th scope="col">Cuentas abiertas</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of rows(); track s.id) {
+            <tr
+              data-testid="session-row"
+              role="button"
+              tabindex="0"
+              [class.selected]="selectedId() === s.id"
+              (click)="openDetail(s)"
+              (keydown.enter)="onRowKey(s, $event)"
+              (keydown.space)="onRowKey(s, $event)"
+            >
+              <td>
+                <strong>#{{ s.id }}</strong>
+                <span class="pill" [class.busy]="s.status === 'OPEN'">
+                  {{ s.status === 'OPEN' ? 'Abierto' : 'Cerrado' }}
+                </span>
+              </td>
+              <td>
+                {{ formatTime(s.openedAt) }}
+                <small class="muted block">{{ s.openedByName }}</small>
+              </td>
+              <td>
+                @if (s.closedAt) {
+                  {{ formatTime(s.closedAt) }}
+                  <small class="muted block">{{ s.closedByName }}</small>
+                } @else {
+                  —
+                }
+              </td>
+              <td>{{ s.openingAmount | cop }}</td>
+              <td>{{ s.expectedCash | cop }}</td>
+              <td>{{ s.countedCash === null ? '—' : (s.countedCash | cop) }}</td>
+              <td
+                [class.is-exact]="s.result === 'EXACT'"
+                [class.is-short]="s.result === 'SHORT'"
+                [class.is-over]="s.result === 'OVER'"
+              >
+                {{ s.difference === null ? '—' : (s.difference | cop) }}
+              </td>
+              <td>{{ s.result ? resultLabels[s.result] : 'Pendiente' }}</td>
+              <td data-testid="session-open-accounts">
+                @if (s.closedWithOpenAccounts; as open) {
+                  {{ open.count }} · {{ open.total | cop }}
+                } @else {
+                  —
+                }
+              </td>
+            </tr>
+          } @empty {
+            @if (!loading()) {
+              <tr>
+                <td colspan="9" class="empty" data-testid="sessions-empty">No hay turnos para estos filtros.</td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-pagination [page]="page()" [size]="pageSize" [totalElements]="total()" (pageChange)="onPage($event)" />
+  </section>
+
+  @if (selectedId() !== null) {
+    <section class="card detail" aria-labelledby="detail-title" data-testid="session-detail">
+      <div class="section-title">
+        <h3 id="detail-title">Detalle del turno #{{ selectedId() }}</h3>
+        <button type="button" class="btn small" data-testid="close-detail" (click)="closeDetail()">Cerrar detalle</button>
+      </div>
+      @if (detailLoading()) {
+        <p class="muted">Cargando detalle…</p>
+      }
+      @if (detailError()) {
+        <p class="form-error" role="alert" data-testid="detail-error">{{ detailError() }}</p>
+      }
+      @if (detail(); as d) {
+        @if (d.session.observations) {
+          <p class="notice" data-testid="detail-observations">Observaciones: {{ d.session.observations }}</p>
+        }
+        @if (d.session.closedWithOpenAccounts; as open) {
+          <p class="notice" data-testid="detail-open-accounts">
+            Se cerró con {{ open.count }} {{ open.count === 1 ? 'cuenta abierta' : 'cuentas abiertas' }} sin cobrar por
+            {{ open.total | cop }}.
+          </p>
+        }
+
+        <h4 class="subsection-title">Facturado por medio</h4>
+        <div class="scroll">
+          <table data-testid="detail-totals">
+            <thead>
+              <tr>
+                <th scope="col">Medio</th>
+                <th scope="col">Facturas</th>
+                <th scope="col">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (t of d.totalsByMethod; track t.paymentMethod + t.legacy) {
+                <tr data-testid="detail-total-row">
+                  <td>{{ methodLabel(t) }}</td>
+                  <td>{{ t.billsCount }}</td>
+                  <td>{{ t.total | cop }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="3" class="empty">Sin facturas en este turno.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <h4 class="subsection-title">Conciliación por medio de pago</h4>
+        <div class="scroll">
+          <table data-testid="detail-reconciliations">
+            <thead>
+              <tr>
+                <th scope="col">Medio</th>
+                <th scope="col">Esperado</th>
+                <th scope="col">Reportado</th>
+                <th scope="col">Diferencia</th>
+                <th scope="col">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of d.session.reconciliations; track reconKey(r)) {
+                <tr data-testid="detail-recon-row">
+                  <td>{{ reconLabel(r) }}</td>
+                  <td>{{ r.expected | cop }}</td>
+                  <td>{{ r.reported === null ? '—' : (r.reported | cop) }}</td>
+                  <td>{{ r.difference === null ? '—' : (r.difference | cop) }}</td>
+                  <td>{{ statusLabels[r.result] }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <h4 class="subsection-title">Conteo de efectivo</h4>
+        @for (c of detailCounts(); track c.denomination) {
+          <div class="row" data-testid="detail-count-row">
+            <span>{{ c.denomination | cop }} × {{ c.quantity }}</span>
+            <strong>{{ c.subtotal | cop }}</strong>
+          </div>
+        } @empty {
+          <p class="muted">Sin conteo guardado.</p>
+        }
+
+        <h4 class="subsection-title">Movimientos del turno</h4>
+        @for (m of d.session.movements; track m.id) {
+          <div class="row" data-testid="detail-movement-row">
+            <span>
+              <strong>{{ m.typeLabel }}: {{ m.reason }}</strong>
+              <small class="muted block">{{ formatTime(m.createdAt) }} · {{ m.userName }}</small>
+            </span>
+            <strong [class.txt-red]="m.type === 'OUT'">{{ m.type === 'IN' ? '+' : '−' }}{{ m.amount | cop }}</strong>
+          </div>
+        } @empty {
+          <p class="muted">No hubo movimientos manuales.</p>
+        }
+      }
+    </section>
+  }
+} @else {
+  <section class="card" aria-labelledby="movements-title" role="tabpanel">
+    <div class="section-title"><h3 id="movements-title">Movimientos de caja</h3></div>
+    <div class="filters">
+      <div class="field">
+        <label for="mov-type">Tipo</label>
+        <select id="mov-type" data-testid="mov-filter-type" (change)="onMType($any($event.target).value)">
+          <option value="" [selected]="mType() === ''">Todos</option>
+          <option value="IN" [selected]="mType() === 'IN'">Entradas</option>
+          <option value="OUT" [selected]="mType() === 'OUT'">Salidas</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="mov-session">Turno (número)</label>
+        <input
+          id="mov-session"
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          data-testid="mov-filter-session"
+          [value]="mSession()"
+          (change)="onMSession($any($event.target).value)"
+        />
+      </div>
+      <div class="field">
+        <label for="mov-from">Desde</label>
+        <input
+          id="mov-from"
+          type="date"
+          data-testid="mov-filter-from"
+          [value]="mFrom()"
+          [attr.aria-invalid]="mInvalidRange() ? 'true' : null"
+          (change)="onMFrom($any($event.target).value)"
+        />
+      </div>
+      <div class="field">
+        <label for="mov-to">Hasta</label>
+        <input
+          id="mov-to"
+          type="date"
+          data-testid="mov-filter-to"
+          [value]="mTo()"
+          [attr.aria-invalid]="mInvalidRange() ? 'true' : null"
+          (change)="onMTo($any($event.target).value)"
+        />
+      </div>
+    </div>
+    @if (mInvalidRange()) {
+      <p class="field-error" role="alert" data-testid="mov-range-error">{{ rangeInvalidText }}</p>
+    }
+    @if (mError()) {
+      <p class="form-error" role="alert" data-testid="mov-error">{{ mError() }}</p>
+    }
+
+    <div class="scroll" [attr.aria-busy]="mLoading()">
+      <table class="medium" data-testid="movements-table">
+        <thead>
+          <tr>
+            <th scope="col">Fecha y hora</th>
+            <th scope="col">Turno</th>
+            <th scope="col">Tipo</th>
+            <th scope="col">Concepto</th>
+            <th scope="col">Usuario</th>
+            <th scope="col">Valor</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (m of mRows(); track m.id) {
+            <tr data-testid="movement-row">
+              <td>{{ formatTime(m.createdAt) }}</td>
+              <td>#{{ m.sessionId }}</td>
+              <td>{{ m.typeLabel }}</td>
+              <td class="wrap">{{ m.reason }}</td>
+              <td>{{ m.userName }}</td>
+              <td [class.txt-red]="m.type === 'OUT'">{{ m.type === 'IN' ? '+' : '−' }}{{ m.amount | cop }}</td>
+            </tr>
+          } @empty {
+            @if (!mLoading()) {
+              <tr>
+                <td colspan="6" class="empty" data-testid="movements-empty">No hay movimientos para estos filtros.</td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-pagination [page]="mPage()" [size]="pageSize" [totalElements]="mTotal()" (pageChange)="onMPage($event)" />
+  </section>
+}

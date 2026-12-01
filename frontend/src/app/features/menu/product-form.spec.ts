@@ -60,9 +60,11 @@ describe('ProductForm', () => {
       { id: 1, name: 'Cervezas' },
       { id: 2, name: 'Vinos' },
     ],
+    inventoryMode = false,
   ): Promise<void> {
     fixture = TestBed.createComponent(ProductForm);
     fixture.componentRef.setInput('product', product);
+    fixture.componentRef.setInput('inventoryMode', inventoryMode);
     fixture.componentRef.setInput('categories', categories);
     saved = [];
     fixture.componentInstance.saved.subscribe((p) => saved.push(p));
@@ -101,7 +103,6 @@ describe('ProductForm', () => {
     type('pf-name', '  Tabla de quesos  ');
     pick('pf-category', '1');
     type('pf-price', '38000');
-    type('pf-min', '4');
     type('pf-desc', 'Quesos madurados');
   }
 
@@ -124,7 +125,6 @@ describe('ProductForm', () => {
       purchaseCost: null,
       supplier: '',
       description: 'Quesos madurados',
-      minStock: 4,
       seasonName: null,
       seasonUntil: null,
     });
@@ -159,7 +159,6 @@ describe('ProductForm', () => {
       supplier: '',
       description: 'Copa de la casa',
       icon: '🍷',
-      minStock: 6,
       seasonName: 'Navidad',
       seasonUntil: '2099-12-31',
     });
@@ -336,14 +335,104 @@ describe('ProductForm', () => {
     expect(errorText('price')).toBe(PRICE_REQUIRED);
   });
 
-  it('rejects a fractional minimum stock under the whole-unit inventory rule', async () => {
-    await render();
+  it('S17 rejects a fractional minimum stock under the whole-unit inventory rule (Inventario)', async () => {
+    await render(null, undefined, true);
     fillRequired();
     type('pf-min', '1.5');
     await save();
 
     http.expectNone(PRODUCTS_URL);
     expect(errorText('minStock')).toBe('El stock mínimo debe ser un número entero.');
+  });
+
+  it('S17 rejects a negative minimum stock (Inventario)', async () => {
+    await render(null, undefined, true);
+    fillRequired();
+    type('pf-min', '-2');
+    await save();
+
+    http.expectNone(PRODUCTS_URL);
+    expect(errorText('minStock')).toBe('El stock mínimo no puede ser negativo.');
+  });
+
+  it('S17 Menu mode hides «Stock mínimo» and never sends minStock (create and edit)', async () => {
+    await render();
+    expect(root.querySelector('#pf-min')).toBeNull();
+    expect(root.textContent).not.toContain('Stock mínimo');
+    fillRequired();
+    await save();
+    const create = http.expectOne(PRODUCTS_URL);
+    expect('minStock' in create.request.body).toBe(false);
+    create.flush(EXISTING, { status: 201, statusText: 'Created' });
+    await settle();
+
+    await render(EXISTING);
+    expect(root.querySelector('#pf-min')).toBeNull();
+    await save();
+    const edit = http.expectOne(`${PRODUCTS_URL}/7`);
+    expect('minStock' in edit.request.body).toBe(false);
+    edit.flush(EXISTING);
+    await settle();
+  });
+
+  it('S17 Inventario: the minimum is optional, empty by default, with help text and no asterisk', async () => {
+    await render(null, undefined, true);
+    const input = root.querySelector<HTMLInputElement>('#pf-min')!;
+    expect(input.value).toBe('');
+    expect(root.querySelector('label[for="pf-min"]')?.textContent?.trim()).toBe('Stock mínimo');
+    expect(root.querySelector('[data-testid="min-stock-help"]')?.textContent).toContain('Opcional');
+    fillRequired();
+    await save();
+
+    const req = http.expectOne(PRODUCTS_URL);
+    expect(req.request.body.minStock).toBe(0);
+    req.flush(EXISTING, { status: 201, statusText: 'Created' });
+    await settle();
+  });
+
+  it('S17 Inventario: a typed minimum is sent as typed and an existing 0 is shown empty', async () => {
+    await render(null, undefined, true);
+    fillRequired();
+    type('pf-min', '4');
+    await save();
+    const create = http.expectOne(PRODUCTS_URL);
+    expect(create.request.body.minStock).toBe(4);
+    create.flush(EXISTING, { status: 201, statusText: 'Created' });
+    await settle();
+
+    await render({ ...EXISTING, minStock: 0 }, undefined, true);
+    expect(root.querySelector<HTMLInputElement>('#pf-min')!.value).toBe('');
+    await render(EXISTING, undefined, true);
+    expect(root.querySelector<HTMLInputElement>('#pf-min')!.value).toBe('6');
+    await save();
+    const edit = http.expectOne(`${PRODUCTS_URL}/7`);
+    expect(edit.request.body.minStock).toBe(6);
+    edit.flush(EXISTING);
+    await settle();
+  });
+
+  it('S17 the control-unit select is preselected for a stored UNIDAD and saves the canonical value', async () => {
+    await render({ ...EXISTING, controlUnit: 'UNIDAD' });
+    const select = root.querySelector<HTMLSelectElement>('#pf-control-unit')!;
+    expect(select.value).toBe('Unidad');
+    expect(select.selectedOptions[0]?.textContent?.trim()).toBe('Unidad');
+    await save();
+    const req = http.expectOne(`${PRODUCTS_URL}/7`);
+    expect(req.request.body.controlUnit).toBe('Unidad');
+    req.flush(EXISTING);
+    await settle();
+  });
+
+  it('S17 an unknown stored unit is kept as an extra option and sent unchanged', async () => {
+    await render({ ...EXISTING, controlUnit: 'Copa' });
+    const select = root.querySelector<HTMLSelectElement>('#pf-control-unit')!;
+    expect(Array.from(select.options).map((o) => o.value)).toContain('Copa');
+    expect(select.value).toBe('Copa');
+    await save();
+    const req = http.expectOne(`${PRODUCTS_URL}/7`);
+    expect(req.request.body.controlUnit).toBe('Copa');
+    req.flush(EXISTING);
+    await settle();
   });
 
   it('enforces the docs/02 max lengths at their boundaries (name 60, description 120, season 40)', async () => {

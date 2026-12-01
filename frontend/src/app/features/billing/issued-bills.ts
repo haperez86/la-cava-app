@@ -6,7 +6,8 @@ import { HtmlPrinter, PRINT_ERROR } from '../../core/print/print-html';
 import { formatBusinessDateTime } from '../../shared/dates/business-date';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { billHtml } from './bill-ticket';
-import { BillSummary, PAYMENT_METHOD_LABELS } from './billing.model';
+import { BillSummary } from './billing.model';
+import { paymentMethodLabel } from './payment-method';
 import { BillingService } from './billing.service';
 
 export const NO_BILLS_TODAY = 'Aún no hay facturas emitidas hoy.';
@@ -36,7 +37,7 @@ export class IssuedBills {
   protected readonly emptyText = NO_BILLS_TODAY;
   protected readonly finalConsumer = 'Consumidor final';
   protected readonly hourOf = (iso: string): string => formatBusinessDateTime(iso).split(' ')[1] ?? '';
-  protected readonly methodLabels = PAYMENT_METHOD_LABELS;
+  protected readonly methodLabel = paymentMethodLabel;
   protected readonly bills = signal<readonly BillSummary[]>([]);
   protected readonly loading = signal(true);
   protected readonly loadError = signal('');

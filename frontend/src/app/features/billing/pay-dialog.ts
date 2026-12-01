@@ -13,7 +13,9 @@ import {
 import { problemMessage, problemOf } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
-import { Bill, OpenAccount, PAYMENT_METHOD_LABELS, accountLabel, PayRequest, PaymentMethod } from './billing.model';
+import { Bill, OpenAccount, accountLabel, PayRequest, PaymentMethod } from './billing.model';
+import { CHARGE_METHODS, paymentMethodLabel, requiresReference } from './payment-method';
+import { IdempotencyKeys } from '../orders/idempotency-key';
 import { BillingService } from './billing.service';
 
 export const RECEIVED_REQUIRED = 'Indica el valor recibido.';
@@ -22,6 +24,12 @@ export const RECEIVED_BELOW_TOTAL = 'El valor recibido es menor que el total.';
 export const APPROVAL_REQUIRED = 'Indica el número de aprobación del datáfono.';
 /** HU-32 CA1 (D55): la referencia bancaria es obligatoria al cobrar por transferencia (máximo 40, como el backend). */
 export const TRANSFER_REFERENCE_REQUIRED = 'Indica la referencia de la transferencia.';
+/** S1: Nequi y Daviplata exigen la referencia del pago, igual que la transferencia. */
+export function referenceRequiredMessage(method: PaymentMethod): string {
+  return method === 'TRANSFER'
+    ? TRANSFER_REFERENCE_REQUIRED
+    : `Indica la referencia del pago de ${paymentMethodLabel(method)}.`;
+}
 export const TRANSFER_REFERENCE_MAX_LENGTH = 40;
 /** HU-33 CA5: aprobación del datáfono hasta 40 caracteres y documento/NIT hasta 20 (igual que el backend). */
 export const APPROVAL_MAX_LENGTH = 40;
@@ -58,6 +66,7 @@ export function changeOf(received: number, total: number): number {
   host: { '(document:keydown.escape)': 'onClose()' },
 })
 export class PayDialog implements OnInit {
+  readonly #keys = new IdempotencyKeys();
   readonly #service = inject(BillingService);
   readonly #toast = inject(ToastService);
 
@@ -68,8 +77,8 @@ export class PayDialog implements OnInit {
   readonly stale = output<void>();
   readonly closed = output<void>();
 
-  protected readonly methodLabels = PAYMENT_METHOD_LABELS;
-  protected readonly methods: readonly PaymentMethod[] = ['CASH', 'TRANSFER', 'CARD'];
+  protected readonly methodLabel = paymentMethodLabel;
+  protected readonly methods = CHARGE_METHODS;
   protected readonly submitting = signal(false);
   protected readonly model = signal<PayModel>({
     method: 'CASH',
@@ -103,8 +112,8 @@ export class PayDialog implements OnInit {
         : undefined,
     );
     validate(p.transferReference, ({ value, valueOf }) =>
-      valueOf(p.method) === 'TRANSFER' && !value().trim()
-        ? { kind: 'transferReference', message: TRANSFER_REFERENCE_REQUIRED }
+      requiresReference(valueOf(p.method)) && !value().trim()
+        ? { kind: 'transferReference', message: referenceRequiredMessage(valueOf(p.method)) }
         : undefined,
     );
     maxLength(p.transferReference, TRANSFER_REFERENCE_MAX_LENGTH, {
@@ -121,7 +130,12 @@ export class PayDialog implements OnInit {
 
   protected readonly isCash = computed(() => this.model().method === 'CASH');
   protected readonly isCard = computed(() => this.model().method === 'CARD');
-  protected readonly isTransfer = computed(() => this.model().method === 'TRANSFER');
+  /** Transferencia, Nequi o Daviplata: piden la referencia del pago. */
+  protected readonly needsReference = computed(() => requiresReference(this.model().method));
+  protected readonly referenceLabel = computed(() => {
+    const method = this.model().method;
+    return method === 'TRANSFER' ? 'Referencia de la transferencia *' : `Referencia del pago de ${paymentMethodLabel(method)} *`;
+  });
   protected readonly change = computed(() => changeOf(this.model().received, this.account().total));
 
   ngOnInit(): void {
@@ -144,7 +158,10 @@ export class PayDialog implements OnInit {
     await submit(this.payForm, async () => {
       this.submitting.set(true);
       try {
-        this.paid.emit(await this.#service.pay(this.account().tableId, this.#request()));
+        const request = this.#request();
+        const bill = await this.#service.pay(this.account().tableId, request, this.#keys.keyFor(request));
+        this.#keys.reset();
+        this.paid.emit(bill);
         return undefined;
       } catch (e) {
         return this.#serverErrors(e);
@@ -163,7 +180,7 @@ export class PayDialog implements OnInit {
       paymentMethod: m.method,
       ...(m.method === 'CASH' ? { receivedAmount: m.received } : {}),
       ...(m.method === 'CARD' ? { approvalCode: m.approvalCode.trim() } : {}),
-      ...(m.method === 'TRANSFER' ? { transferReference: m.transferReference.trim() } : {}),
+      ...(requiresReference(m.method) ? { transferReference: m.transferReference.trim() } : {}),
       ...(name ? { customerName: name } : {}),
       ...(doc ? { customerDoc: doc } : {}),
       ...(email ? { customerEmail: email } : {}),

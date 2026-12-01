@@ -254,13 +254,13 @@ class LocalDataSeederTest {
     }
 
     @Test
-    @DisplayName("HU-18 siembra un turno abierto y tres facturas del día con el servicio de cobro en cuentas de cliente")
-    void seedsOpenShiftAndThreeBills() {
+    @DisplayName("HU-18 siembra un turno abierto y cinco facturas del día (incluye Nequi y Daviplata) con el servicio de cobro en cuentas de cliente")
+    void seedsOpenShiftAndFiveBills() {
         AppUser user = mock(AppUser.class);
         when(user.getId()).thenReturn(1L);
         when(users.findByUsername(anyString())).thenReturn(Optional.of(user));
         when(products.findByName(anyString())).thenReturn(Optional.of(view("existente")));
-        when(tables.openTab(anyString())).thenReturn(tab(11L), tab(13L), tab(14L));
+        when(tables.openTab(anyString())).thenReturn(tab(11L), tab(13L), tab(14L), tab(15L), tab(16L));
         when(orders.hasAny()).thenReturn(true);
         when(billing.hasAny()).thenReturn(false);
         when(inventory.today()).thenReturn(LocalDate.of(2026, 11, 27));
@@ -268,12 +268,16 @@ class LocalDataSeederTest {
         seeder("jdbc:postgresql://localhost:5432/lacava").run(null);
 
         verify(cash).open(eq(BigDecimal.valueOf(200000)), eq(1L));
-        verify(orders, times(3)).create(any(NewOrder.class), eq(1L), eq(Role.ADMIN));
-        for (long tableId : new long[] { 11L, 13L, 14L }) {
+        verify(orders, times(5)).create(any(NewOrder.class), eq(1L), eq(Role.ADMIN));
+        for (long tableId : new long[] { 11L, 13L, 14L, 15L, 16L }) {
             verify(billing).pay(eq(tableId), any(PayCommand.class), eq(1L));
         }
         verify(billing).pay(eq(13L), argThat(c -> c.paymentMethod() == PaymentMethod.CARD
                 && "845921".equals(c.approvalCode())), eq(1L));
+        verify(billing).pay(eq(15L), argThat(c -> c.paymentMethod() == PaymentMethod.NEQUI
+                && "NQ-20261128-0112".equals(c.transferReference())), eq(1L));
+        verify(billing).pay(eq(16L), argThat(c -> c.paymentMethod() == PaymentMethod.DAVIPLATA
+                && "DV-20261128-0387".equals(c.transferReference())), eq(1L));
     }
 
     @Test

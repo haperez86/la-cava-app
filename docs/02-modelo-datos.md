@@ -38,7 +38,7 @@ erDiagram
 | price | numeric(14,2) | `> 0` |
 | description | varchar(120) | |
 | icon | varchar(16) | emoji |
-| min_stock | integer | `>= 0` |
+| min_stock | integer NOT NULL, default 0 | `>= 0`. `0` = sin mínimo (sin alerta ni `LOW`); opcional y solo editable desde Inventario (D79) |
 | control_unit | varchar(30) | `UNIDAD` por defecto para productos existentes |
 | purchase_presentation | varchar(80) | presentación comercial de compra |
 | purchase_cost | numeric(14,2) | nullable; si se informa, `> 0` |
@@ -97,10 +97,14 @@ erDiagram
 Los avisos de `ORDER_CREATED` van a cada usuario activo con rol `KITCHEN`.
 
 ### cash_session, cash_movement, cash_count
+V16 (D78, solo aditiva): `cash_session` gana columnas nullable `observations` (500), `count_saved_at`, `count_cash_sales`, `count_cash_in`, `count_cash_out`, `count_expected_cash`, `closed_with_open_accounts_count` y `closed_with_open_accounts_total` (CHECK: solo en turnos CLOSED con count > 0), y la tabla nueva `cash_count_snapshot` (turno, medio, legacy, total, facturas) con la instantánea de esperados por balde al guardar el conteo. Los turnos cerrados antes de V16 quedan con NULL y se leen sin error (`observations`, `closedWithOpenAccounts` y `countSavedAt` nulos, `countStale=false`).
 Igual que en Proto: un solo turno `OPEN` (índice único parcial), base, apertura y cierre, esperado/contado/diferencia, movimientos `IN`/`OUT` con concepto y conteo por denominación.
 
 ### cash_reconciliation (HU-32, D55)
 Conciliación de datáfono y transferencias por turno (V11). PK `(cash_session_id, payment_method)` con `payment_method` en `TRANSFER`, `CARD`; `expected` = suma de las facturas del turno por ese medio, `reported` = lo que digita el Administrador (datáfono: cierre de lote; transferencias: extracto del banco), `difference` = `reported − expected` (CHECK), `bills_count`; todos `NUMERIC(14,2)` salvo el conteo. No hay fila mientras el reportado está pendiente. Al guardar el arqueo se crea o actualiza (o se borra si se deja vacío); al cerrar se recalcula el esperado y los medios sin facturas ni reportado cierran con 0. El estado (Pendiente, Exacto, Faltante, Sobrante) se calcula y no se guarda.
+V15 (D77) amplía el CHECK de `payment_method` con `NEQUI` y `DAVIPLATA`, añade `legacy boolean NOT NULL DEFAULT false` (true en las filas `TRANSFER` existentes) y cambia la PK a `(cash_session_id, payment_method, legacy)`: un turno abierto durante la migración concilia por separado la transferencia histórica y la nueva. Los baldes de conciliación son medio + marca.
+
+**Migración V15, lectura de los registros antiguos y reversión.** Todo `TRANSFER` anterior a V15 sigue siendo `TRANSFER` con la marca `true`; no se reclasifica como Nequi ni Daviplata. Flyway Community no tiene rollback automático: revertir a mano sería quitar las columnas `legacy_transfer` y `legacy`, restaurar la PK `(cash_session_id, payment_method)` y los CHECK previos, y solo es seguro si no existen cobros `NEQUI`/`DAVIPLATA` ni baldes duplicados. Antes de aplicarla en una base con datos reales: respaldo verificable.
 
 ### bill (factura)
 | Columna | Tipo | Reglas |
@@ -110,7 +114,8 @@ Conciliación de datáfono y transferencias por turno (V11). PK `(cash_session_i
 | table_id | FK | |
 | cash_session_id | FK | |
 | cashier_id | FK → app_user | |
-| payment_method | `CASH`, `TRANSFER`, `CARD` | |
+| payment_method | `CASH`, `TRANSFER`, `CARD`, `NEQUI`, `DAVIPLATA` | |
+| legacy_transfer | boolean NOT NULL, default false | V15 (D77). `true` solo en los cobros `TRANSFER` anteriores a la migración (se muestran «Transferencia sin especificar»); los cobros nuevos llevan `false`. Un CHECK impide la marca en otro medio. |
 | approval_code | varchar(40) | obligatorio si `CARD` (V10 lo ensancha a 40) |
 | transfer_reference | varchar(40) | referencia bancaria; la exige el servicio de cobro si `TRANSFER` (V11, HU-32, D55); sin CHECK para no invalidar facturas previas |
 | received_amount, change_amount | numeric(14,2) | solo `CASH` |

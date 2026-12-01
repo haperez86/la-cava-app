@@ -200,6 +200,14 @@ describe('IssuedBills (LCV-HU-18 CA3)', () => {
 
   afterEach(() => http.verify());
 
+  it('S15 the print column does not compress (col-actions on a fit-actions table inside a scroll wrapper)', async () => {
+    await create([SUMMARY]);
+
+    expect($('.table-wrap table.fit-actions')).not.toBeNull();
+    expect($('[data-testid="bill-row"] td.col-actions [data-testid="reprint-bill"]')).not.toBeNull();
+    expect($('thead th.col-actions')).not.toBeNull();
+  });
+
   it('CA3 lists "Facturas emitidas hoy" as a table with number, time, table, customer, method and total', async () => {
     await create([SUMMARY, { ...SUMMARY, number: 'LC-2026-00002', paymentMethod: 'CARD', total: 50000, customerName: 'Ana Pérez' }]);
 
@@ -213,6 +221,20 @@ describe('IssuedBills (LCV-HU-18 CA3)', () => {
     expect(rows[0].textContent).toContain('Consumidor final');
     expect(rows[1].textContent).toContain('Datáfono');
     expect(rows[1].textContent).toContain('Ana Pérez');
+  });
+
+  it('S1/S14 the method column names Nequi, Daviplata, Transferencia and Transferencia sin especificar', async () => {
+    await create([
+      { ...SUMMARY, number: 'LC-1', paymentMethod: 'NEQUI' },
+      { ...SUMMARY, number: 'LC-2', paymentMethod: 'DAVIPLATA' },
+      { ...SUMMARY, number: 'LC-3', paymentMethod: 'TRANSFER', legacyTransfer: false },
+      { ...SUMMARY, number: 'LC-4', paymentMethod: 'TRANSFER', legacyTransfer: true },
+    ]);
+
+    const methods = Array.from(root.querySelectorAll('[data-testid="bill-row"]')).map(
+      (row) => row.querySelectorAll('td')[4].textContent?.trim(),
+    );
+    expect(methods).toEqual(['Nequi', 'Daviplata', 'Transferencia', 'Transferencia sin especificar']);
   });
 
   it('HU-39 CA2 the "Cuenta" column shows "Nombre · Ticket N" for customer accounts and "Mesa N" for tables', async () => {

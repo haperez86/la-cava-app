@@ -11,7 +11,7 @@ import co.lacava.gestion.billing.domain.PaymentMethod;
  * {@code GET /billing/bills/{number}}. {@code waiterNames} son los meseros de los pedidos facturados.
  */
 public record BillView(Long id, String number, Long tableId, int tableNumber, PaymentMethod paymentMethod,
-        String approvalCode, String transferReference, BigDecimal receivedAmount, BigDecimal changeAmount, BigDecimal total,
+        boolean legacyTransfer, String approvalCode, String transferReference, BigDecimal receivedAmount, BigDecimal changeAmount, BigDecimal total,
         String customerName, String customerDoc, String customerEmail, String cashierName, Instant createdAt,
         List<AccountLine> lines, List<String> waiterNames, BusinessProperties business, String accountLabel) {
 }

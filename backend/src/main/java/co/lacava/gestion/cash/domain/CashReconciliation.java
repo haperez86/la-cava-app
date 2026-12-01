@@ -33,9 +33,9 @@ public class CashReconciliation {
     protected CashReconciliation() {
     }
 
-    public CashReconciliation(Long sessionId, ReconciledMethod method, BigDecimal expected, BigDecimal reported,
+    public CashReconciliation(Long sessionId, ReconciliationBucket bucket, BigDecimal expected, BigDecimal reported,
             int billsCount) {
-        this.id = new CashReconciliationId(sessionId, method);
+        this.id = new CashReconciliationId(sessionId, bucket);
         reconcile(expected, reported, billsCount);
     }
 
@@ -53,6 +53,10 @@ public class CashReconciliation {
 
     public ReconciledMethod getPaymentMethod() {
         return id.getPaymentMethod();
+    }
+
+    public ReconciliationBucket getBucket() {
+        return id.bucket();
     }
 
     public BigDecimal getExpected() {

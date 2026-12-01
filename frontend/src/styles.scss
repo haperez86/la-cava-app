@@ -12,6 +12,7 @@ html,
 body {
   margin: 0;
   min-height: 100%;
+  overflow-x: clip; // S15: la página nunca desplaza en horizontal (clip no rompe position: sticky)
 }
 
 body {
@@ -83,6 +84,9 @@ h3 {
   min-height: 42px;
   border-radius: var(--radius-btn);
   font-weight: 600;
+  // S15: el texto del botón nunca se parte ni el botón se comprime dentro de filas flex o celdas.
+  white-space: nowrap;
+  flex-shrink: 0;
 
   &.primary {
     background: var(--green);
@@ -115,6 +119,8 @@ h3 {
   padding: 4px 8px;
   font-size: 10px;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
   background: var(--ok-bg);
   color: var(--ok);
 
@@ -132,6 +138,24 @@ h3 {
     background: var(--danger-bg);
     color: var(--danger);
   }
+}
+
+// S15: contenedor de tabla ancha (scroll horizontal dentro de su caja) y columna de acciones sin comprimir.
+.table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+}
+
+th.col-actions,
+td.col-actions {
+  white-space: nowrap;
+}
+
+// Solo en tablas reales (no en las tarjetas móviles): la columna mide lo que miden sus botones.
+table.fit-actions td.col-actions,
+table.fit-actions th.col-actions {
+  width: 1%;
 }
 
 .txt-red {

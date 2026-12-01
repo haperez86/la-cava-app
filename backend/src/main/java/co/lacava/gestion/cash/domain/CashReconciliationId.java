@@ -8,7 +8,7 @@ import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 
-/** Clave compuesta de la conciliación: turno + medio de pago (D55). */
+/** Clave compuesta de la conciliación: turno + medio de pago + marca histórica (D55, S14). */
 @Embeddable
 public class CashReconciliationId implements Serializable {
 
@@ -21,12 +21,16 @@ public class CashReconciliationId implements Serializable {
     @Column(name = "payment_method", nullable = false, length = 10)
     private ReconciledMethod paymentMethod;
 
+    @Column(name = "legacy", nullable = false)
+    private boolean legacy;
+
     protected CashReconciliationId() {
     }
 
-    public CashReconciliationId(Long sessionId, ReconciledMethod paymentMethod) {
+    public CashReconciliationId(Long sessionId, ReconciliationBucket bucket) {
         this.sessionId = sessionId;
-        this.paymentMethod = paymentMethod;
+        this.paymentMethod = bucket.method();
+        this.legacy = bucket.legacy();
     }
 
     public Long getSessionId() {
@@ -37,6 +41,14 @@ public class CashReconciliationId implements Serializable {
         return paymentMethod;
     }
 
+    public boolean isLegacy() {
+        return legacy;
+    }
+
+    public ReconciliationBucket bucket() {
+        return new ReconciliationBucket(paymentMethod, legacy);
+    }
+
     @Override
     public boolean equals(Object other) {
         if (this == other) {
@@ -45,11 +57,12 @@ public class CashReconciliationId implements Serializable {
         if (!(other instanceof CashReconciliationId that)) {
             return false;
         }
-        return Objects.equals(sessionId, that.sessionId) && paymentMethod == that.paymentMethod;
+        return Objects.equals(sessionId, that.sessionId) && paymentMethod == that.paymentMethod
+                && legacy == that.legacy;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(sessionId, paymentMethod);
+        return Objects.hash(sessionId, paymentMethod, legacy);
     }
 }

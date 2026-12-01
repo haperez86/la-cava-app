@@ -160,3 +160,34 @@ table {
   }
 }
 
+
+.observations {
+  margin-top: 16px;
+
+  small {
+    justify-self: end;
+  }
+}
+
+// Aviso de conteo desactualizado (S16): fondo y texto de advertencia de la paleta.
+.stale {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--busy-bg);
+  color: var(--busy);
+  border-radius: var(--radius-btn);
+  overflow-wrap: anywhere;
+
+  p {
+    margin: 4px 0;
+  }
+
+  ul {
+    margin: 4px 0 0;
+    padding-left: 18px;
+  }
+}
+
+.btn {
+  white-space: nowrap;
+}

@@ -7,6 +7,7 @@ import { Pagination } from '../../shared/pagination/pagination';
 import { InventoryService } from '../inventory/inventory.service';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { Icon } from '../../shared/icons/icon';
+import { normalizeControlUnit } from './control-unit';
 import { Category, Product, ProductStateFilter } from './product.model';
 import { CategoryDialog } from './category-dialog';
 import { ProductForm } from './product-form';
@@ -120,7 +121,13 @@ export class MenuPage implements OnInit {
 
   protected stockState(product: Product): InventoryStockFilter {
     if (product.available === 0) return 'OUT';
-    return product.available <= product.minStock ? 'LOW' : 'AVAILABLE';
+    // Sin mínimo configurado (0) nunca hay stock bajo; consistente con el backend.
+    return product.minStock > 0 && product.available <= product.minStock ? 'LOW' : 'AVAILABLE';
+  }
+
+  /** Unidad de control tal como la muestra el selector (UNIDAD → Unidad); '—' si no hay. */
+  protected unitOf(product: Product): string {
+    return product.controlUnit?.trim() ? normalizeControlUnit(product.controlUnit) : '—';
   }
 
   protected stockStateLabel(product: Product): string {
@@ -130,7 +137,7 @@ export class MenuPage implements OnInit {
 
   /** "copa(s)" bajo la existencia y el mínimo, como la demo; vacío si el producto no tiene unidad. */
   protected unitLabel(product: Product): string {
-    return product.controlUnit ? `${product.controlUnit.toLowerCase()}(s)` : '';
+    return product.controlUnit?.trim() ? `${normalizeControlUnit(product.controlUnit).toLowerCase()}(s)` : '';
   }
 
   protected selectInventoryProduct(product: Product): void {

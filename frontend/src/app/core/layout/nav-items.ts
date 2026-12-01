@@ -10,6 +10,8 @@ export interface NavItem {
   readonly roles: readonly Role[];
   /** Etiqueta específica por rol (p. ej. "Mis cuentas" para el mesero). */
   readonly labelByRole?: Partial<Record<Role, string>>;
+  /** Resalta solo con coincidencia exacta de la ruta (cuando otra entrada cuelga de ella). */
+  readonly exact?: boolean;
 }
 
 /** HU-34 (D59): accesos fijos en la barra móvil; el resto va en la hoja "Más" (solo si el rol tiene más de SLOTS + 1). */
@@ -27,7 +29,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   { path: 'pedidos', label: 'Pedidos', icon: 'orders', title: 'Pedidos', roles: ['ADMIN', 'CASHIER'] },
   { path: 'caja', label: 'Caja', icon: 'cash', title: 'Caja', roles: ['ADMIN', 'CASHIER'] },
-  { path: 'arqueo', label: 'Arqueo de caja', icon: 'cash', title: 'Arqueo de caja', roles: ['ADMIN'] },
+  { path: 'arqueo', label: 'Arqueo de caja', icon: 'cash', title: 'Arqueo de caja', roles: ['ADMIN'], exact: true },
+  {
+    path: 'arqueo/historial',
+    label: 'Historial de caja',
+    icon: 'cash',
+    title: 'Historial de caja',
+    roles: ['ADMIN'],
+  },
   { path: 'menu', label: 'Menú', icon: 'menu', title: 'Menú y productos', roles: ['ADMIN'] },
   { path: 'inventario', label: 'Inventario', icon: 'inventory', title: 'Inventario', roles: ['ADMIN'] },
   { path: 'informes', label: 'Informes', icon: 'reports', title: 'Informes', roles: ['ADMIN'] },

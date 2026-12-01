@@ -7,7 +7,7 @@ import { businessToday, formatBusinessDateTime, formatIsoDate } from '../../shar
 import { downloadBlob } from '../../shared/files/download-file';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { billHtml } from '../billing/bill-ticket';
-import { PAYMENT_METHOD_LABELS } from '../billing/billing.model';
+import { paymentMethodLabel } from '../billing/payment-method';
 import { BillingService } from '../billing/billing.service';
 import { MonthlyReport, ReportQuery } from './report.model';
 import { CsvKind, ReportsService } from './reports.service';
@@ -114,7 +114,7 @@ export class ReportsPage {
     { kind: 'movements', label: 'Exportar movimientos (CSV)' },
     { kind: 'cash', label: 'Exportar caja (CSV)' },
   ];
-  protected readonly methodLabels = PAYMENT_METHOD_LABELS;
+  protected readonly methodLabel = paymentMethodLabel;
   protected readonly formatTime = formatBusinessDateTime;
   protected readonly noTop = NO_TOP;
   protected readonly noBills = NO_BILLS;

@@ -15,7 +15,7 @@
     <p class="muted">Cargando facturas…</p>
   } @else {
     <div class="table-wrap">
-      <table>
+      <table class="fit-actions">
         <thead>
           <tr>
             <th scope="col">Número</th>
@@ -24,7 +24,7 @@
             <th scope="col">Cliente</th>
             <th scope="col">Medio de pago</th>
             <th scope="col">Total</th>
-            <th scope="col"><span class="sr-only">Imprimir</span></th>
+            <th scope="col" class="col-actions"><span class="sr-only">Imprimir</span></th>
           </tr>
         </thead>
         <tbody>
@@ -36,11 +36,11 @@
               <td>{{ hourOf(b.createdAt) }}</td>
               <td>{{ b.accountLabel }}</td>
               <td>{{ b.customerName || finalConsumer }}</td>
-              <td>{{ methodLabels[b.paymentMethod] }}</td>
+              <td>{{ methodLabel(b.paymentMethod, b.legacyTransfer) }}</td>
               <td class="bill-total">
                 <strong>{{ b.total | cop }}</strong>
               </td>
-              <td>
+              <td class="col-actions">
                 <button
                   type="button"
                   class="btn small"

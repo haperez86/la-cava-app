@@ -183,8 +183,10 @@ public class ProductService {
                 : data.purchaseCost() == null ? null
                         : data.purchaseCost().setScale(2, RoundingMode.UNNECESSARY);
         String supplier = data.supplier() == null && existing ? product.getSupplier() : trimToNull(data.supplier());
+        // S17: on update a missing minStock keeps the stored value (the Menu form does not send it); on create, 0 = no minimum.
+        int minStock = data.minStock() != null ? data.minStock() : existing ? product.getMinStock() : 0;
         product.update(data.name().trim(), category, data.price().setScale(2, RoundingMode.UNNECESSARY),
-                trimToNull(data.description()), trimToNull(data.icon()), data.minStock() == null ? 0 : data.minStock(),
+                trimToNull(data.description()), trimToNull(data.icon()), minStock,
                 controlUnit == null ? existing ? product.getControlUnit() : "UNIDAD" : controlUnit, presentation,
                 purchaseCost, supplier, seasonName, seasonName == null ? null : data.seasonUntil(), clock.instant());
     }

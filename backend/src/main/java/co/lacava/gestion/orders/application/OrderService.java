@@ -18,6 +18,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import co.lacava.gestion.cash.application.CashService;
 import co.lacava.gestion.inventory.application.InsufficientStockException;
 import co.lacava.gestion.inventory.application.InventoryService;
 import co.lacava.gestion.inventory.application.LotAllocation;
@@ -91,13 +92,15 @@ public class OrderService {
     private final TablePassService passes;
     private final OrderViews views;
     private final Clock clock;
+    private final CashService cash;
     private final ApplicationEventPublisher events;
     private final NotificationService notifications;
 
     public OrderService(CustomerOrderRepository orders, OrderItemRepository items, OrderItemLotRepository itemLots,
             DiningTableRepository tables, AppUserRepository users, ProductRepository products,
             InventoryService inventory, TablePassService passes, OrderViews views, Clock clock,
-            ApplicationEventPublisher events, NotificationService notifications) {
+            ApplicationEventPublisher events, NotificationService notifications, CashService cash) {
+        this.cash = cash;
         this.events = events;
         this.notifications = notifications;
         this.orders = orders;
@@ -127,16 +130,23 @@ public class OrderService {
     @Transactional
     public OrderView create(NewOrder request, long actorId, Role actorRole) {
         Normalized data = validate(request, actorRole);
+        // Orden único de bloqueos (S16): consultivo de pedidos (COMPARTIDO aquí; exclusivo en abrir/cerrar caja) → turno de
+        // caja (exclusivo en cobro/cierre/movimiento/conteo) → dining_table → pedidos abiertos → producto → lotes. El
+        // consultivo va primero y antes de asignar createdAt: el cierre espera a este pedido y uno posterior ya no
+        // encuentra turno abierto, aunque no haya turno abierto al empezar.
+        cash.lockOrdersShared();
+        // Después se bloquea la mesa/cuenta: así un cobro simultáneo no deja un pedido sobre una cuenta cobrada.
         DiningTable table;
         long waiterId;
         if (actorRole == Role.WAITER) {
-            table = tables.findById(data.tableId)
+            table = tables.findByIdForUpdate(data.tableId)
                     .filter(t -> t.isTab() || passes.verify(request.tableCode(), t, actorId))
                     .orElseThrow(() -> new BusinessException(HttpStatus.FORBIDDEN, SCAN_AGAIN));
             waiterId = actorId;
         } else if (actorRole == Role.ADMIN || actorRole == Role.CASHIER) {
             waiterId = activeWaiter(request.waiterId()).getId();
-            table = tables.findById(data.tableId).orElseThrow(() -> BusinessException.notFound(TABLE_NOT_FOUND));
+            table = tables.findByIdForUpdate(data.tableId)
+                    .orElseThrow(() -> BusinessException.notFound(TABLE_NOT_FOUND));
             if (!table.isActive()) {
                 throw BusinessException.rule("La mesa " + table.displayNumber() + " está inactiva.");
             }
@@ -203,7 +213,12 @@ public class OrderService {
         if (trimmed.length() > CANCEL_REASON_MAX) {
             throw new InvalidFieldsException(List.of(new FieldError("reason", CANCEL_REASON_TOO_LONG)));
         }
-        CustomerOrder order = orders.findById(id).orElseThrow(() -> BusinessException.notFound(ORDER_NOT_FOUND));
+        // Mismo orden único: consultivo de pedidos (compartido) → pedido. Cancelar cambia las cuentas abiertas, así que
+        // abrir/cerrar caja debe esperarlo (S16).
+        cash.lockOrdersShared();
+        // Bloquea la fila antes de validar el estado: serializa cancelar vs cobrar y cancelar vs cancelar.
+        CustomerOrder order = orders.findByIdForUpdate(id)
+                .orElseThrow(() -> BusinessException.notFound(ORDER_NOT_FOUND));
         if (order.getStatus() != OrderStatus.PENDING) {
             throw BusinessException.conflict(ONLY_PENDING_CANCELLABLE);
         }

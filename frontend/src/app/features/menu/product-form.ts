@@ -14,6 +14,7 @@ import {
 import { problemMessage, problemOf } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { businessToday } from '../../shared/dates/business-date';
+import { CONTROL_UNITS, normalizeControlUnit } from './control-unit';
 import { Category, CreateProductRequest, Product, ProductRequest } from './product.model';
 import { ProductsService } from './products.service';
 
@@ -33,7 +34,8 @@ interface ProductFormModel {
   purchaseCost: number | null;
   supplier: string;
   description: string;
-  minStock: number;
+  /** null = vacío (sin mínimo). */
+  minStock: number | null;
   seasonName: string;
   seasonUntil: string;
   lotQuantity: number;
@@ -49,7 +51,7 @@ const EMPTY_MODEL: ProductFormModel = {
   purchaseCost: null,
   supplier: '',
   description: '',
-  minStock: 5,
+  minStock: null,
   seasonName: '',
   seasonUntil: '',
   lotQuantity: 0,
@@ -59,12 +61,12 @@ const EMPTY_MODEL: ProductFormModel = {
 const hasText = (value: string) => value.trim() !== '';
 /** Un input numérico vacío deja NaN en el modelo: se trata como "sin valor". */
 const hasQuantity = (value: number) => Number.isFinite(value) && value > 0;
+const hasMinStock = (value: number | null): value is number => value !== null && Number.isFinite(value);
 
 /** Longitudes máximas de docs/02-modelo-datos.md (product). */
 export const MAX_LENGTHS = { name: 60, description: 120, seasonName: 40 } as const;
 export const PRICE_REQUIRED = 'Ingresa un precio mayor que cero.';
 const maxLengthMessage = (max: number) => `Máximo ${max} caracteres.`;
-const CONTROL_UNITS = ['Unidad', 'Paquete', 'Gramo', 'Kilogramo', 'Mililitro', 'Litro', 'Botella'] as const;
 
 /**
  * Formulario de alta y edición de productos (LCV-HU-02). Con `product` edita; sin él crea y además
@@ -85,6 +87,8 @@ export class ProductForm implements OnInit {
   /** Producto a editar; null para crear uno nuevo. */
   readonly product = input<Product | null>(null);
   readonly categories = input<readonly Category[]>([]);
+  /** S17: «Stock mínimo» solo se muestra y se envía desde Inventario; el Menú no lo toca. */
+  readonly inventoryMode = input(false);
   readonly saved = output<Product>();
   readonly cancelled = output<void>();
 
@@ -93,7 +97,8 @@ export class ProductForm implements OnInit {
   /** HU-23 CA2: secciones desplegables, cerradas por defecto. */
   protected readonly seasonOpen = signal(false);
   protected readonly lotOpen = signal(false);
-  protected readonly controlUnits = CONTROL_UNITS;
+  /** Opciones canónicas más, si el producto trae una unidad desconocida (p. ej. «Copa»), esa misma para no perderla. */
+  protected readonly controlUnits = signal<readonly string[]>(CONTROL_UNITS);
 
   protected readonly model = signal<ProductFormModel>({ ...EMPTY_MODEL });
   protected readonly productForm = form(this.model, (p) => {
@@ -105,15 +110,15 @@ export class ProductForm implements OnInit {
     maxLength(p.seasonName, MAX_LENGTHS.seasonName, { message: maxLengthMessage(MAX_LENGTHS.seasonName) });
     // Precio > 0 (especificación §2); 0 inicial o vacío (NaN) cuentan como faltante.
     validate(p.price, ({ value }) => (hasQuantity(value()) ? null : { kind: 'price', message: PRICE_REQUIRED }));
-    validate(p.minStock, ({ value }) =>
-      Number.isFinite(value()) ? null : { kind: 'required', message: 'Ingresa el stock mínimo.' },
-    );
-    min(p.minStock, 0, { message: 'El stock mínimo no puede ser negativo.' });
-    validate(p.minStock, ({ value }) =>
-      Number.isFinite(value()) && !Number.isInteger(value())
-        ? { kind: 'integer', message: 'El stock mínimo debe ser un número entero.' }
-        : null,
-    );
+    // S17: el mínimo es opcional y solo existe en Inventario; vacío = sin mínimo.
+    validate(p.minStock, ({ value }) => {
+      const stock = value();
+      if (!this.inventoryMode() || !hasMinStock(stock)) return null;
+      if (stock < 0) return { kind: 'min', message: 'El stock mínimo no puede ser negativo.' };
+      return Number.isInteger(stock)
+        ? null
+        : { kind: 'integer', message: 'El stock mínimo debe ser un número entero.' };
+    });
     validate(p.purchaseCost, ({ value }) => {
       const cost = value();
       return cost !== null && Number.isFinite(cost) && cost < 0
@@ -159,17 +164,22 @@ export class ProductForm implements OnInit {
   ngOnInit(): void {
     const product = this.product();
     if (product) {
+      const controlUnit = normalizeControlUnit(product.controlUnit);
+      if (!CONTROL_UNITS.some((unit) => unit === controlUnit)) {
+        this.controlUnits.set([...CONTROL_UNITS, controlUnit]);
+      }
       this.model.set({
         ...EMPTY_MODEL,
         name: product.name,
         categoryId: String(product.categoryId),
         price: product.price,
-        controlUnit: product.controlUnit || 'Unidad',
+        controlUnit,
         purchasePresentation: product.purchasePresentation ?? '',
         purchaseCost: product.purchaseCost ?? null,
         supplier: product.supplier ?? '',
         description: product.description ?? '',
-        minStock: product.minStock,
+        // 0 = sin mínimo: se muestra vacío.
+        minStock: product.minStock > 0 ? product.minStock : null,
         seasonName: product.seasonName ?? '',
         seasonUntil: product.seasonUntil ?? '',
       });
@@ -223,13 +233,14 @@ export class ProductForm implements OnInit {
       name: m.name.trim(),
       categoryId: Number(m.categoryId),
       price: m.price,
-      controlUnit: m.controlUnit,
+      controlUnit: normalizeControlUnit(m.controlUnit),
       purchasePresentation: m.purchasePresentation.trim(),
       purchaseCost: m.purchaseCost !== null && Number.isFinite(m.purchaseCost) ? m.purchaseCost : null,
       supplier: m.supplier.trim(),
       description: m.description.trim(),
       ...(icon ? { icon } : {}),
-      minStock: m.minStock,
+      // Inventario: vacío = sin mínimo = 0. Menú: no se envía y el backend conserva el valor guardado.
+      ...(this.inventoryMode() ? { minStock: hasMinStock(m.minStock) ? m.minStock : 0 } : {}),
       seasonName: seasonName || null,
       seasonUntil: seasonName ? m.seasonUntil : null,
     };

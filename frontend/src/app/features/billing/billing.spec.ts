@@ -204,6 +204,24 @@ describe('OpenAccounts (LCV-HU-17)', () => {
     await flush();
   });
 
+  it('S7 (Fase 1) the payment sends an Idempotency-Key and reuses it when the same payment is retried after a network error', async () => {
+    await openDialog();
+    await click('[data-testid="confirm-pay"]');
+    const first = http.expectOne(payUrl(ACCOUNT.tableId));
+    const key = first.request.headers.get('Idempotency-Key');
+    expect(key).toMatch(/^[0-9a-f-]{36}$/);
+    first.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+    await flush();
+
+    await click('[data-testid="confirm-pay"]');
+    const retry = http.expectOne(payUrl(ACCOUNT.tableId));
+    expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+    retry.flush(BILL);
+    await flush();
+    http.expectOne(OPEN_ACCOUNTS_URL).flush([]);
+    await flush();
+  });
+
   it('CA2 (HU-33) "Ver detalle completo" is offered next to "Cobrar cuenta" on every account', async () => {
     await create([ACCOUNT, { ...ACCOUNT, tableId: 8, tableNumber: 4 }]);
 
@@ -460,6 +478,100 @@ describe('OpenAccounts (LCV-HU-17)', () => {
     const withReference = billHtml({ ...BILL, paymentMethod: 'TRANSFER', transferReference: 'TRF-<1>' });
     expect(withReference).toContain('Referencia transferencia: TRF-&lt;1&gt;');
     expect(billHtml(BILL)).not.toContain('Referencia transferencia');
+  });
+
+  it('S1 the payment method select offers Efectivo, Nequi, Daviplata, Transferencia and Datáfono, in that order', async () => {
+    await openDialog();
+
+    const options = Array.from(root.querySelectorAll('#pay-method option')).map((o) => o.textContent?.trim());
+    expect(options).toEqual(['Efectivo', 'Nequi', 'Daviplata', 'Transferencia', 'Datáfono']);
+  });
+
+  it('S1 Nequi and Daviplata require a reference (own message), hide the cash and approval fields and send it trimmed', async () => {
+    await openDialog();
+
+    for (const [method, name] of [
+      ['NEQUI', 'Nequi'],
+      ['DAVIPLATA', 'Daviplata'],
+    ] as const) {
+      await select('#pay-method', method);
+      expect($('#pay-reference')).not.toBeNull();
+      expect($('#pay-received')).toBeNull();
+      expect($('#pay-approval')).toBeNull();
+      expect(text('label[for="pay-reference"]')).toBe(`Referencia del pago de ${name} *`);
+
+      await type('#pay-reference', '');
+      await click('[data-testid="confirm-pay"]');
+      expect(text('[data-testid="error-reference"]')).toBe(`Indica la referencia del pago de ${name}.`);
+      http.expectNone(payUrl(7));
+
+      await type('#pay-reference', 'R'.repeat(TRANSFER_REFERENCE_MAX_LENGTH + 1));
+      await click('[data-testid="confirm-pay"]');
+      expect(text('[data-testid="error-reference"]')).toContain(String(TRANSFER_REFERENCE_MAX_LENGTH));
+      http.expectNone(payUrl(7));
+    }
+
+    await select('#pay-method', 'NEQUI');
+    await type('#pay-reference', '  NQ-123 ');
+    await click('[data-testid="confirm-pay"]');
+    const request = http.expectOne(payUrl(7));
+    expect(request.request.body).toEqual({ paymentMethod: 'NEQUI', transferReference: 'NQ-123' });
+    request.flush({
+      ...BILL,
+      paymentMethod: 'NEQUI',
+      receivedAmount: null,
+      changeAmount: null,
+      transferReference: 'NQ-123',
+    });
+    await flush();
+    http.expectOne(OPEN_ACCOUNTS_URL).flush([]);
+    await flush();
+
+    expect(text('[data-testid="paid-method"]')).toBe('Nequi');
+    expect(text('[data-testid="paid-reference"]')).toBe('NQ-123');
+  });
+
+  it('S1 paying with Daviplata sends the reference and the receipt names the method', async () => {
+    await openDialog();
+    await select('#pay-method', 'DAVIPLATA');
+    await type('#pay-reference', 'DV-9');
+
+    await click('[data-testid="confirm-pay"]');
+    const request = http.expectOne(payUrl(7));
+    expect(request.request.body).toEqual({ paymentMethod: 'DAVIPLATA', transferReference: 'DV-9' });
+    request.flush({ ...BILL, paymentMethod: 'DAVIPLATA', receivedAmount: null, changeAmount: null, transferReference: 'DV-9' });
+    await flush();
+    http.expectOne(OPEN_ACCOUNTS_URL).flush([]);
+    await flush();
+
+    expect(text('[data-testid="paid-method"]')).toBe('Daviplata');
+  });
+
+  it('S1/S14 the 80 mm ticket names Nequi, Daviplata, Transferencia and Transferencia sin especificar with their reference', () => {
+    const nequi = billHtml({ ...BILL, paymentMethod: 'NEQUI', transferReference: 'NQ-1' });
+    expect(nequi).toContain('Medio de pago: Nequi');
+    expect(nequi).toContain('Referencia Nequi: NQ-1');
+    const daviplata = billHtml({ ...BILL, paymentMethod: 'DAVIPLATA', transferReference: 'DV-1' });
+    expect(daviplata).toContain('Medio de pago: Daviplata');
+    expect(daviplata).toContain('Referencia Daviplata: DV-1');
+    const transfer = billHtml({ ...BILL, paymentMethod: 'TRANSFER', legacyTransfer: false, transferReference: 'T-1' });
+    expect(transfer).toContain('Medio de pago: Transferencia<');
+    const legacy = billHtml({ ...BILL, paymentMethod: 'TRANSFER', legacyTransfer: true, transferReference: 'T-0' });
+    expect(legacy).toContain('Medio de pago: Transferencia sin especificar');
+    expect(legacy).toContain('Referencia transferencia: T-0');
+  });
+
+  it('S14 the receipt of a historical TRANSFER shows "Transferencia sin especificar"', async () => {
+    await payAndOpenReceipt({
+      ...BILL,
+      paymentMethod: 'TRANSFER',
+      legacyTransfer: true,
+      receivedAmount: null,
+      changeAmount: null,
+      transferReference: 'T-0',
+    });
+
+    expect(text('[data-testid="paid-method"]')).toBe('Transferencia sin especificar');
   });
 
   it('HU-18 CA1 a printing failure shows an error toast', async () => {

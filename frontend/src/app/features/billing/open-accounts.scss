@@ -53,11 +53,27 @@
   border-radius: var(--radius-card);
   padding: 16px;
   min-width: 0;
-  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+}
+
+.account-items {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+// Pie anclado abajo: el total y los botones quedan alineados entre tarjetas de distinta altura.
+.account-foot {
+  margin-top: auto;
+}
+
+.account-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
 
   .btn {
     width: 100%;
-    margin-top: 10px;
   }
 }
 
@@ -81,17 +97,31 @@
 }
 
 .order-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: start;
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
 }
 
+.order-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.price {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
 .total-line {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: baseline;
   padding: 12px 0 4px;
   font-weight: 700;
   font-size: 17px;

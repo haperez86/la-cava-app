@@ -4,7 +4,8 @@ import { ToastService } from '../../core/notifications/toast.service';
 import { HtmlPrinter, PRINT_ERROR } from '../../core/print/print-html';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { billHtml } from './bill-ticket';
-import { Bill, PAYMENT_METHOD_LABELS } from './billing.model';
+import { Bill } from './billing.model';
+import { paymentMethodLabel } from './payment-method';
 
 /**
  * "Pago registrado" tras cobrar (LCV-HU-18 CA1, D47): resumen de la factura con "Imprimir factura", que imprime la
@@ -24,7 +25,7 @@ export class PaymentDone {
   readonly bill = input.required<Bill>();
   readonly closed = output<void>();
 
-  protected readonly methodLabels = PAYMENT_METHOD_LABELS;
+  protected readonly methodLabel = paymentMethodLabel;
   protected readonly printing = signal(false);
 
   protected async print(): Promise<void> {

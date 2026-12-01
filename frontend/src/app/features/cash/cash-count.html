@@ -47,59 +47,41 @@
   </div>
 
   <div class="recon" data-testid="reconciliation">
-    <h4 class="recon-title">Conciliación de datáfono y transferencias</h4>
+    <h4 class="recon-title">Conciliación de medios de pago digitales</h4>
     <p class="muted">
-      Digita lo que reporta el datáfono (cierre de lote) y el banco (transferencias). El esperado sale de las facturas
-      del turno.
+      Digita lo que reporta el datáfono (cierre de lote), el banco (transferencias), Nequi y Daviplata. El esperado sale
+      de las facturas del turno; las transferencias sin especificar son las cobradas antes de separar Nequi y Daviplata.
     </p>
-    @for (row of rows(); track row.method) {
-      <div class="recon-row" [attr.data-testid]="'recon-' + row.method">
+    @for (row of rows(); track row.key) {
+      <div class="recon-row" [attr.data-testid]="'recon-' + row.key">
         <div class="field">
-          @if (row.method === 'CARD') {
-            <label for="reported-card">Reportado datáfono</label>
-            <input
-              id="reported-card"
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              placeholder="Sin reportar"
-              data-testid="reported-card"
-              [formField]="countForm.cardReported"
-              [attr.aria-invalid]="countForm.cardReported().touched() && countForm.cardReported().invalid()"
-            />
-            @if (countForm.cardReported().touched() && countForm.cardReported().errors().length) {
-              <p class="field-error" data-testid="error-reported-card">
-                {{ countForm.cardReported().errors()[0].message }}
-              </p>
-            }
-          } @else {
-            <label for="reported-transfer">Reportado transferencias</label>
-            <input
-              id="reported-transfer"
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              placeholder="Sin reportar"
-              data-testid="reported-transfer"
-              [formField]="countForm.transferReported"
-              [attr.aria-invalid]="countForm.transferReported().touched() && countForm.transferReported().invalid()"
-            />
-            @if (countForm.transferReported().touched() && countForm.transferReported().errors().length) {
-              <p class="field-error" data-testid="error-reported-transfer">
-                {{ countForm.transferReported().errors()[0].message }}
-              </p>
-            }
+          @let field = fieldOf(row.key);
+          <label [for]="'reported-' + row.slug">Reportado {{ row.noun }}</label>
+          <input
+            [id]="'reported-' + row.slug"
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            placeholder="Sin reportar"
+            [attr.data-testid]="'reported-' + row.slug"
+            [formField]="field"
+            [attr.aria-invalid]="field().touched() && field().invalid()"
+          />
+          @if (field().touched() && field().errors().length) {
+            <p class="field-error" [attr.data-testid]="'error-reported-' + row.slug">
+              {{ field().errors()[0].message }}
+            </p>
           }
         </div>
         <dl class="recon-figures">
           <div>
             <dt>Esperado ({{ row.billsCount }} {{ row.billsCount === 1 ? 'factura' : 'facturas' }})</dt>
-            <dd [attr.data-testid]="'recon-expected-' + row.method">{{ row.expected | cop }}</dd>
+            <dd [attr.data-testid]="'recon-expected-' + row.key">{{ row.expected | cop }}</dd>
           </div>
           <div>
             <dt>Diferencia</dt>
             <dd
-              [attr.data-testid]="'recon-difference-' + row.method"
+              [attr.data-testid]="'recon-difference-' + row.key"
               [class.is-short]="row.status === 'SHORT'"
               [class.is-over]="row.status === 'OVER'"
               [class.is-exact]="row.status === 'EXACT'"
@@ -112,7 +94,7 @@
             <dd>
               <span
                 class="pill"
-                [attr.data-testid]="'recon-status-' + row.method"
+                [attr.data-testid]="'recon-status-' + row.key"
                 [class.danger]="row.status === 'SHORT'"
                 [class.busy]="row.status === 'OVER'"
                 [class.ready]="row.status === 'PENDING'"
@@ -125,30 +107,73 @@
         <button
           type="button"
           class="btn small"
-          [attr.data-testid]="'view-bills-' + row.method"
+          [attr.data-testid]="'view-bills-' + row.key"
           [disabled]="row.billsCount === 0"
-          [attr.aria-expanded]="viewingBills() === row.method"
-          (click)="toggleBills(row.method)"
+          [attr.aria-expanded]="viewingBills() === row.key"
+          (click)="toggleBills(row.key)"
         >
-          {{ viewingBills() === row.method ? 'Ocultar facturas' : 'Ver facturas' }}
+          {{ viewingBills() === row.key ? 'Ocultar facturas' : 'Ver facturas' }}
         </button>
       </div>
     }
     @if (viewingBills(); as method) {
       <app-reconciliation-bills
         [sessionId]="session().id"
-        [method]="method"
+        [method]="methodOf(method)"
+        [legacy]="legacyOf(method)"
         [label]="labelOf(method)"
         (closed)="viewingBills.set(null)"
       />
     }
   </div>
 
+  <div class="field observations">
+    <label for="count-observations">Observaciones del arqueo (opcional)</label>
+    <textarea
+      id="count-observations"
+      rows="3"
+      autocomplete="off"
+      placeholder="Ej. Faltó una moneda de 500; se verificó con la cámara."
+      data-testid="count-observations"
+      [formField]="countForm.observations"
+      [attr.aria-invalid]="countForm.observations().invalid()"
+    ></textarea>
+    @if (countForm.observations().invalid()) {
+      <p class="field-error" data-testid="error-observations">{{ countForm.observations().errors()[0].message }}</p>
+    }
+    <small class="muted">{{ model().observations.trim().length }}/{{ observationsMax }}</small>
+  </div>
+
+  @if (session().countStale) {
+    <div class="stale" role="alert" data-testid="count-stale">
+      <strong>Hubo movimientos después de guardar el conteo.</strong>
+      <p>
+        Revisa lo esperado y pulsa «Guardar conteo» para reconfirmar el arqueo. Hasta entonces no se puede cerrar la
+        caja.
+      </p>
+      @if (session().staleChanges?.length) {
+        <ul>
+          @for (change of session().staleChanges; track change.key) {
+            <li data-testid="stale-change">
+              {{ change.label }}: antes {{ change.before | cop }}, ahora {{ change.now | cop }}
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  }
+
   <div class="actions">
     <button type="button" class="btn" data-testid="save-count" [disabled]="busy()" (click)="onSave()">
       Guardar conteo
     </button>
-    <button type="button" class="btn gold" data-testid="close-shift" [disabled]="busy()" (click)="onClose()">
+    <button
+      type="button"
+      class="btn gold"
+      data-testid="close-shift"
+      [disabled]="busy() || session().countStale === true"
+      (click)="onClose()"
+    >
       Realizar cierre de caja
     </button>
   </div>

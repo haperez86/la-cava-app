@@ -22,7 +22,7 @@
         <label for="pay-method">Medio de pago</label>
         <select id="pay-method" [formField]="payForm.method">
           @for (m of methods; track m) {
-            <option [value]="m">{{ methodLabels[m] }}</option>
+            <option [value]="m">{{ methodLabel(m) }}</option>
           }
         </select>
       </div>
@@ -59,9 +59,9 @@
         </div>
       }
 
-      @if (isTransfer()) {
+      @if (needsReference()) {
         <div class="field">
-          <label for="pay-reference">Referencia de la transferencia *</label>
+          <label for="pay-reference">{{ referenceLabel() }}</label>
           <input
             id="pay-reference"
             placeholder="Ej. TRF-20261128-0457"

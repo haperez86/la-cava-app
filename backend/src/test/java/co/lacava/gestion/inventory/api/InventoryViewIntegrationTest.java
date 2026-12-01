@@ -440,6 +440,25 @@ class InventoryViewIntegrationTest extends IntegrationTest {
         assertThat(row(inactivePage, "Producto retirado").get("active").asBoolean()).isFalse();
     }
 
+    @Test
+    @DisplayName("S17 sin mínimo configurado (0) no hay estado LOW ni cuenta en lowStock; con mínimo 5 y 3 disponibles sí")
+    void s17NoMinimumNeverLow() throws Exception {
+        lot(product("Sin minimo", "Vinos", 0, null, null), 1, TODAY.plusDays(30));
+        lot(product("Sin minimo dos", "Vinos", 0, null, null), 2, TODAY.plusDays(30));
+
+        as(Role.ADMIN, get(SUMMARY)).andExpect(status().isOk()).andExpect(jsonPath("$.lowStock").value(0));
+        assertThat(page(INVENTORY + "?state=LOW").get("totalElements").asInt()).isZero();
+        JsonNode rows = page(INVENTORY + "?size=50");
+        assertThat(row(rows, "Sin minimo").get("state").asString()).isNotEqualTo("LOW");
+        assertThat(row(rows, "Sin minimo dos").get("state").asString()).isNotEqualTo("LOW");
+
+        // Contraste: con un mínimo configurado (5) y 3 disponibles sí es LOW.
+        lot(product("Con minimo", "Vinos", 5, null, null), 3, TODAY.plusDays(30));
+        as(Role.ADMIN, get(SUMMARY)).andExpect(jsonPath("$.lowStock").value(1));
+        assertThat(names(page(INVENTORY + "?state=LOW"))).containsExactly("Con minimo");
+        assertThat(row(page(INVENTORY + "?size=50"), "Con minimo").get("state").asString()).isEqualTo("LOW");
+    }
+
     @ParameterizedTest(name = "{0} en {1} → 403")
     @CsvSource({
             "CASHIER, /api/v1/inventory", "WAITER, /api/v1/inventory", "KITCHEN, /api/v1/inventory",

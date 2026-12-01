@@ -52,6 +52,7 @@ public class BillingService {
     public static final String APPROVAL_REQUIRED = "Indica el código de aprobación del datáfono.";
     public static final String APPROVAL_TOO_LONG = "El código de aprobación admite máximo 40 caracteres.";
     public static final String TRANSFER_REFERENCE_REQUIRED = "Indica la referencia de la transferencia.";
+    public static final String REFERENCE_REQUIRED = "Indica la referencia del pago de %s.";
     public static final String TRANSFER_REFERENCE_TOO_LONG = "La referencia de la transferencia admite máximo 40 caracteres.";
     public static final String NAME_TOO_LONG = "El nombre admite máximo 80 caracteres.";
     public static final String DOC_TOO_LONG = "El documento admite máximo 20 caracteres.";
@@ -119,7 +120,10 @@ public class BillingService {
      */
     @Transactional
     public BillView pay(long tableId, PayCommand command, long cashierId) {
+        // Orden único de bloqueos (S16): turno de caja (exclusivo aquí; no toma el consultivo de pedidos, que va antes en crear/cancelar/abrir/cerrar) → dining_table →
+        // pedidos abiertos (→ producto → lotes al crear). Nunca se promueve un bloqueo compartido a exclusivo.
         long sessionId = cash.lockOpenSessionId();
+        DiningTable account = tables.findByIdForUpdate(tableId).orElse(null);
         List<OrderView> open = orderService.lockOpenOrders(tableId);
         if (open.isEmpty()) {
             throw BusinessException.conflict(NO_ORDERS);
@@ -134,7 +138,9 @@ public class BillingService {
                 payment.customerName(), payment.customerDoc(), payment.customerEmail(), now));
         orderService.closeOrders(open.stream().map(OrderView::id).toList(), bill.getId());
         // HU-35 CA5: la cuenta de cliente se cierra en la misma transacción del cobro y deja de listarse.
-        tables.findById(tableId).filter(DiningTable::isTab).ifPresent(tab -> tab.close(now));
+        if (account != null && account.isTab()) {
+            account.close(now);
+        }
         billLines.saveAll(lines.stream()
                 .map(l -> new BillLine(bill.getId(), l.productId(), l.productName(), l.unitPrice(), l.quantity(),
                         l.subtotal()))
@@ -143,8 +149,8 @@ public class BillingService {
         AppUser cashier = users.findById(cashierId)
                 .orElseThrow(() -> BusinessException.unauthorized("El usuario de la sesión no existe."));
         return new BillView(bill.getId(), bill.getNumber(), tableId, open.getFirst().tableNumber(),
-                bill.getPaymentMethod(), bill.getApprovalCode(), bill.getTransferReference(), bill.getReceivedAmount(),
-                bill.getChangeAmount(), total, bill.getCustomerName(), bill.getCustomerDoc(), bill.getCustomerEmail(),
+                bill.getPaymentMethod(), bill.isLegacyTransfer(), bill.getApprovalCode(), bill.getTransferReference(),
+                bill.getReceivedAmount(), bill.getChangeAmount(), total, bill.getCustomerName(), bill.getCustomerDoc(), bill.getCustomerEmail(),
                 cashier.getFullName(), now, lines,
                 open.stream().map(OrderView::waiterName).distinct().toList(), business,
                 open.getFirst().accountLabel());
@@ -171,7 +177,7 @@ public class BillingService {
                 .stream().collect(Collectors.toMap(DiningTable::getId, t -> t));
         return found.stream()
                 .map(b -> new BillSummary(b.getNumber(), numberOf(accounts.get(b.getTableId())),
-                        b.getPaymentMethod(), b.getTotal(), cashiers.get(b.getCashierId()), b.getCustomerName(),
+                        b.getPaymentMethod(), b.isLegacyTransfer(), b.getTotal(), cashiers.get(b.getCashierId()), b.getCustomerName(),
                         b.getCreatedAt(), labelOf(accounts.get(b.getTableId()))))
                 .toList();
     }
@@ -189,7 +195,7 @@ public class BillingService {
         DiningTable account = tables.findById(bill.getTableId()).orElse(null);
         int tableNumber = billed.isEmpty() ? numberOf(account) : billed.getFirst().tableNumber();
         return new BillView(bill.getId(), bill.getNumber(), bill.getTableId(), tableNumber, bill.getPaymentMethod(),
-                bill.getApprovalCode(), bill.getTransferReference(), bill.getReceivedAmount(), bill.getChangeAmount(),
+                bill.isLegacyTransfer(), bill.getApprovalCode(), bill.getTransferReference(), bill.getReceivedAmount(), bill.getChangeAmount(),
                 bill.getTotal(), bill.getCustomerName(), bill.getCustomerDoc(), bill.getCustomerEmail(), cashier, bill.getCreatedAt(),
                 lines, billed.stream().map(OrderView::waiterName).distinct().toList(), business, labelOf(account));
     }
@@ -270,11 +276,13 @@ public class BillingService {
             } else if (approval.length() > 40) {
                 errors.add(new FieldError("approvalCode", APPROVAL_TOO_LONG));
             }
-        } else if (method == PaymentMethod.TRANSFER) {
-            // CA1 de HU-32 (D55): la referencia bancaria es obligatoria y queda en la factura.
+        } else if (method != null && method.requiresReference()) {
+            // CA1 de HU-32 (D55): la referencia bancaria es obligatoria y queda en la factura. NEQUI y DAVIPLATA
+            // (S1) se registran igual que TRANSFER: referencia obligatoria, sin código de aprobación (supuesto).
             transferReference = blankToNull(command.transferReference());
             if (transferReference == null) {
-                errors.add(new FieldError("transferReference", TRANSFER_REFERENCE_REQUIRED));
+                errors.add(new FieldError("transferReference", method == PaymentMethod.TRANSFER
+                        ? TRANSFER_REFERENCE_REQUIRED : REFERENCE_REQUIRED.formatted(method.label(false))));
             } else if (transferReference.length() > 40) {
                 errors.add(new FieldError("transferReference", TRANSFER_REFERENCE_TOO_LONG));
             }

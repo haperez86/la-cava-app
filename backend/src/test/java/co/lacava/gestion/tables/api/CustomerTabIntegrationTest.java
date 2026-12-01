@@ -80,7 +80,8 @@ class CustomerTabIntegrationTest extends IntegrationTest {
                 "SELECT customer_name IS NULL AND ticket_number IS NULL AND closed_at IS NULL AND number = 7 "
                         + "AND qr_token IS NOT NULL AND pin IS NOT NULL FROM dining_table WHERE id = ?",
                 Boolean.class, table)).isTrue();
-        assertThat(count("SELECT count(*) FROM pg_class WHERE relkind = 'S' AND relname = 'tab_ticket_seq'"))
+        assertThat(count("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                + "WHERE c.relkind = 'S' AND c.relname = 'tab_ticket_seq' AND n.nspname = current_schema()"))
                 .isEqualTo(1);
         // El CHECK por tipo impide una cuenta de cliente con número.
         assertThatThrownBy(() -> jdbcTemplate.update("INSERT INTO dining_table (kind, number, created_at, "

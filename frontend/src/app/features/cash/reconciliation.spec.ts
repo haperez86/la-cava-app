@@ -19,7 +19,12 @@ import { CASH_CLOSE_URL, CASH_COUNT_URL, CASH_CURRENT_URL, CASH_URL, CashService
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const LABELS: Record<ReconciledMethod, string> = { TRANSFER: 'Transferencias', CARD: 'Datáfono' };
+const LABELS: Record<ReconciledMethod, string> = {
+  TRANSFER: 'Transferencia',
+  CARD: 'Datáfono',
+  NEQUI: 'Nequi',
+  DAVIPLATA: 'Daviplata',
+};
 
 function recon(method: ReconciledMethod, overrides: Partial<Reconciliation> = {}): Reconciliation {
   return {
@@ -67,6 +72,15 @@ function bills(content: ReconciliationBill[], overrides: Partial<Page<Reconcilia
     ...overrides,
   } satisfies Page<ReconciliationBill>;
 }
+
+/** Los cinco baldes del arqueo (S1, S14): el histórico solo existe en turnos con transferencias anteriores a V15. */
+const ALL_BUCKETS: Reconciliation[] = [
+  recon('TRANSFER'),
+  recon('CARD'),
+  recon('NEQUI'),
+  recon('DAVIPLATA'),
+  recon('TRANSFER', { legacy: true }),
+];
 
 const BILL: ReconciliationBill = {
   number: 'LC-2026-00007',
@@ -126,6 +140,40 @@ describe('CashService reconciliation (LCV-HU-32)', () => {
     expect(second.request.body).toEqual({ counts: [], cardReported: 0 });
     second.flush(session());
     await onlyCard;
+  });
+
+  it('S1 saveCount also sends Nequi, Daviplata and the historical transfer reported, omitting the empty ones', async () => {
+    const result = service.saveCount([], {
+      cardReported: null,
+      transferReported: 30000,
+      nequiReported: 10000,
+      daviplataReported: 0,
+      legacyTransferReported: 40000,
+    });
+    const request = http.expectOne(CASH_COUNT_URL);
+    expect(request.request.body).toEqual({
+      counts: [],
+      transferReported: 30000,
+      nequiReported: 10000,
+      daviplataReported: 0,
+      legacyTransferReported: 40000,
+    });
+    request.flush(session());
+    await result;
+  });
+
+  it('S14 reconciliationBills sends legacy=true only for the historical transfer bucket', async () => {
+    const legacy = service.reconciliationBills(5, 'TRANSFER', 0, 10, true);
+    const first = http.expectOne((r) => r.url === `${CASH_URL}/sessions/5/reconciliations/TRANSFER/bills`);
+    expect(first.request.params.get('legacy')).toBe('true');
+    first.flush(bills([BILL]));
+    await legacy;
+
+    const current = service.reconciliationBills(5, 'TRANSFER', 0, 10);
+    const second = http.expectOne((r) => r.url === `${CASH_URL}/sessions/5/reconciliations/TRANSFER/bills`);
+    expect(second.request.params.has('legacy')).toBe(false);
+    second.flush(bills([BILL]));
+    await current;
   });
 
   it('CA4 reconciliationBills asks for the page of the shift and method', async () => {
@@ -355,7 +403,7 @@ describe('ArqueoPage reconciliation (LCV-HU-32, D55)', () => {
     expect(rows[1].textContent).toContain('Ana · Ticket 12');
     expect(rows[0].textContent).toContain('30.000');
     expect(rows[0].querySelector('[data-testid="recon-bill-detail"]')?.textContent).toBe('TRF-20261128-0457');
-    expect(text('[data-testid="reconciliation-bills"] h4')).toContain('Transferencias');
+    expect(text('[data-testid="reconciliation-bills"] h4')).toContain('Transferencia');
 
     await click('[data-testid="view-bills-TRANSFER"]');
     expect($('[data-testid="reconciliation-bills"]')).toBeNull();
@@ -417,5 +465,103 @@ describe('ArqueoPage reconciliation (LCV-HU-32, D55)', () => {
       .flush(bills([{ ...BILL, approvalCode: 'A-9', transferReference: null }]));
     await flush();
     expect(text('[data-testid="recon-bill-detail"]')).toBe('A-9');
+  });
+
+  it('S1/S14 the count has one reconciliation per bucket: Datáfono, Transferencia, Nequi, Daviplata and Transferencia sin especificar', async () => {
+    await create(session({ reconciliations: ALL_BUCKETS }));
+
+    const labels = Array.from(root.querySelectorAll('.recon-row label')).map((l) => l.textContent?.trim());
+    expect(labels).toEqual([
+      'Reportado datáfono',
+      'Reportado transferencias',
+      'Reportado Nequi',
+      'Reportado Daviplata',
+      'Reportado transferencias sin especificar',
+    ]);
+    expect(text('[data-testid="recon-expected-NEQUI"]')).toContain('50.000');
+    expect(text('[data-testid="recon-expected-TRANSFER_LEGACY"]')).toContain('50.000');
+
+    await type('#reported-nequi', '49000');
+    expect(text('[data-testid="recon-status-NEQUI"]')).toBe('Faltante');
+    await type('#reported-daviplata', '50000');
+    expect(text('[data-testid="recon-status-DAVIPLATA"]')).toBe('Exacto');
+    await type('#reported-transfer-legacy', '51000');
+    expect(text('[data-testid="recon-status-TRANSFER_LEGACY"]')).toBe('Sobrante');
+    // Los baldes no se mezclan: la transferencia nueva sigue pendiente.
+    expect(text('[data-testid="recon-status-TRANSFER"]')).toBe('Pendiente');
+  });
+
+  it('S1/S14 "Guardar conteo" sends the reported total of each bucket in the same PUT', async () => {
+    await create(session({ reconciliations: ALL_BUCKETS }));
+    await type('#reported-nequi', '49000');
+    await type('#reported-daviplata', '50000');
+    await type('#reported-transfer-legacy', '51000');
+    await type('#reported-transfer', '50000');
+
+    await click('[data-testid="save-count"]');
+    const request = http.expectOne(CASH_COUNT_URL);
+    const body = request.request.body as Record<string, unknown>;
+    expect(body['nequiReported']).toBe(49000);
+    expect(body['daviplataReported']).toBe(50000);
+    expect(body['legacyTransferReported']).toBe(51000);
+    expect(body['transferReported']).toBe(50000);
+    expect(body['cardReported']).toBeUndefined();
+    request.flush(session({ reconciliations: ALL_BUCKETS }));
+    await flush();
+  });
+
+  it('S1/S14 an invalid Nequi or historical total blocks saving, with the same message', async () => {
+    await create(session({ reconciliations: ALL_BUCKETS }));
+
+    await type('#reported-nequi', 'abc');
+    await click('[data-testid="save-count"]');
+    expect(text('[data-testid="error-reported-nequi"]')).toBe(REPORTED_INVALID);
+    await type('#reported-nequi', '');
+    await type('#reported-transfer-legacy', '-1');
+    await click('[data-testid="save-count"]');
+    expect(text('[data-testid="error-reported-transfer-legacy"]')).toBe(REPORTED_INVALID);
+    http.expectNone(CASH_COUNT_URL);
+  });
+
+  it('S1/S14 the close dialog names each bucket and blocks listing every pending one', async () => {
+    await create(session({ reconciliations: ALL_BUCKETS }));
+    await click('[data-testid="close-shift"]');
+    http.expectOne(CASH_COUNT_URL).flush(
+      session({
+        countedCash: 100000,
+        difference: 0,
+        result: 'EXACT',
+        reconciliations: [
+          recon('CARD', { reported: 45000, difference: 0, result: 'EXACT' }),
+          recon('TRANSFER', { reported: 50000, difference: 0, result: 'EXACT' }),
+          recon('NEQUI'),
+          recon('DAVIPLATA', { reported: 50000, difference: 0, result: 'EXACT' }),
+          recon('TRANSFER', { legacy: true }),
+        ],
+      }),
+    );
+    await flush();
+
+    expect(text('[data-testid="close-recon-NEQUI"]')).toContain('Nequi');
+    expect(text('[data-testid="close-recon-DAVIPLATA"]')).toContain('Daviplata');
+    expect(text('[data-testid="close-recon-TRANSFER"]')).toContain('Transferencia');
+    expect(text('[data-testid="close-recon-TRANSFER_LEGACY"]')).toContain('Transferencia sin especificar');
+    expect(text('[data-testid="close-blocked"]')).toContain(
+      'Falta el total reportado de nequi y transferencia sin especificar',
+    );
+    expect(($('[data-testid="confirm-accept"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('S14 the historical transfer bucket lists its own bills with legacy=true', async () => {
+    await create(session({ reconciliations: ALL_BUCKETS }));
+
+    await click('[data-testid="view-bills-TRANSFER_LEGACY"]');
+    const request = http.expectOne((r) => r.url === `${CASH_URL}/sessions/5/reconciliations/TRANSFER/bills`);
+    expect(request.request.params.get('legacy')).toBe('true');
+    request.flush(bills([BILL]));
+    await flush();
+
+    expect(text('[data-testid="reconciliation-bills"] h4')).toContain('Transferencia sin especificar');
+    expect(text('[data-testid="recon-bill-detail"]')).toBe('TRF-20261128-0457');
   });
 });

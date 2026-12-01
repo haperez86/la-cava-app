@@ -117,6 +117,47 @@ class ProductIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("S17 editar sin minStock (formulario de Menú) conserva el mínimo existente")
+    void s17UpdateWithoutMinStockKeepsExisting() throws Exception {
+        long id = createProduct(body("Tabla La Cava", "Tablas"));
+        Map<String, Object> edit = body("Tabla La Cava", "Tablas");
+        edit.put("price", 61000);
+        edit.remove("minStock");
+
+        as(Role.ADMIN, put(PRODUCTS + "/" + id), edit)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.price").value(61000.0))
+                .andExpect(jsonPath("$.minStock").value(4));
+
+        assertThat(count("SELECT min_stock FROM product WHERE id = " + id)).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("S17 editar con minStock 0 explícito quita el mínimo")
+    void s17UpdateWithZeroMinStockClearsIt() throws Exception {
+        long id = createProduct(body("Tabla La Cava", "Tablas"));
+        Map<String, Object> edit = body("Tabla La Cava", "Tablas");
+        edit.put("minStock", 0);
+
+        as(Role.ADMIN, put(PRODUCTS + "/" + id), edit)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minStock").value(0));
+
+        assertThat(count("SELECT min_stock FROM product WHERE id = " + id)).isZero();
+    }
+
+    @Test
+    @DisplayName("S17 crear sin minStock lo deja en 0 (sin mínimo)")
+    void s17CreateWithoutMinStockDefaultsToZero() throws Exception {
+        Map<String, Object> create = body("Tabla La Cava", "Tablas");
+        create.remove("minStock");
+
+        as(Role.ADMIN, post(PRODUCTS), create)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.minStock").value(0));
+    }
+
+    @Test
     @DisplayName("T4 conserva los datos de compra y unidad de control al crear y editar el producto")
     void purchaseMetadataPersistsAcrossCreateAndUpdate() throws Exception {
         Map<String, Object> create = body("Vino botella", "Vinos");

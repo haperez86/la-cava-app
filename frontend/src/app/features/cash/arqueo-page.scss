@@ -2,6 +2,11 @@
 
 // Celular primero (390px): encabezado en columna, indicadores en 1 columna y tarjetas apiladas.
 .page-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
   margin-bottom: 20px;
 
   h2 {
@@ -171,4 +176,8 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.btn {
+  white-space: nowrap;
 }
