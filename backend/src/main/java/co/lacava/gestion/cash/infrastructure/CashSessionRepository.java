@@ -2,6 +2,7 @@ package co.lacava.gestion.cash.infrastructure;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -9,6 +10,9 @@ import jakarta.persistence.LockModeType;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -17,7 +21,28 @@ import org.springframework.data.repository.query.Param;
 import co.lacava.gestion.cash.domain.CashSession;
 import co.lacava.gestion.cash.domain.CashSessionStatus;
 
-public interface CashSessionRepository extends JpaRepository<CashSession, Long> {
+public interface CashSessionRepository
+        extends JpaRepository<CashSession, Long>, JpaSpecificationExecutor<CashSession> {
+
+    /** Historial paginado (S16) con quien abrió y cerró cada turno en la misma consulta. */
+    @Override
+    @EntityGraph(attributePaths = { "openedBy", "closedBy" })
+    Page<CashSession> findAll(Specification<CashSession> spec, Pageable pageable);
+
+    /** Facturado por turno y balde (incluye efectivo) para los turnos de una página del historial. */
+    @Query(nativeQuery = true, value = """
+            SELECT cash_session_id AS sessionId, payment_method AS paymentMethod, legacy_transfer AS legacyTransfer,
+                   COALESCE(SUM(total), 0) AS total, COUNT(*) AS billsCount
+              FROM bill
+             WHERE cash_session_id IN (:ids)
+             GROUP BY cash_session_id, payment_method, legacy_transfer
+            """)
+    List<SessionMethodTotalsRow> totalsBySessions(@Param("ids") Collection<Long> ids);
+
+    interface SessionMethodTotalsRow extends MethodTotalsRow {
+
+        Long getSessionId();
+    }
 
     Optional<CashSession> findFirstByStatusOrderByIdDesc(CashSessionStatus status);
 

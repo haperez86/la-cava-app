@@ -4,6 +4,7 @@
     <h2>Arqueo de caja</h2>
     <p class="muted">Controla la base inicial, los movimientos y el efectivo contado.</p>
   </div>
+  <button type="button" class="btn" data-testid="go-history" (click)="goToHistory()">Historial de caja</button>
 </div>
 
 @if (loadError()) {
@@ -167,6 +168,15 @@
 @if (!session() && lastClosed(); as c) {
   <section class="card closed-recon" aria-labelledby="closed-recon-title" data-testid="closed-reconciliations">
     <div class="section-title"><h3 id="closed-recon-title">Conciliación por medio de pago del turno</h3></div>
+    @if (c.observations) {
+      <p class="notice" data-testid="closed-observations">Observaciones: {{ c.observations }}</p>
+    }
+    @if (c.closedWithOpenAccounts; as open) {
+      <p class="notice" data-testid="closed-open-accounts">
+        Se cerró con {{ open.count }} {{ open.count === 1 ? 'cuenta abierta' : 'cuentas abiertas' }} sin cobrar por
+        {{ open.total | cop }}; siguen abiertas.
+      </p>
+    }
     @for (r of c.reconciliations; track keyOf(r)) {
       <div class="order-row" [attr.data-testid]="'closed-recon-' + keyOf(r)">
         <span>
@@ -231,5 +241,5 @@
 }
 
 @if (closing(); as c) {
-  <app-close-dialog [session]="c" [busy]="closeBusy()" (confirmed)="confirmClose()" (cancelled)="closing.set(null)" />
+  <app-close-dialog [session]="c" [busy]="closeBusy()" (confirmed)="confirmClose($event)" (cancelled)="closing.set(null)" />
 }

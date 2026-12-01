@@ -127,11 +127,53 @@
     }
   </div>
 
+  <div class="field observations">
+    <label for="count-observations">Observaciones del arqueo (opcional)</label>
+    <textarea
+      id="count-observations"
+      rows="3"
+      autocomplete="off"
+      placeholder="Ej. Faltó una moneda de 500; se verificó con la cámara."
+      data-testid="count-observations"
+      [formField]="countForm.observations"
+      [attr.aria-invalid]="countForm.observations().invalid()"
+    ></textarea>
+    @if (countForm.observations().invalid()) {
+      <p class="field-error" data-testid="error-observations">{{ countForm.observations().errors()[0].message }}</p>
+    }
+    <small class="muted">{{ model().observations.trim().length }}/{{ observationsMax }}</small>
+  </div>
+
+  @if (session().countStale) {
+    <div class="stale" role="alert" data-testid="count-stale">
+      <strong>Hubo movimientos después de guardar el conteo.</strong>
+      <p>
+        Revisa lo esperado y pulsa «Guardar conteo» para reconfirmar el arqueo. Hasta entonces no se puede cerrar la
+        caja.
+      </p>
+      @if (session().staleChanges?.length) {
+        <ul>
+          @for (change of session().staleChanges; track change.key) {
+            <li data-testid="stale-change">
+              {{ change.label }}: antes {{ change.before | cop }}, ahora {{ change.now | cop }}
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  }
+
   <div class="actions">
     <button type="button" class="btn" data-testid="save-count" [disabled]="busy()" (click)="onSave()">
       Guardar conteo
     </button>
-    <button type="button" class="btn gold" data-testid="close-shift" [disabled]="busy()" (click)="onClose()">
+    <button
+      type="button"
+      class="btn gold"
+      data-testid="close-shift"
+      [disabled]="busy() || session().countStale === true"
+      (click)="onClose()"
+    >
       Realizar cierre de caja
     </button>
   </div>

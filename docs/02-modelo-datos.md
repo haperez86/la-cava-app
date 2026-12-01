@@ -97,6 +97,7 @@ erDiagram
 Los avisos de `ORDER_CREATED` van a cada usuario activo con rol `KITCHEN`.
 
 ### cash_session, cash_movement, cash_count
+V16 (D78, solo aditiva): `cash_session` gana columnas nullable `observations` (500), `count_saved_at`, `count_cash_sales`, `count_cash_in`, `count_cash_out`, `count_expected_cash`, `closed_with_open_accounts_count` y `closed_with_open_accounts_total` (CHECK: solo en turnos CLOSED con count > 0), y la tabla nueva `cash_count_snapshot` (turno, medio, legacy, total, facturas) con la instantánea de esperados por balde al guardar el conteo. Los turnos cerrados antes de V16 quedan con NULL y se leen sin error (`observations`, `closedWithOpenAccounts` y `countSavedAt` nulos, `countStale=false`).
 Igual que en Proto: un solo turno `OPEN` (índice único parcial), base, apertura y cierre, esperado/contado/diferencia, movimientos `IN`/`OUT` con concepto y conteo por denominación.
 
 ### cash_reconciliation (HU-32, D55)

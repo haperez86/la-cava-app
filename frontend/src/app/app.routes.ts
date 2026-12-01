@@ -41,6 +41,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/cash/cash-page').then((m) => m.CashPage),
       },
       {
+        path: 'arqueo/historial',
+        title: 'Historial de caja · La Cava',
+        data: { roles: ['ADMIN'] },
+        loadComponent: () => import('./features/cash/cash-history').then((m) => m.CashHistory),
+      },
+      {
         path: 'arqueo',
         title: 'Arqueo de caja · La Cava',
         data: { roles: ['ADMIN'] },

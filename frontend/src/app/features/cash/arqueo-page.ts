@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormField, form, min, submit, validate } from '@angular/forms/signals';
+import { Router } from '@angular/router';
 import { problemMessage } from '../../core/http/problem';
 import { refreshOnOrderChange, refreshOnReconnect } from '../../core/notifications/sse-client';
 import { ToastService } from '../../core/notifications/toast.service';
@@ -14,10 +15,14 @@ import {
   CashMovement,
   CashResult,
   CashSession,
+  COUNT_STALE_CODE,
+  OPEN_ACCOUNTS_CODE,
+  OpenAccountsSummary,
   ReconciliationKey,
   RECONCILIATION_STATUS_LABELS,
   isLegacyKey,
   methodOfKey,
+  problemCode,
   reconciliationKey,
   reconciliationLabel,
   resultOf,
@@ -43,6 +48,7 @@ export { closeMessage };
 export class ArqueoPage {
   readonly #service = inject(CashService);
   readonly #toast = inject(ToastService);
+  readonly #router = inject(Router);
 
   protected readonly resultLabels = CASH_RESULT_LABELS;
   protected readonly blockKeys = blockNegativeKeys;
@@ -134,6 +140,10 @@ export class ArqueoPage {
     }
   }
 
+  protected goToHistory(): void {
+    void this.#router.navigateByUrl('/arqueo/historial');
+  }
+
   protected toggleBills(key: ReconciliationKey): void {
     this.viewingBills.update((current) => (current === key ? null : key));
   }
@@ -178,18 +188,32 @@ export class ArqueoPage {
     void this.load();
   }
 
-  protected async confirmClose(): Promise<void> {
+  protected async confirmClose(confirmOpenAccounts: OpenAccountsSummary | null): Promise<void> {
     this.closeBusy.set(true);
     try {
-      const closed = await this.#service.close();
+      const closed = await this.#service.close(confirmOpenAccounts);
       this.closing.set(null);
       this.session.set(null);
       this.lastClosed.set(closed);
       this.reopening.set(false);
-      this.#toast.success('Cierre de caja registrado.');
+      const open = closed.closedWithOpenAccounts;
+      this.#toast.success(
+        open
+          ? `Cierre de caja registrado. Quedaron ${open.count} cuentas abiertas sin cobrar (${formatCop(open.total)}).`
+          : 'Cierre de caja registrado.',
+      );
     } catch (e) {
       this.closing.set(null);
-      this.#toast.error(problemMessage(e, 'No se pudo cerrar la caja.'));
+      const code = problemCode(e);
+      if (code === COUNT_STALE_CODE) {
+        this.#toast.error(
+          'Hubo movimientos después del conteo. Revisa el arqueo y vuelve a guardar el conteo antes de cerrar.',
+        );
+      } else if (code === OPEN_ACCOUNTS_CODE) {
+        this.#toast.error('Las cuentas abiertas cambiaron. Revisa la advertencia y confirma de nuevo el cierre.');
+      } else {
+        this.#toast.error(problemMessage(e, 'No se pudo cerrar la caja.'));
+      }
       void this.load();
     } finally {
       this.closeBusy.set(false);

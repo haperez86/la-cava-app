@@ -160,13 +160,20 @@ class CashReconciliationIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("CA3 el cierre recalcula el esperado con las facturas cobradas después de guardar el arqueo")
+    @DisplayName("CA3 (S16) una factura cobrada después de guardar el arqueo bloquea el cierre (COUNT_STALE); al reconfirmar, el cierre usa el esperado con esa factura")
     void ca3CloseRecomputesExpected() throws Exception {
         long session = open(100000);
         bill(session, "TRANSFER", 10000, null, "TRF-1");
         saveCount(Map.of("transferReported", 10000));
         bill(session, "TRANSFER", 5000, null, "TRF-2");
 
+        // Antes (Fase 2) el cierre recalculaba en vivo sin avisar; desde S16 exige reconfirmar el conteo.
+        as("admin", post(CLOSE), null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("COUNT_STALE"));
+        assertThat(count("cash_session WHERE status = 'OPEN'")).isEqualTo(1);
+
+        saveCount(Map.of("transferReported", 10000));
         as("admin", post(CLOSE), null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reconciliations[0].expected").value(15000.0))

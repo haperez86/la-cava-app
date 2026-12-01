@@ -45,3 +45,35 @@
   font-weight: 700;
   color: var(--busy);
 }
+
+// Cuentas abiertas al cerrar (S16): advertencia con la paleta de estados.
+.open-accounts {
+  margin-top: 14px;
+  padding: 12px 14px;
+  background: var(--busy-bg);
+  color: var(--busy);
+  border-radius: var(--radius-btn);
+  overflow-wrap: anywhere;
+
+  p {
+    margin: 6px 0;
+  }
+
+  .ack {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 8px;
+    font-weight: 600;
+    color: var(--ink);
+
+    input {
+      margin-top: 3px;
+      flex: none;
+    }
+  }
+}
+
+.btn {
+  white-space: nowrap;
+}

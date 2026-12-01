@@ -7,6 +7,8 @@ import { ConfirmDialog } from '../inventory/confirm-dialog';
 import {
   CashSession,
   DENOMINATIONS,
+  OBSERVATIONS_MAX,
+  OBSERVATIONS_TOO_LONG,
   ReconciledMethod,
   RECONCILIATION_KEYS,
   RECONCILIATION_STATUS_LABELS,
@@ -92,6 +94,8 @@ interface CountModel {
   nequiReported: string;
   daviplataReported: string;
   legacyTransferReported: string;
+  /** S16: observaciones del arqueo (opcionales, máx. 500). */
+  observations: string;
 }
 
 /**
@@ -118,6 +122,7 @@ export class CashCount {
 
   protected readonly blockKeys = blockNegativeKeys;
   protected readonly busy = signal(false);
+  protected readonly observationsMax = OBSERVATIONS_MAX;
   protected readonly clearMessage = CLEAR_COUNT_MESSAGE;
   /** "Limpiar conteo" pide confirmación antes de poner las cantidades en cero (HU-33 CA6, D56). */
   protected readonly clearAsked = signal(false);
@@ -132,6 +137,7 @@ export class CashCount {
     JSON.stringify([
       this.session().counts.map((c) => [c.denomination, c.quantity]),
       this.session().reconciliations.map((r) => [reconciliationKey(r), r.reported]),
+      this.session().observations ?? '',
     ]),
   );
 
@@ -147,6 +153,7 @@ export class CashCount {
       nequiReported: this.#savedReported('NEQUI'),
       daviplataReported: this.#savedReported('DAVIPLATA'),
       legacyTransferReported: this.#savedReported('TRANSFER_LEGACY'),
+      observations: this.session().observations ?? '',
     }),
   });
 
@@ -165,6 +172,9 @@ export class CashCount {
     validate(p.nequiReported, ({ value }) => reportedError(value()));
     validate(p.daviplataReported, ({ value }) => reportedError(value()));
     validate(p.legacyTransferReported, ({ value }) => reportedError(value()));
+    validate(p.observations, ({ value }) =>
+      value().trim().length > OBSERVATIONS_MAX ? { kind: 'observations', message: OBSERVATIONS_TOO_LONG } : undefined,
+    );
   });
 
   /** Datáfono, transferencias, Nequi, Daviplata y (si las hay) históricas, con lo reportado escrito y su estado en vivo. */
@@ -272,6 +282,7 @@ export class CashCount {
               daviplataReported: parseReported(model.daviplataReported),
               legacyTransferReported: parseReported(model.legacyTransferReported),
             },
+            model.observations,
           ),
         );
       } catch (e) {

@@ -1,9 +1,10 @@
 import { CdkTrapFocus } from '@angular/cdk/a11y';
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { CopCurrencyPipe, formatCop } from '../../shared/pipes/cop-currency.pipe';
 import {
   CASH_RESULT_LABELS,
   CashSession,
+  OpenAccountsSummary,
   RECONCILIATION_STATUS_LABELS,
   reconciliationKey,
   reconciliationLabel,
@@ -42,10 +43,20 @@ export class CloseDialog {
   readonly session = input.required<CashSession>();
   readonly busy = input(false);
 
-  readonly confirmed = output<void>();
+  /** Emite la confirmación de las cuentas abiertas que se advirtieron (null si no había). */
+  readonly confirmed = output<OpenAccountsSummary | null>();
   readonly cancelled = output<void>();
 
   protected readonly statusLabels = RECONCILIATION_STATUS_LABELS;
+  /** S16: cuentas abiertas sin cobrar al momento de cerrar; el cierre las deja abiertas. */
+  protected readonly pending = computed(() => {
+    const open = this.session().openAccounts;
+    return open && open.count > 0 ? open : null;
+  });
+  protected readonly acknowledged = signal(false);
+  protected readonly canConfirm = computed(
+    () => this.missing().length === 0 && (this.pending() === null || this.acknowledged()),
+  );
   protected readonly keyOf = reconciliationKey;
   protected readonly labelOf = reconciliationLabel;
   protected readonly message = computed(() => closeMessage(this.session()));
@@ -58,6 +69,12 @@ export class CloseDialog {
       `${CLOSE_BLOCKED_PREFIX}${joinLabels(this.missing().map((r) => reconciliationLabel(r).toLowerCase()))}. ` +
       'Digítalo y guarda el conteo para poder cerrar.',
   );
+
+  protected onConfirm(): void {
+    if (this.canConfirm()) {
+      this.confirmed.emit(this.pending());
+    }
+  }
 
   protected onCancel(): void {
     if (!this.busy()) {

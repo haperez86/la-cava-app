@@ -46,6 +46,28 @@
       <p class="form-error" role="alert" data-testid="close-blocked">{{ blockedText() }}</p>
     }
 
+    @if (pending(); as open) {
+      <div class="open-accounts" role="alert" data-testid="close-open-accounts">
+        <strong data-testid="open-accounts-summary">
+          Hay {{ open.count }} {{ open.count === 1 ? 'cuenta abierta' : 'cuentas abiertas' }} sin cobrar por
+          {{ open.total | cop }}.
+        </strong>
+        <p data-testid="open-accounts-note">
+          Si cierras la caja, las cuentas abiertas seguirán abiertas: no se cobrarán, no se cerrarán ni se modificarán, y
+          quedarán pendientes de cobro para el siguiente turno.
+        </p>
+        <label class="ack">
+          <input
+            type="checkbox"
+            data-testid="confirm-open-accounts"
+            [checked]="acknowledged()"
+            (change)="acknowledged.set($any($event.target).checked)"
+          />
+          <span>Entiendo y confirmo cerrar la caja con cuentas abiertas.</span>
+        </label>
+      </div>
+    }
+
     <div class="modal-actions">
       <button type="button" class="btn" data-testid="confirm-cancel" [disabled]="busy()" (click)="onCancel()">
         Cancelar
@@ -54,8 +76,8 @@
         type="button"
         class="btn primary"
         data-testid="confirm-accept"
-        [disabled]="busy() || missing().length > 0"
-        (click)="confirmed.emit()"
+        [disabled]="busy() || !canConfirm()"
+        (click)="onConfirm()"
       >
         Confirmar cierre
       </button>

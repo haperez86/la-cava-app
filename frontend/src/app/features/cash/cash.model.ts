@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { paymentMethodLabel } from '../billing/payment-method';
 
 export type CashSessionStatus = 'OPEN' | 'CLOSED';
@@ -98,6 +99,16 @@ export interface CashSession {
   readonly movements: readonly CashMovement[];
   /** Datáfono, transferencias, Nequi, Daviplata y, si el turno las tiene, transferencias históricas (HU-32, D55, S14). */
   readonly reconciliations: readonly Reconciliation[];
+  /** S16: observaciones del arqueo (opcionales, máx. 500). */
+  readonly observations?: string | null;
+  readonly countSavedAt?: string | null;
+  /** S16: cambió lo esperado después de guardar el conteo; hay que reconfirmarlo antes de cerrar. */
+  readonly countStale?: boolean;
+  readonly staleChanges?: readonly StaleChange[];
+  /** S16: cuentas con pedidos abiertos sin cobrar (solo con el turno abierto). */
+  readonly openAccounts?: OpenAccountsSummary | null;
+  /** S16: cuentas que quedaron abiertas al cerrar con confirmación; null si no había o el turno es anterior a V16. */
+  readonly closedWithOpenAccounts?: OpenAccountsSummary | null;
 }
 
 export interface CashMovementRequest {
@@ -150,4 +161,84 @@ export function reconciliationStatusOf(reported: number | null, expected: number
 /** Resultado de una diferencia (contado - esperado): misma regla que `CashResult.of` del backend. */
 export function resultOf(difference: number): CashResult {
   return difference === 0 ? 'EXACT' : difference < 0 ? 'SHORT' : 'OVER';
+}
+
+/** Cuentas abiertas aún sin cobrar: cuántas y su valor (S16). */
+export interface OpenAccountsSummary {
+  readonly count: number;
+  readonly total: number;
+}
+
+/** Qué cambió desde que se guardó el conteo: efectivo (`CASH_*`) o un balde digital; totales en pesos (S16). */
+export interface StaleChange {
+  readonly key: string;
+  readonly label: string;
+  readonly before: number;
+  readonly now: number;
+}
+
+/** Medios facturados en un turno del historial. `legacy` = transferencias históricas sin especificar. */
+export type BilledMethod = 'CASH' | 'TRANSFER' | 'CARD' | 'NEQUI' | 'DAVIPLATA';
+
+export interface MethodTotal {
+  readonly paymentMethod: BilledMethod;
+  readonly legacy: boolean;
+  readonly label: string;
+  readonly total: number;
+  readonly billsCount: number;
+}
+
+/** Fila del historial de turnos (GET /cash/sessions). En turnos anteriores a V16 lo nuevo llega null. */
+export interface CashSessionSummary {
+  readonly id: number;
+  readonly status: CashSessionStatus;
+  readonly openedAt: string;
+  readonly openedByName: string;
+  readonly closedAt: string | null;
+  readonly closedByName: string | null;
+  readonly openingAmount: number;
+  readonly expectedCash: number;
+  readonly countedCash: number | null;
+  readonly difference: number | null;
+  readonly result: CashResult | null;
+  readonly observations: string | null;
+  readonly closedWithOpenAccounts: OpenAccountsSummary | null;
+  readonly totalsByMethod: readonly MethodTotal[];
+}
+
+/** GET /cash/sessions/{id}: el turno completo y lo facturado por medio. */
+export interface CashSessionDetail {
+  readonly session: CashSession;
+  readonly totalsByMethod: readonly MethodTotal[];
+}
+
+/** Movimiento del historial de todos los turnos (GET /cash/history); solo lectura. */
+export interface CashHistoryMovement {
+  readonly id: number;
+  readonly sessionId: number;
+  readonly type: CashMovementType;
+  readonly typeLabel: string;
+  readonly amount: number;
+  readonly reason: string;
+  readonly userName: string;
+  readonly createdAt: string;
+}
+
+export const COUNT_STALE_CODE = 'COUNT_STALE';
+export const OPEN_ACCOUNTS_CODE = 'OPEN_ACCOUNTS_CONFIRMATION_REQUIRED';
+export const OBSERVATIONS_MAX = 500;
+export const OBSERVATIONS_TOO_LONG = 'Las observaciones admiten máximo 500 caracteres.';
+
+/** Código de negocio (`code`) de un ProblemDetail 409 del cierre, si lo hay. */
+export function problemCode(error: unknown): string | null {
+  if (error instanceof HttpErrorResponse && error.error && typeof error.error === 'object') {
+    const code = (error.error as { code?: unknown }).code;
+    return typeof code === 'string' ? code : null;
+  }
+  return null;
+}
+
+/** Medio facturado en un turno → medio de pago de la utilidad de rótulos (S14). */
+export function billedMethodLabel(total: Pick<MethodTotal, 'paymentMethod' | 'legacy'>): string {
+  return paymentMethodLabel(total.paymentMethod, total.legacy);
 }

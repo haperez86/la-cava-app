@@ -56,6 +56,30 @@ public class CashSession {
     @Column(precision = 14, scale = 2)
     private BigDecimal difference;
 
+    @Column(length = 500)
+    private String observations;
+
+    @Column(name = "count_saved_at")
+    private Instant countSavedAt;
+
+    @Column(name = "count_cash_sales", precision = 14, scale = 2)
+    private BigDecimal countCashSales;
+
+    @Column(name = "count_cash_in", precision = 14, scale = 2)
+    private BigDecimal countCashIn;
+
+    @Column(name = "count_cash_out", precision = 14, scale = 2)
+    private BigDecimal countCashOut;
+
+    @Column(name = "count_expected_cash", precision = 14, scale = 2)
+    private BigDecimal countExpectedCash;
+
+    @Column(name = "closed_with_open_accounts_count")
+    private Integer closedWithOpenAccountsCount;
+
+    @Column(name = "closed_with_open_accounts_total", precision = 14, scale = 2)
+    private BigDecimal closedWithOpenAccountsTotal;
+
     protected CashSession() {
     }
 
@@ -77,6 +101,55 @@ public class CashSession {
         this.expectedCash = expectedCash;
         this.countedCash = countedCash;
         this.difference = countedCash.subtract(expectedCash);
+    }
+
+    /** Guarda las observaciones y la instantánea de lo esperado vigente al guardar el conteo (S16). */
+    public void recordCount(String observations, Instant savedAt, BigDecimal cashSales, BigDecimal cashIn,
+            BigDecimal cashOut, BigDecimal expectedCash) {
+        this.observations = observations;
+        this.countSavedAt = savedAt;
+        this.countCashSales = cashSales;
+        this.countCashIn = cashIn;
+        this.countCashOut = cashOut;
+        this.countExpectedCash = expectedCash;
+    }
+
+    /** Cierre confirmado con cuentas abiertas: queda registrado cuántas y cuánto valían (no se cobran ni se tocan). */
+    public void recordClosedWithOpenAccounts(int count, BigDecimal total) {
+        this.closedWithOpenAccountsCount = count;
+        this.closedWithOpenAccountsTotal = total;
+    }
+
+    public String getObservations() {
+        return observations;
+    }
+
+    public Instant getCountSavedAt() {
+        return countSavedAt;
+    }
+
+    public BigDecimal getCountCashSales() {
+        return countCashSales;
+    }
+
+    public BigDecimal getCountCashIn() {
+        return countCashIn;
+    }
+
+    public BigDecimal getCountCashOut() {
+        return countCashOut;
+    }
+
+    public BigDecimal getCountExpectedCash() {
+        return countExpectedCash;
+    }
+
+    public Integer getClosedWithOpenAccountsCount() {
+        return closedWithOpenAccountsCount;
+    }
+
+    public BigDecimal getClosedWithOpenAccountsTotal() {
+        return closedWithOpenAccountsTotal;
     }
 
     public Long getId() {

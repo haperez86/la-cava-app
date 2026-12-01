@@ -1,0 +1,134 @@
+@use 'styles/breakpoints' as bp;
+
+// Celular primero (390px): filtros en una columna; las tablas se desplazan dentro de su contenedor, nunca la página.
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+
+  h2 {
+    font-size: 25px;
+    margin: 4px 0;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.eyebrow {
+  color: var(--eyebrow);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.btn {
+  white-space: nowrap;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.card {
+  min-width: 0;
+  margin-bottom: 16px;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 12px;
+}
+
+.scroll {
+  overflow-x: auto;
+  max-width: 100%;
+
+  table {
+    width: 100%;
+    min-width: 640px;
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    padding: 10px 8px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
+
+  th {
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+  }
+
+  tbody tr[role='button'] {
+    cursor: pointer;
+
+    &:hover,
+    &.selected {
+      background: var(--cream);
+    }
+  }
+
+  .is-exact {
+    color: var(--ok);
+    font-weight: 700;
+  }
+
+  .is-short {
+    color: var(--red);
+    font-weight: 700;
+  }
+
+  .is-over {
+    color: var(--busy);
+    font-weight: 700;
+  }
+
+  .pill {
+    margin-left: 6px;
+  }
+
+  .empty {
+    text-align: center;
+    color: var(--muted);
+  }
+}
+
+.block {
+  display: block;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.detail .subsection-title {
+  margin: 18px 0 6px;
+}
+
+@media (min-width: #{bp.$bp-mobile-max + 1}) {
+  .filters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

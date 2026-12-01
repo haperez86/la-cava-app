@@ -27,6 +27,9 @@ class PaymentMethodsMigrationTest extends IntegrationTest {
 
     private static final String SCHEMA = "t2_payment_methods";
     private static final Timestamp T0 = Timestamp.from(Instant.parse("2026-03-01T10:00:00Z"));
+    // V16 agrega columnas a cash_session: esta prueba compara solo las columnas que existían al migrar V14 -> V15.
+    private static final String SESSION_COLUMNS = "id, status, opening_amount, opened_by, opened_at, closed_by, "
+            + "closed_at, expected_cash, counted_cash, difference";
     private static final String BILL_COLUMNS = "id, number, table_id, cash_session_id, cashier_id, payment_method, "
             + "approval_code, transfer_reference, received_amount, change_amount, total, customer_name, created_at";
 
@@ -51,7 +54,7 @@ class PaymentMethodsMigrationTest extends IntegrationTest {
                     + ".cash_movement ORDER BY id");
             List<Map<String, Object>> countsBefore = db.queryForList("SELECT * FROM " + SCHEMA
                     + ".cash_count ORDER BY cash_session_id, denomination");
-            List<Map<String, Object>> sessionsBefore = db.queryForList("SELECT * FROM " + SCHEMA
+            List<Map<String, Object>> sessionsBefore = db.queryForList("SELECT " + SESSION_COLUMNS + " FROM " + SCHEMA
                     + ".cash_session ORDER BY id");
             List<Map<String, Object>> reconBefore = db.queryForList("SELECT cash_session_id, payment_method, expected, "
                     + "reported, difference, bills_count FROM " + SCHEMA
@@ -68,7 +71,7 @@ class PaymentMethodsMigrationTest extends IntegrationTest {
                     .isEqualTo(movementsBefore);
             assertThat(db.queryForList("SELECT * FROM " + SCHEMA
                     + ".cash_count ORDER BY cash_session_id, denomination")).isEqualTo(countsBefore);
-            assertThat(db.queryForList("SELECT * FROM " + SCHEMA + ".cash_session ORDER BY id"))
+            assertThat(db.queryForList("SELECT " + SESSION_COLUMNS + " FROM " + SCHEMA + ".cash_session ORDER BY id"))
                     .isEqualTo(sessionsBefore);
             assertThat(db.queryForList("SELECT cash_session_id, payment_method, expected, reported, difference, "
                     + "bills_count FROM " + SCHEMA
