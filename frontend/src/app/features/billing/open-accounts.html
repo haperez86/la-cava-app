@@ -35,27 +35,33 @@
             }
           </div>
           <p class="muted sub">{{ a.orderCount }} pedido(s)</p>
-          @for (line of a.items; track line.productId + '-' + line.unitPrice) {
-            <div class="order-row" data-testid="account-line">
-              <span>{{ line.quantity }} × {{ line.productName }}</span>
-              <strong>{{ line.subtotal | cop }}</strong>
-            </div>
-          }
-          <div class="total-line">
-            <span>Total</span><span data-testid="account-total">{{ a.total | cop }}</span>
+          <div class="account-items">
+            @for (line of a.items; track line.productId + '-' + line.unitPrice) {
+              <div class="order-row" data-testid="account-line">
+                <span class="order-name">{{ line.quantity }} × {{ line.productName }}</span>
+                <strong class="price">{{ line.subtotal | cop }}</strong>
+              </div>
+            }
           </div>
-          <button type="button" class="btn" data-testid="account-detail" (click)="openDetail(a)">
-            Ver detalle completo
-          </button>
-          <button
-            type="button"
-            class="btn primary"
-            data-testid="pay-account"
-            [disabled]="!shiftOpen()"
-            (click)="paying.set(a)"
-          >
-            Cobrar cuenta
-          </button>
+          <div class="account-foot">
+            <div class="total-line">
+              <span>Total</span><span class="price" data-testid="account-total">{{ a.total | cop }}</span>
+            </div>
+            <div class="account-actions">
+              <button type="button" class="btn" data-testid="account-detail" (click)="openDetail(a)">
+                Ver detalle completo
+              </button>
+              <button
+                type="button"
+                class="btn primary"
+                data-testid="pay-account"
+                [disabled]="!shiftOpen()"
+                (click)="paying.set(a)"
+              >
+                Cobrar cuenta
+              </button>
+            </div>
+          </div>
         </article>
       } @empty {
         <p class="muted" data-testid="no-accounts">{{ emptyText }}</p>
