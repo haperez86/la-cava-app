@@ -25,7 +25,7 @@
 - Backend ya modificado y con pruebas: migración aditiva `V13__inventory_product_history.sql` (metadatos de producto/compra, categoría `description`/`active`, snapshots `previous_stock`/`new_stock`, `origin`, backfill histórico, `ADJUSTMENT_IN`, `POST /inventory/adjustments`, filtros de historial, `includeInactive`).
 - Frontend ya modificado parcialmente: formularios de entrada con motivo, ajuste por conteo, historial de movimientos paginado/filtrado, metadatos de producto en Menú, categoría con descripción/activa.
 - Documentación ya actualizada: `docs/02-modelo-datos.md`, `docs/03-api.md`, `docs/04-backlog.md` (LCV-HU-47), `docs/05-decisiones.md` (D70–D75), `odd/tasks/inventario-fase1-historial.md` (registro ODD completo, S1–S11, L1–L18).
-- Verificación observada: backend 54 pruebas focalizadas y 479 totales pasan (`mvn.cmd verify` con Maven 3.10.1 local en `C:\Users\haper\.m2\wrapper\dists\apache-maven-3.10.1\0533dd77e4cdfed563aa13aebe806065f2920a12f2ab9be1d5ecae2042eae982\bin\mvn.cmd`); frontend 551 pruebas (`npm test`) y `npm run build` pasan.
+- Verificación observada: backend 54 pruebas focalizadas y 479 totales pasan (`./mvnw verify` desde `backend/`, con Maven 3.10.1 vía el wrapper del proyecto); frontend 551 pruebas (`npm test`) y `npm run build` pasan.
 - Pendiente de verificación: vista responsive (390/768/escritorio/1920), revisión independiente completa (el verificador no pudo crear scratch en Windows) y RED backend previo a implementación (no disponible cronológicamente).
 
 ## 4. Tarea inmediata (T5 reabierta, S11/L17)
