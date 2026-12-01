@@ -155,6 +155,47 @@ class CashCloseGuardsIntegrationTest extends IntegrationTest {
                 .isZero();
     }
 
+    @Test
+    @DisplayName("S16.5 confirmOpenAccounts sin total: 400 de validación (no 500) y el turno sigue abierto")
+    void confirmationWithoutTotalIsRejected() throws Exception {
+        open(100000);
+        saveCount(Map.of());
+        as("admin", post(CLOSE), Map.of("confirmOpenAccounts", Map.of("count", 1)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("confirmOpenAccounts.total"));
+        assertThat(count("SELECT count(*) FROM cash_session WHERE status = 'OPEN'")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("S16.5 confirmOpenAccounts con count negativo: 400 de validación y el turno sigue abierto")
+    void confirmationWithNegativeCountIsRejected() throws Exception {
+        open(100000);
+        saveCount(Map.of());
+        as("admin", post(CLOSE), Map.of("confirmOpenAccounts", Map.of("count", -1, "total", 0)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("confirmOpenAccounts.count"));
+        assertThat(count("SELECT count(*) FROM cash_session WHERE status = 'OPEN'")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("S16.5 confirmOpenAccounts con total de 3 decimales: 400 de validación y el turno sigue abierto")
+    void confirmationWithThreeDecimalsIsRejected() throws Exception {
+        open(100000);
+        saveCount(Map.of());
+        as("admin", post(CLOSE), Map.of("confirmOpenAccounts", Map.of("count", 0, "total", 1.234)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("confirmOpenAccounts.total"));
+        assertThat(count("SELECT count(*) FROM cash_session WHERE status = 'OPEN'")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("S16.5 un cuerpo sin confirmOpenAccounts ({}) sigue cerrando como antes")
+    void emptyBodyStillCloses() throws Exception {
+        open(100000);
+        saveCount(Map.of());
+        as("admin", post(CLOSE), Map.of()).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
+    }
+
     // ---------- conteo desactualizado ----------
 
     @Test

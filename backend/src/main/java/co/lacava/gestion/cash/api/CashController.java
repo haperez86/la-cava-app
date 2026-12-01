@@ -150,7 +150,7 @@ class CashController {
     @Operation(summary = "Cierra el turno con el último conteo guardado. 409 si no hay conteo, 409 COUNT_STALE si "
             + "cambió lo esperado después del conteo y 409 OPEN_ACCOUNTS_CONFIRMATION_REQUIRED si hay cuentas abiertas "
             + "y no se envía confirmOpenAccounts {count, total} igual al valor vigente (cierra sin tocar las cuentas)")
-    CashSessionView close(@RequestBody(required = false) CloseRequest request, @AuthenticationPrincipal Jwt jwt) {
+    CashSessionView close(@Valid @RequestBody(required = false) CloseRequest request, @AuthenticationPrincipal Jwt jwt) {
         OpenAccountsSummary confirmation = request == null || request.confirmOpenAccounts() == null ? null
                 : new OpenAccountsSummary(request.confirmOpenAccounts().count(),
                         request.confirmOpenAccounts().total().setScale(2, RoundingMode.HALF_UP));
