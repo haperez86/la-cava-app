@@ -28,6 +28,26 @@
   overflow-x: auto;
 }
 
+// S15: la tabla no se aplasta; si no cabe, se desplaza dentro de .table-wrap.
+table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+th {
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .bill-total {
   white-space: nowrap;
 }

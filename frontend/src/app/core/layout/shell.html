@@ -5,7 +5,7 @@
     </div>
     <nav class="nav" aria-label="Menú principal">
       @for (item of items(); track item.path) {
-        <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">
+        <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page" [attr.title]="item.label">
           <span class="ico"><app-icon [name]="item.icon" [size]="18" /></span>
           <span>{{ item.label }}</span>
         </a>

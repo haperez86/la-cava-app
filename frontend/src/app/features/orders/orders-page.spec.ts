@@ -146,6 +146,11 @@ describe('OrdersPage (LCV-HU-11)', () => {
     }
   });
 
+  it('S15 the table lives in a scroll wrapper and the Cancelar button sits in the actions cell', () => {
+    expect(root.querySelector('.table-wrap [data-testid="orders-table"]')).not.toBeNull();
+    expect(root.querySelector('td.actions-cell [data-testid="cancel-order"]')).not.toBeNull();
+  });
+
   it('CA2 only pending orders offer "Cancelar"', () => {
     const rowEls = Array.from(root.querySelectorAll<HTMLElement>('[data-testid="order-row"]'));
     const withCancel = rowEls.filter((el) => el.querySelector('[data-testid="cancel-order"]')).map((el) => el.querySelector('[data-testid="row-number"]')!.textContent!.trim());
