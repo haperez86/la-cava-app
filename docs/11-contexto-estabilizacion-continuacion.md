@@ -9,7 +9,8 @@ Fecha: 2026-12-01. Documento para que otro agente retome el trabajo sin releer l
 | `fix/lcv-estabilizacion-integral` | `92fdd1e` | Fase 1 (`fd5378d`), documentos (`4d7a9cb`) y Fase 2 |
 | `fix/lcv-responsive-s15` | `f34da09` | Responsive S15. **No modificar** sin informar al dueño |
 | `fix/lcv-fase3-caja` | `c5110d0` | Fase 3 (`7470cc4`) y corrección de concurrencia |
-| `fix/lcv-estabilizacion-consolidada` | `d153bc5` | Fase 3 + S15 integradas, arreglo del menú y del Historial. **Rama de trabajo actual** |
+| `fix/lcv-estabilizacion-consolidada` | `71d2ec9` | Fase 3 + S15 integradas, arreglo del menú y del Historial (`d153bc5`). Aprobada por el dueño |
+| `fix/lcv-fase4-menu-inventario` | `a3e70cb` | Fase 4 (Menú e Inventario) sobre la consolidada. **Rama de trabajo actual**, pendiente de aprobación |
 
 Punto de partida de todo: `origin/main` `6a39197`. Las ramas anteriores deben seguir en su commit.
 
@@ -21,12 +22,13 @@ Punto de partida de todo: `origin/main` `6a39197`. Las ramas anteriores deben se
 - **Corrección de concurrencia:** bloqueo consultivo de PostgreSQL (clave `CashService.ORDERS_LOCK_KEY`), compartido al crear o cancelar pedidos y exclusivo al abrir o cerrar caja.
 - **S15:** botones, pastillas y tablas responsive; rail de iconos en tablet (701 a 1050 px).
 - **Menú:** entrada «Historial de caja» solo ADMIN, resaltado exacto de la entrada activa.
-- **Pruebas en la rama consolidada:** backend 544, frontend 622, build con exactamente 2 avisos SCSS previos (`menu-page.scss` 7.78 kB y `movement-history.scss` 5.84 kB; no deben crecer).
+- **Fase 4 (D79):** «Stock mínimo» solo en Inventario y opcional (`min_stock` sigue NOT NULL con 0 = sin mínimo; sin migración); `PUT /products` sin `minStock` conserva el valor; selector «Unidad de control» normalizado en el frontend (`UNIDAD` → «Unidad», valores desconocidos se conservan; sin cambio masivo de datos).
+- **Pruebas en la rama de la Fase 4:** backend 547, frontend 634, build con exactamente 2 avisos SCSS previos (`menu-page.scss` 7.78 kB y `movement-history.scss` 5.84 kB; no deben crecer).
 
 ## 3. Pendiente
 
-1. **Fase 4 (no empezada, requiere aprobación del dueño):** retirar «Stock mínimo» del formulario del Menú conservándolo opcional en Inventario (alertas solo si hay mínimo; no borrar `minStock` del modelo ni de la base); corregir el selector «Unidad de control» que sale vacío al editar (la base guarda `UNIDAD` y el select ofrece `Unidad`, `Paquete`, `Botella`…; ver `product-form.ts`); verificar creación, edición y persistencia.
-2. **Fase 5:** regresión integral final con Chrome (Menú → Pedido → Cuenta → Cobro → Caja → Arqueo) con capturas.
+1. **Aprobación del dueño de la Fase 4** (`a3e70cb`). Los productos que ya tienen mínimo 5 lo conservan y siguen alertando por debajo de 5; limpiarlos es decisión del dueño, producto por producto desde Inventario. La etiqueta «Sin mínimo» de la tabla de Inventario solo está cubierta por pruebas (ningún producto local tiene mínimo 0 para verla en pantalla).
+2. **Fase 5 (no empezada, requiere aprobación):** regresión integral final con Chrome (Menú → Pedido → Cuenta → Cobro → Caja → Arqueo) con capturas.
 3. **Informe final y Pull Request:** lo decide el dueño. No hacer merge a `main`.
 4. **Mejoras anotadas, no bloqueantes:** purga por antigüedad de `idempotency_key` (guarda la respuesta del cobro con datos del cliente); mapa por balde en `CountRequest` (hoy 5 campos de reportado); abrir y cerrar el diálogo tras un timeout genera una clave de idempotencia nueva (límite aceptado).
 5. **Producción:** sin plan ni autorización. Antes de aplicar `V14`, `V15` y `V16` hace falta un respaldo verificable y autorización expresa del dueño.
