@@ -164,6 +164,36 @@ class CashHistoryIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("S16.3 un turno ABIERTO sin conteo guardado es pendiente (contado, diferencia y resultado nulos, nunca 0 ni Faltante); con conteo guardado muestra los reales")
+    void openSessionWithoutSavedCountIsPending() throws Exception {
+        as("admin", post(SESSIONS), Map.of("openingAmount", 200000)).andExpect(status().isCreated());
+        long open = jdbcTemplate.queryForObject("SELECT max(id) FROM cash_session", Long.class);
+        // Filas de conteo en cero sin conteo guardado (count_saved_at nulo) tampoco cuentan como conteo.
+        jdbcTemplate.update("INSERT INTO cash_count (cash_session_id, denomination, quantity) VALUES (?, 50000, 0)", open);
+
+        as("admin", get(SESSIONS + "?status=OPEN"), null)
+                .andExpect(jsonPath("$.content[0].expectedCash").value(200000.0))
+                .andExpect(jsonPath("$.content[0].countedCash").value(nullValue()))
+                .andExpect(jsonPath("$.content[0].difference").value(nullValue()))
+                .andExpect(jsonPath("$.content[0].result").value(nullValue()));
+        as("admin", get(SESSIONS + "/" + open), null)
+                .andExpect(jsonPath("$.session.countedCash").value(nullValue()))
+                .andExpect(jsonPath("$.session.difference").value(nullValue()))
+                .andExpect(jsonPath("$.session.result").value(nullValue()));
+
+        as("admin", put(CASH + "/current/count"),
+                Map.of("counts", List.of(Map.of("denomination", 100000, "quantity", 1))))
+                .andExpect(status().isOk());
+        as("admin", get(SESSIONS + "?status=OPEN"), null)
+                .andExpect(jsonPath("$.content[0].countedCash").value(100000.0))
+                .andExpect(jsonPath("$.content[0].difference").value(-100000.0))
+                .andExpect(jsonPath("$.content[0].result").value("SHORT"));
+        as("admin", get(SESSIONS + "/" + open), null)
+                .andExpect(jsonPath("$.session.countedCash").value(100000.0))
+                .andExpect(jsonPath("$.session.result").value("SHORT"));
+    }
+
+    @Test
     @DisplayName("S16.3 GET /cash/sessions/{id} da movimientos, conteo por denominación, conciliación por balde con rótulos y totales por medio; 404 si no existe")
     void sessionDetail() throws Exception {
         long s1 = closedSession("2026-11-01T15:00:00Z", 100000, 135000, 135000, "ok", null, null);

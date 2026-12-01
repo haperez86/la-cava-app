@@ -55,8 +55,17 @@
 
   table {
     width: 100%;
-    min-width: 640px;
+    min-width: 480px;
     border-collapse: collapse;
+
+    // Desplazamiento horizontal controlado dentro del contenedor: nada se parte a mitad de fecha, cifra o nombre.
+    &.wide {
+      min-width: 1000px;
+    }
+
+    &.medium {
+      min-width: 760px;
+    }
   }
 
   th,
@@ -66,6 +75,14 @@
     vertical-align: top;
     border-bottom: 1px solid var(--line);
     font-size: 13px;
+    white-space: nowrap;
+  }
+
+  // Solo el texto libre (concepto) puede envolver, con un ancho mínimo legible.
+  td.wrap {
+    white-space: normal;
+    min-width: 200px;
+    overflow-wrap: anywhere;
   }
 
   th {

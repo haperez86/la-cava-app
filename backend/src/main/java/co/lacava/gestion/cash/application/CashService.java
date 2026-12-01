@@ -446,7 +446,7 @@ public class CashService {
 
         List<CashCount> savedCounts = counts.findForSession(session.getId());
         BigDecimal counted = closed ? session.getCountedCash()
-                : (savedCounts.isEmpty() ? null : counted(savedCounts));
+                : (savedCounts.isEmpty() || session.getCountSavedAt() == null ? null : counted(savedCounts));
         BigDecimal difference = closed ? session.getDifference()
                 : (counted == null ? null : counted.subtract(expected));
         CashResult result = difference == null ? null : CashResult.of(difference);
@@ -471,7 +471,9 @@ public class CashService {
         BigDecimal counted = session.getCountedCash();
         BigDecimal difference = session.getDifference();
         if (!closed) {
-            List<CashCount> savedCounts = counts.findForSession(session.getId());
+            // Un turno abierto sin conteo guardado (countSavedAt nulo) está PENDIENTE: nunca se calcula contado, diferencia
+            // ni resultado a partir de 0 (S16).
+            List<CashCount> savedCounts = session.getCountSavedAt() == null ? List.of() : counts.findForSession(session.getId());
             counted = savedCounts.isEmpty() ? null : counted(savedCounts);
             difference = counted == null ? null : counted.subtract(expected);
         }

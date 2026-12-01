@@ -75,7 +75,7 @@
     }
 
     <div class="scroll" [attr.aria-busy]="loading()">
-      <table data-testid="sessions-table">
+      <table class="wide" data-testid="sessions-table">
         <thead>
           <tr>
             <th scope="col">Turno</th>
@@ -305,7 +305,7 @@
     }
 
     <div class="scroll" [attr.aria-busy]="mLoading()">
-      <table data-testid="movements-table">
+      <table class="medium" data-testid="movements-table">
         <thead>
           <tr>
             <th scope="col">Fecha y hora</th>
@@ -322,7 +322,7 @@
               <td>{{ formatTime(m.createdAt) }}</td>
               <td>#{{ m.sessionId }}</td>
               <td>{{ m.typeLabel }}</td>
-              <td>{{ m.reason }}</td>
+              <td class="wrap">{{ m.reason }}</td>
               <td>{{ m.userName }}</td>
               <td [class.txt-red]="m.type === 'OUT'">{{ m.type === 'IN' ? '+' : '−' }}{{ m.amount | cop }}</td>
             </tr>

@@ -161,6 +161,30 @@ describe('CashHistory (S16)', () => {
     expect(rows[1].querySelector('[data-testid="session-open-accounts"]')?.textContent?.trim()).toBe('—');
   });
 
+  it('S16.3 an open session without a saved count shows —, — and Pendiente (never $0 or Faltante)', async () => {
+    await create([
+      summary({
+        id: 2,
+        status: 'OPEN',
+        closedAt: null,
+        closedByName: null,
+        expectedCash: 200000,
+        countedCash: null,
+        difference: null,
+        result: null,
+        closedWithOpenAccounts: null,
+      }),
+    ]);
+
+    const cells = Array.from(root.querySelectorAll('[data-testid="session-row"] td')).map((c) =>
+      c.textContent?.replace(/s+/g, ' ').trim(),
+    );
+    expect(cells[5]).toBe('—');
+    expect(cells[6]).toBe('—');
+    expect(cells[7]).toBe('Pendiente');
+    expect(text('[data-testid="session-row"]')).not.toContain('Faltante');
+  });
+
   it('S16.1 an old session with null values (before V16) renders without error', async () => {
     await create([
       summary({
