@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Page } from '../../shared/http/page';
+import { IDEMPOTENCY_HEADER } from './idempotency-key';
 import { CreateOrderRequest, Order, OrderQuery, OrderSummary, Waiter } from './order.model';
 
 export const ORDERS_URL = '/api/v1/orders';
@@ -13,8 +14,9 @@ export class OrdersService {
   readonly #http = inject(HttpClient);
 
   /** CA5: consume los lotes y deja el pedido en `PENDING`; 422 si un producto no alcanza. */
-  create(body: CreateOrderRequest): Promise<Order> {
-    return firstValueFrom(this.#http.post<Order>(ORDERS_URL, body));
+  create(body: CreateOrderRequest, idempotencyKey?: string): Promise<Order> {
+    const headers = idempotencyKey ? { [IDEMPOTENCY_HEADER]: idempotencyKey } : undefined;
+    return firstValueFrom(this.#http.post<Order>(ORDERS_URL, body, { headers }));
   }
 
   /** HU-11 CA1: pedidos del más reciente al más antiguo, filtrados y paginados por el backend (A, C). */

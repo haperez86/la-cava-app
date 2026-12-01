@@ -127,16 +127,19 @@ public class OrderService {
     @Transactional
     public OrderView create(NewOrder request, long actorId, Role actorRole) {
         Normalized data = validate(request, actorRole);
+        // Orden único de bloqueos: turno de caja (solo cobro) → dining_table → pedidos abiertos → producto → lotes.
+        // Lo primero es bloquear la mesa/cuenta: así un cobro simultáneo no deja un pedido sobre una cuenta cobrada.
         DiningTable table;
         long waiterId;
         if (actorRole == Role.WAITER) {
-            table = tables.findById(data.tableId)
+            table = tables.findByIdForUpdate(data.tableId)
                     .filter(t -> t.isTab() || passes.verify(request.tableCode(), t, actorId))
                     .orElseThrow(() -> new BusinessException(HttpStatus.FORBIDDEN, SCAN_AGAIN));
             waiterId = actorId;
         } else if (actorRole == Role.ADMIN || actorRole == Role.CASHIER) {
             waiterId = activeWaiter(request.waiterId()).getId();
-            table = tables.findById(data.tableId).orElseThrow(() -> BusinessException.notFound(TABLE_NOT_FOUND));
+            table = tables.findByIdForUpdate(data.tableId)
+                    .orElseThrow(() -> BusinessException.notFound(TABLE_NOT_FOUND));
             if (!table.isActive()) {
                 throw BusinessException.rule("La mesa " + table.displayNumber() + " está inactiva.");
             }
@@ -203,7 +206,9 @@ public class OrderService {
         if (trimmed.length() > CANCEL_REASON_MAX) {
             throw new InvalidFieldsException(List.of(new FieldError("reason", CANCEL_REASON_TOO_LONG)));
         }
-        CustomerOrder order = orders.findById(id).orElseThrow(() -> BusinessException.notFound(ORDER_NOT_FOUND));
+        // Bloquea la fila antes de validar el estado: serializa cancelar vs cobrar y cancelar vs cancelar.
+        CustomerOrder order = orders.findByIdForUpdate(id)
+                .orElseThrow(() -> BusinessException.notFound(ORDER_NOT_FOUND));
         if (order.getStatus() != OrderStatus.PENDING) {
             throw BusinessException.conflict(ONLY_PENDING_CANCELLABLE);
         }

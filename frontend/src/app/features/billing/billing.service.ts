@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { IDEMPOTENCY_HEADER } from '../orders/idempotency-key';
 import { Bill, BillSummary, OpenAccount, PayRequest } from './billing.model';
 
 export const BILLING_URL = '/api/v1/billing';
@@ -18,8 +19,9 @@ export class BillingService {
     return firstValueFrom(this.#http.get<OpenAccount[]>(OPEN_ACCOUNTS_URL));
   }
 
-  pay(tableId: number, body: PayRequest): Promise<Bill> {
-    return firstValueFrom(this.#http.post<Bill>(payUrl(tableId), body));
+  pay(tableId: number, body: PayRequest, idempotencyKey?: string): Promise<Bill> {
+    const headers = idempotencyKey ? { [IDEMPOTENCY_HEADER]: idempotencyKey } : undefined;
+    return firstValueFrom(this.#http.post<Bill>(payUrl(tableId), body, { headers }));
   }
 
   /** Facturas emitidas hoy (el backend usa su reloj y la hora de Bogotá), la más reciente primero. */

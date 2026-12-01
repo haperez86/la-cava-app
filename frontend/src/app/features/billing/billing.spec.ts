@@ -204,6 +204,24 @@ describe('OpenAccounts (LCV-HU-17)', () => {
     await flush();
   });
 
+  it('S7 (Fase 1) the payment sends an Idempotency-Key and reuses it when the same payment is retried after a network error', async () => {
+    await openDialog();
+    await click('[data-testid="confirm-pay"]');
+    const first = http.expectOne(payUrl(ACCOUNT.tableId));
+    const key = first.request.headers.get('Idempotency-Key');
+    expect(key).toMatch(/^[0-9a-f-]{36}$/);
+    first.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+    await flush();
+
+    await click('[data-testid="confirm-pay"]');
+    const retry = http.expectOne(payUrl(ACCOUNT.tableId));
+    expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+    retry.flush(BILL);
+    await flush();
+    http.expectOne(OPEN_ACCOUNTS_URL).flush([]);
+    await flush();
+  });
+
   it('CA2 (HU-33) "Ver detalle completo" is offered next to "Cobrar cuenta" on every account', async () => {
     await create([ACCOUNT, { ...ACCOUNT, tableId: 8, tableNumber: 4 }]);
 

@@ -22,6 +22,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -320,17 +321,18 @@ class BillingIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("CA4 un pedido creado después del bloqueo queda abierto, sin factura, y fuera de líneas y total")
+    @DisplayName("CA4 un pedido creado durante el cobro espera el bloqueo de la mesa, queda abierto, sin factura, y fuera de líneas y total")
     void ca4OrderCreatedAfterLockStaysOpen() throws Exception {
         long table = createTable(1);
         open(1000);
         long locked = createOrder(table, wine, 2);
-        long[] late = new long[1];
+        AtomicReference<Future<Long>> lateCreate = new AtomicReference<>();
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
             doAnswer(invocation -> {
-                // Entre el bloqueo de pedidos y su cierre, otra transacción crea un pedido de la misma mesa.
-                late[0] = pool.submit(() -> createOrder(table, board, 1)).get(30, TimeUnit.SECONDS);
+                // Entre el bloqueo de pedidos y su cierre, otra transacción intenta crear un pedido en la misma mesa: queda
+                // esperando el bloqueo de la mesa (Fase 1) y entra, ya fuera de la factura, cuando el cobro confirma.
+                lateCreate.set(pool.submit(() -> createOrder(table, board, 1)));
                 return invocation.callRealMethod();
             }).when(orderService).closeOrders(anyList(), org.mockito.ArgumentMatchers.anyLong());
 
@@ -338,10 +340,17 @@ class BillingIntegrationTest extends IntegrationTest {
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.total").value(36000.0))
                     .andExpect(jsonPath("$.lines", hasSize(1)));
+        } catch (Throwable failure) {
+            pool.shutdownNow();
+            throw failure;
+        }
+
+        long[] late;
+        try {
+            late = new long[] { lateCreate.get().get(30, TimeUnit.SECONDS) };
         } finally {
             pool.shutdownNow();
         }
-
         assertThat(late[0]).isNotZero();
         assertThat(count("SELECT count(*) FROM customer_order WHERE id = " + locked
                 + " AND status = 'CLOSED' AND bill_id IS NOT NULL")).isEqualTo(1);

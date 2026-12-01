@@ -14,6 +14,7 @@ import { problemMessage, problemOf } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { Bill, OpenAccount, PAYMENT_METHOD_LABELS, accountLabel, PayRequest, PaymentMethod } from './billing.model';
+import { IdempotencyKeys } from '../orders/idempotency-key';
 import { BillingService } from './billing.service';
 
 export const RECEIVED_REQUIRED = 'Indica el valor recibido.';
@@ -58,6 +59,7 @@ export function changeOf(received: number, total: number): number {
   host: { '(document:keydown.escape)': 'onClose()' },
 })
 export class PayDialog implements OnInit {
+  readonly #keys = new IdempotencyKeys();
   readonly #service = inject(BillingService);
   readonly #toast = inject(ToastService);
 
@@ -144,7 +146,10 @@ export class PayDialog implements OnInit {
     await submit(this.payForm, async () => {
       this.submitting.set(true);
       try {
-        this.paid.emit(await this.#service.pay(this.account().tableId, this.#request()));
+        const request = this.#request();
+        const bill = await this.#service.pay(this.account().tableId, request, this.#keys.keyFor(request));
+        this.#keys.reset();
+        this.paid.emit(bill);
         return undefined;
       } catch (e) {
         return this.#serverErrors(e);

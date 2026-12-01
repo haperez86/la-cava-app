@@ -3,6 +3,7 @@ package co.lacava.gestion.orders.infrastructure;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
 
@@ -30,6 +31,11 @@ public interface CustomerOrderRepository
     @Query("select o from CustomerOrder o where o.tableId = :tableId and o.status in :statuses order by o.createdAt, o.id")
     List<CustomerOrder> findForUpdateByTableAndStatus(@Param("tableId") Long tableId,
             @Param("statuses") Collection<OrderStatus> statuses);
+
+    /** Pedido bloqueado hasta el commit (cancelar vs cobrar y cancelar vs cancelar). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from CustomerOrder o where o.id = :id")
+    Optional<CustomerOrder> findByIdForUpdate(@Param("id") Long id);
 
     /** {@code true} si la cuenta tiene algún pedido en esos estados (HU-38: aún no está lista para cobrar). */
     boolean existsByTableIdAndStatusIn(Long tableId, Collection<OrderStatus> statuses);

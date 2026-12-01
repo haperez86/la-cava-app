@@ -119,7 +119,9 @@ public class BillingService {
      */
     @Transactional
     public BillView pay(long tableId, PayCommand command, long cashierId) {
+        // Orden único de bloqueos: turno de caja → dining_table → pedidos abiertos (→ producto → lotes al crear).
         long sessionId = cash.lockOpenSessionId();
+        DiningTable account = tables.findByIdForUpdate(tableId).orElse(null);
         List<OrderView> open = orderService.lockOpenOrders(tableId);
         if (open.isEmpty()) {
             throw BusinessException.conflict(NO_ORDERS);
@@ -134,7 +136,9 @@ public class BillingService {
                 payment.customerName(), payment.customerDoc(), payment.customerEmail(), now));
         orderService.closeOrders(open.stream().map(OrderView::id).toList(), bill.getId());
         // HU-35 CA5: la cuenta de cliente se cierra en la misma transacción del cobro y deja de listarse.
-        tables.findById(tableId).filter(DiningTable::isTab).ifPresent(tab -> tab.close(now));
+        if (account != null && account.isTab()) {
+            account.close(now);
+        }
         billLines.saveAll(lines.stream()
                 .map(l -> new BillLine(bill.getId(), l.productId(), l.productName(), l.unitPrice(), l.quantity(),
                         l.subtotal()))
