@@ -1,3 +1,5 @@
+import { paymentMethodLabel } from '../billing/payment-method';
+
 export type CashSessionStatus = 'OPEN' | 'CLOSED';
 export type CashMovementType = 'IN' | 'OUT';
 export type CashResult = 'EXACT' | 'SHORT' | 'OVER';
@@ -23,14 +25,29 @@ export interface CashCountInput {
   readonly quantity: number;
 }
 
-/** Medios que se concilian en el arqueo (HU-32, D55). */
-export type ReconciledMethod = 'TRANSFER' | 'CARD';
+/** Medios que se concilian en el arqueo (HU-32, D55, S1): el efectivo se cuenta, no se concilia. */
+export type ReconciledMethod = 'TRANSFER' | 'CARD' | 'NEQUI' | 'DAVIPLATA';
+/**
+ * Balde de conciliación (S14): el medio más la marca histórica. `TRANSFER_LEGACY` son las transferencias anteriores a la
+ * migración V15 («Transferencia sin especificar»), que se concilian aparte de las nuevas.
+ */
+export type ReconciliationKey = ReconciledMethod | 'TRANSFER_LEGACY';
+/** Orden de los baldes en el arqueo y el cierre. */
+export const RECONCILIATION_KEYS: readonly ReconciliationKey[] = [
+  'CARD',
+  'TRANSFER',
+  'NEQUI',
+  'DAVIPLATA',
+  'TRANSFER_LEGACY',
+];
 /** Estado de una conciliación: el resultado del efectivo más `PENDING` (sin reportado). */
 export type ReconciliationStatus = CashResult | 'PENDING';
 
 /** Conciliación de un medio: esperado = facturas del turno; `reported` y `difference` son null si está pendiente. */
 export interface Reconciliation {
   readonly paymentMethod: ReconciledMethod;
+  /** S14: balde de las transferencias históricas; ausente = balde normal del medio. */
+  readonly legacy?: boolean;
   readonly label: string;
   readonly expected: number;
   readonly reported: number | null;
@@ -39,10 +56,13 @@ export interface Reconciliation {
   readonly billsCount: number;
 }
 
-/** Cuerpo opcional del conteo con lo reportado por el datáfono y por el banco; null = pendiente. */
+/** Cuerpo opcional del conteo con lo reportado por cada balde (datáfono, banco, Nequi, Daviplata); null = pendiente. */
 export interface ReportedTotals {
-  readonly cardReported: number | null;
-  readonly transferReported: number | null;
+  readonly cardReported?: number | null;
+  readonly transferReported?: number | null;
+  readonly nequiReported?: number | null;
+  readonly daviplataReported?: number | null;
+  readonly legacyTransferReported?: number | null;
 }
 
 /** Factura del turno de un medio, para revisarla una por una (CA4 de HU-32). */
@@ -76,7 +96,7 @@ export interface CashSession {
   readonly result: CashResult | null;
   readonly counts: readonly CashCount[];
   readonly movements: readonly CashMovement[];
-  /** Datáfono y transferencias (HU-32, D55), transferencias primero. */
+  /** Datáfono, transferencias, Nequi, Daviplata y, si el turno las tiene, transferencias históricas (HU-32, D55, S14). */
   readonly reconciliations: readonly Reconciliation[];
 }
 
@@ -90,6 +110,24 @@ export interface CashMovementRequest {
 export const DENOMINATIONS: readonly number[] = [
   100_000, 50_000, 20_000, 10_000, 5_000, 2_000, 1_000, 500, 200, 100, 50,
 ];
+
+/** Clave del balde de una conciliación. */
+export function reconciliationKey(r: Pick<Reconciliation, 'paymentMethod' | 'legacy'>): ReconciliationKey {
+  return r.legacy ? 'TRANSFER_LEGACY' : r.paymentMethod;
+}
+
+export function methodOfKey(key: ReconciliationKey): ReconciledMethod {
+  return key === 'TRANSFER_LEGACY' ? 'TRANSFER' : key;
+}
+
+export function isLegacyKey(key: ReconciliationKey): boolean {
+  return key === 'TRANSFER_LEGACY';
+}
+
+/** Rótulo del balde, siempre por la utilidad única de medios de pago (S14). */
+export function reconciliationLabel(r: Pick<Reconciliation, 'paymentMethod' | 'legacy'>): string {
+  return paymentMethodLabel(r.paymentMethod, r.legacy);
+}
 
 export const CASH_RESULT_LABELS: Record<CashResult, string> = {
   EXACT: 'Cuadre exacto',

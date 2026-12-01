@@ -113,10 +113,10 @@
         <h3 id="pay-title">Medios de pago</h3>
         <span class="pill" data-testid="period-label">{{ periodLabel() }}</span>
       </div>
-      @for (m of r.paymentMethods; track m.paymentMethod) {
+      @for (m of r.paymentMethods; track m.paymentMethod + (m.legacyTransfer ? ':legacy' : '')) {
         <div class="order-row" data-testid="payment-row">
           <span>
-            {{ methodLabels[m.paymentMethod] }}
+            {{ methodLabel(m.paymentMethod, m.legacyTransfer) }}
             <small class="muted block">{{ m.bills }} factura(s)</small>
           </span>
           <strong data-testid="payment-total">{{ m.total | cop }}</strong>
@@ -156,7 +156,7 @@
                 <td>{{ formatTime(b.createdAt) }}</td>
                 <td>{{ b.accountLabel }}</td>
                 <td>{{ b.cashierName }}</td>
-                <td>{{ methodLabels[b.paymentMethod] }}</td>
+                <td>{{ methodLabel(b.paymentMethod, b.legacyTransfer) }}</td>
                 <td class="num">
                   <strong>{{ b.total | cop }}</strong>
                 </td>

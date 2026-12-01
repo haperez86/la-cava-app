@@ -4,8 +4,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -26,6 +26,7 @@ import co.lacava.gestion.cash.domain.CashResult;
 import co.lacava.gestion.cash.domain.CashSession;
 import co.lacava.gestion.cash.domain.CashSessionStatus;
 import co.lacava.gestion.cash.domain.ReconciledMethod;
+import co.lacava.gestion.cash.domain.ReconciliationBucket;
 import co.lacava.gestion.cash.infrastructure.CashCountRepository;
 import co.lacava.gestion.cash.infrastructure.CashMovementRepository;
 import co.lacava.gestion.cash.infrastructure.CashReconciliationRepository;
@@ -50,6 +51,7 @@ public class CashService {
     public static final String REPORTED_TOO_LARGE = "El total reportado supera el máximo permitido.";
     public static final String RECONCILIATION_REQUIRED = "Registra el total reportado de %s antes de cerrar el turno.";
     public static final String SESSION_NOT_FOUND = "El turno no existe.";
+    public static final String LEGACY_ONLY_TRANSFER = "Solo las transferencias tienen facturas históricas sin especificar.";
 
     /** Denominaciones del arqueo en pesos (las mismas de Proto). */
     public static final List<Integer> DENOMINATIONS = List.of(
@@ -62,6 +64,11 @@ public class CashService {
         @Override
         public String getPaymentMethod() {
             return null;
+        }
+
+        @Override
+        public boolean getLegacyTransfer() {
+            return false;
         }
 
         @Override
@@ -143,16 +150,15 @@ public class CashService {
     }
 
     /**
-     * Guarda (o reemplaza) el conteo por denominación del turno abierto junto con lo reportado por datáfono y
-     * transferencias (D55; {@code null} = pendiente, borra lo guardado) y devuelve contado, esperado y diferencias.
+     * Guarda (o reemplaza) el conteo por denominación del turno abierto junto con lo reportado por cada balde
+     * conciliable: datáfono, Nequi, Daviplata, transferencias y transferencias históricas (D55, S1, S14; un balde sin
+     * valor o {@code null} = pendiente, borra lo guardado) y devuelve contado, esperado y diferencias.
      */
     @Transactional
-    public CashSessionView saveCount(List<CashCountInput> inputs, BigDecimal cardReported,
-            BigDecimal transferReported) {
+    public CashSessionView saveCount(List<CashCountInput> inputs, Map<ReconciliationBucket, BigDecimal> rawReported) {
         CashSession session = openSessionForUpdate();
-        Map<ReconciledMethod, BigDecimal> reported = new EnumMap<>(ReconciledMethod.class);
-        reported.put(ReconciledMethod.CARD, checkReported(cardReported));
-        reported.put(ReconciledMethod.TRANSFER, checkReported(transferReported));
+        Map<ReconciliationBucket, BigDecimal> reported = new HashMap<>();
+        rawReported.forEach((bucket, value) -> reported.put(bucket, checkReported(value)));
         Map<Integer, Integer> quantities = new HashMap<>();
         for (CashCountInput input : inputs) {
             if (input == null || !DENOMINATIONS.contains(input.denomination())) {
@@ -175,10 +181,10 @@ public class CashService {
         counts.saveAll(DENOMINATIONS.stream()
                 .map(d -> new CashCount(session.getId(), d, quantities.getOrDefault(d, 0)))
                 .toList());
-        Map<ReconciledMethod, MethodTotalsRow> totals = billTotals(session.getId());
-        Map<ReconciledMethod, CashReconciliation> saved = savedReconciliations(session.getId());
-        for (ReconciledMethod method : ReconciledMethod.values()) {
-            saveReconciliation(saved, session.getId(), method, reported.get(method), totals);
+        Map<ReconciliationBucket, MethodTotalsRow> totals = billTotals(session.getId());
+        Map<ReconciliationBucket, CashReconciliation> saved = savedReconciliations(session.getId());
+        for (ReconciliationBucket bucket : buckets(totals, saved)) {
+            saveReconciliation(saved, session.getId(), bucket, reported.get(bucket), totals);
         }
         // El delete limpia el contexto de persistencia: se vuelve a leer el turno (ya bloqueado) para armar la vista.
         return view(openSessionForUpdate());
@@ -196,23 +202,24 @@ public class CashService {
         if (savedCounts.isEmpty()) {
             throw BusinessException.conflict(COUNT_REQUIRED);
         }
-        Map<ReconciledMethod, CashReconciliation> saved = savedReconciliations(session.getId());
-        Map<ReconciledMethod, MethodTotalsRow> totals = billTotals(session.getId());
-        // Un medio sin facturas no necesita reporte (cierra con 0); uno con facturas y sin reportado bloquea.
+        Map<ReconciliationBucket, CashReconciliation> saved = savedReconciliations(session.getId());
+        Map<ReconciliationBucket, MethodTotalsRow> totals = billTotals(session.getId());
+        // Un balde sin facturas no necesita reporte (cierra con 0); uno con facturas y sin reportado bloquea.
+        List<ReconciliationBucket> all = buckets(totals, saved);
         List<String> missing = new ArrayList<>();
-        for (ReconciledMethod method : ReconciledMethod.values()) {
-            if (!saved.containsKey(method) && totals.getOrDefault(method, NO_BILLS).getBillsCount() > 0) {
-                missing.add(method.getLabel());
+        for (ReconciliationBucket bucket : all) {
+            if (!saved.containsKey(bucket) && totals.getOrDefault(bucket, NO_BILLS).getBillsCount() > 0) {
+                missing.add(bucket.label());
             }
         }
         if (!missing.isEmpty()) {
-            throw BusinessException.conflict(RECONCILIATION_REQUIRED.formatted(String.join(" y ", missing)));
+            throw BusinessException.conflict(RECONCILIATION_REQUIRED.formatted(joinLabels(missing)));
         }
-        for (ReconciledMethod method : ReconciledMethod.values()) {
-            MethodTotalsRow live = totals.getOrDefault(method, NO_BILLS);
-            CashReconciliation row = saved.get(method);
+        for (ReconciliationBucket bucket : all) {
+            MethodTotalsRow live = totals.getOrDefault(bucket, NO_BILLS);
+            CashReconciliation row = saved.get(bucket);
             if (row == null) {
-                reconciliations.save(new CashReconciliation(session.getId(), method, live.getTotal(), ZERO,
+                reconciliations.save(new CashReconciliation(session.getId(), bucket, live.getTotal(), ZERO,
                         (int) live.getBillsCount()));
             } else {
                 row.reconcile(live.getTotal(), row.getReported(), (int) live.getBillsCount());
@@ -287,68 +294,93 @@ public class CashService {
      * abierto, el esperado sale de las facturas actuales y el reportado es el último guardado.
      */
     private List<CashSessionView.Reconciliation> reconciliationViews(CashSession session, boolean closed) {
-        Map<ReconciledMethod, MethodTotalsRow> totals = billTotals(session.getId());
-        Map<ReconciledMethod, CashReconciliation> saved = savedReconciliations(session.getId());
+        Map<ReconciliationBucket, MethodTotalsRow> totals = billTotals(session.getId());
+        Map<ReconciliationBucket, CashReconciliation> saved = savedReconciliations(session.getId());
         List<CashSessionView.Reconciliation> views = new ArrayList<>();
-        for (ReconciledMethod method : ReconciledMethod.values()) {
-            CashReconciliation row = saved.get(method);
-            MethodTotalsRow live = totals.getOrDefault(method, NO_BILLS);
+        for (ReconciliationBucket bucket : buckets(totals, saved)) {
+            CashReconciliation row = saved.get(bucket);
+            MethodTotalsRow live = totals.getOrDefault(bucket, NO_BILLS);
             BigDecimal expected = closed && row != null ? row.getExpected() : live.getTotal();
             long billsCount = closed && row != null ? row.getBillsCount() : live.getBillsCount();
             // Sin reportado guardado, un medio sin facturas cuenta como 0 reportado; con facturas queda pendiente.
             BigDecimal reported = row != null ? row.getReported() : (live.getBillsCount() == 0 ? ZERO : null);
             BigDecimal difference = reported == null ? null : reported.subtract(expected);
-            views.add(new CashSessionView.Reconciliation(method, method.getLabel(), expected, reported, difference,
-                    CashResult.ofReconciliation(reported, expected), billsCount));
+            views.add(new CashSessionView.Reconciliation(bucket.method(), bucket.legacy(), bucket.label(), expected,
+                    reported, difference, CashResult.ofReconciliation(reported, expected), billsCount));
         }
         return views;
     }
 
     /** Facturas del turno de un medio, de la más reciente a la más antigua, paginadas (CA4 de HU-32). */
     @Transactional(readOnly = true)
-    public Page<ReconciliationBillView> reconciliationBills(long sessionId, ReconciledMethod method, int page,
-            int size) {
+    public Page<ReconciliationBillView> reconciliationBills(long sessionId, ReconciledMethod method, boolean legacy,
+            int page, int size) {
+        if (legacy && method != ReconciledMethod.TRANSFER) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, LEGACY_ONLY_TRANSFER);
+        }
         if (!sessions.existsById(sessionId)) {
             throw BusinessException.notFound(SESSION_NOT_FOUND);
         }
-        return sessions.billsByMethod(sessionId, method.name(), PageRequest.of(page, size))
+        return sessions.billsByMethod(sessionId, method.name(), legacy, PageRequest.of(page, size))
                 .map(b -> new ReconciliationBillView(b.getNumber(), b.getCreatedAt(), b.getTableNumber(),
                         b.getTotal(), b.getApprovalCode(), b.getTransferReference(),
                         AccountLabels.of("TAB".equals(b.getKind()), b.getTableNumber(), b.getCustomerName(),
                                 b.getTicketNumber())));
     }
 
-    private void saveReconciliation(Map<ReconciledMethod, CashReconciliation> saved, long sessionId,
-            ReconciledMethod method, BigDecimal reported, Map<ReconciledMethod, MethodTotalsRow> totals) {
-        MethodTotalsRow live = totals.getOrDefault(method, NO_BILLS);
-        CashReconciliation row = saved.get(method);
+    private void saveReconciliation(Map<ReconciliationBucket, CashReconciliation> saved, long sessionId,
+            ReconciliationBucket bucket, BigDecimal reported, Map<ReconciliationBucket, MethodTotalsRow> totals) {
+        MethodTotalsRow live = totals.getOrDefault(bucket, NO_BILLS);
+        CashReconciliation row = saved.get(bucket);
         if (reported == null) {
             // Vacío: vuelve a quedar pendiente y el cierre lo seguirá exigiendo si hay facturas.
             if (row != null) {
                 reconciliations.delete(row);
-                saved.remove(method);
+                saved.remove(bucket);
             }
             return;
         }
         if (row == null) {
-            reconciliations.save(new CashReconciliation(sessionId, method, live.getTotal(), reported,
+            reconciliations.save(new CashReconciliation(sessionId, bucket, live.getTotal(), reported,
                     (int) live.getBillsCount()));
         } else {
             row.reconcile(live.getTotal(), reported, (int) live.getBillsCount());
         }
     }
 
-    private Map<ReconciledMethod, CashReconciliation> savedReconciliations(long sessionId) {
-        Map<ReconciledMethod, CashReconciliation> saved = new EnumMap<>(ReconciledMethod.class);
-        reconciliations.findForSession(sessionId).forEach(row -> saved.put(row.getPaymentMethod(), row));
+    private Map<ReconciliationBucket, CashReconciliation> savedReconciliations(long sessionId) {
+        Map<ReconciliationBucket, CashReconciliation> saved = new LinkedHashMap<>();
+        reconciliations.findForSession(sessionId).forEach(row -> saved.put(row.getBucket(), row));
         return saved;
     }
 
-    private Map<ReconciledMethod, MethodTotalsRow> billTotals(long sessionId) {
-        Map<ReconciledMethod, MethodTotalsRow> totals = new EnumMap<>(ReconciledMethod.class);
-        sessions.totalsByReconciledMethod(sessionId)
-                .forEach(row -> totals.put(ReconciledMethod.valueOf(row.getPaymentMethod()), row));
+    private Map<ReconciliationBucket, MethodTotalsRow> billTotals(long sessionId) {
+        Map<ReconciliationBucket, MethodTotalsRow> totals = new LinkedHashMap<>();
+        sessions.totalsByReconciledMethod(sessionId).forEach(row -> totals.put(
+                new ReconciliationBucket(ReconciledMethod.valueOf(row.getPaymentMethod()), row.getLegacyTransfer()),
+                row));
         return totals;
+    }
+
+    /**
+     * Baldes del turno: los medios conciliables nuevos siempre, y el de transferencias históricas solo si el turno
+     * tiene facturas históricas o un reportado guardado (S14).
+     */
+    private static List<ReconciliationBucket> buckets(Map<ReconciliationBucket, MethodTotalsRow> totals,
+            Map<ReconciliationBucket, CashReconciliation> saved) {
+        List<ReconciliationBucket> all = new ArrayList<>(ReconciliationBucket.ALWAYS);
+        if (totals.containsKey(ReconciliationBucket.LEGACY_TRANSFER)
+                || saved.containsKey(ReconciliationBucket.LEGACY_TRANSFER)) {
+            all.add(ReconciliationBucket.LEGACY_TRANSFER);
+        }
+        return all;
+    }
+
+    private static String joinLabels(List<String> labels) {
+        if (labels.size() == 1) {
+            return labels.getFirst();
+        }
+        return String.join(", ", labels.subList(0, labels.size() - 1)) + " y " + labels.getLast();
     }
 
     /** Total reportado válido y con 2 decimales, o {@code null} si se dejó vacío (pendiente). */

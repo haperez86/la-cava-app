@@ -7,7 +7,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -37,8 +38,20 @@ public class CsvExportService {
     public static final String CONTENT_TYPE = "text/csv;charset=UTF-8";
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final Map<PaymentMethod, String> METHOD_LABELS = Map.of(PaymentMethod.CASH, "Efectivo",
-            PaymentMethod.TRANSFER, "Transferencia", PaymentMethod.CARD, "Datáfono");
+    /** Balde de conciliación del turno: medio + marca de transferencia histórica (S14). */
+    private record Bucket(PaymentMethod method, boolean legacy) {
+    }
+
+    /** Baldes de la conciliación en el CSV de caja y su prefijo de columnas (los dos primeros ya existían). */
+    private static final Map<Bucket, String> CASH_BUCKETS = new LinkedHashMap<>();
+
+    static {
+        CASH_BUCKETS.put(new Bucket(PaymentMethod.CARD, false), "Datáfono");
+        CASH_BUCKETS.put(new Bucket(PaymentMethod.TRANSFER, false), "Transferencias");
+        CASH_BUCKETS.put(new Bucket(PaymentMethod.NEQUI, false), "Nequi");
+        CASH_BUCKETS.put(new Bucket(PaymentMethod.DAVIPLATA, false), "Daviplata");
+        CASH_BUCKETS.put(new Bucket(PaymentMethod.TRANSFER, true), "Transferencia sin especificar");
+    }
     private static final Map<InventoryState, String> STATE_LABELS = Map.of(InventoryState.OUT_OF_SEASON,
             "Fuera de temporada", InventoryState.OUT, "Agotado", InventoryState.LOW, "Stock bajo",
             InventoryState.EXPIRING, "Por vencer", InventoryState.AVAILABLE, "Disponible");
@@ -70,7 +83,7 @@ public class CsvExportService {
                 "Documento", "Medio de pago", "Referencia / aprobación", "Total");
         queries.salesRows(period.start(), period.end()).forEach(r -> csv.row(r.number(), time(r.createdAt()),
                 r.accountLabel(), r.waiters(), r.cashierName(), r.customerName(), r.customerDoc(),
-                METHOD_LABELS.get(r.paymentMethod()), r.reference(), r.total()));
+                r.paymentMethod().label(r.legacyTransfer()), r.reference(), r.total()));
         return new CsvFile("ventas-la-cava-" + range(period) + ".csv", csv.toBytes());
     }
 
@@ -99,15 +112,19 @@ public class CsvExportService {
     /** Una fila por turno abierto en el periodo (D60); el esperado de un turno abierto sale de lo registrado hoy. */
     @Transactional(readOnly = true)
     public CsvFile cash(ReportPeriod period) {
-        Map<Long, Map<PaymentMethod, ReconciliationRow>> reconciliations = new java.util.HashMap<>();
+        Map<Long, Map<Bucket, ReconciliationRow>> reconciliations = new HashMap<>();
         queries.reconciliationRows(period.start(), period.end()).forEach(
-                r -> reconciliations.computeIfAbsent(r.sessionId(), k -> new EnumMap<>(PaymentMethod.class))
-                        .put(r.method(), r));
-        CsvWriter csv = new CsvWriter().row("Turno", "Estado", "Apertura", "Cierre", "Abrió", "Cerró", "Base",
-                "Ventas en efectivo", "Entradas", "Salidas", "Efectivo esperado", "Efectivo contado", "Diferencia",
-                "Resultado", "Datáfono esperado", "Datáfono reportado", "Datáfono diferencia", "Datáfono resultado",
-                "Transferencias esperado", "Transferencias reportado", "Transferencias diferencia",
-                "Transferencias resultado");
+                r -> reconciliations.computeIfAbsent(r.sessionId(), k -> new HashMap<>())
+                        .put(new Bucket(r.method(), r.legacy()), r));
+        List<Object> header = new ArrayList<>(List.of("Turno", "Estado", "Apertura", "Cierre", "Abrió", "Cerró",
+                "Base", "Ventas en efectivo", "Entradas", "Salidas", "Efectivo esperado", "Efectivo contado",
+                "Diferencia", "Resultado"));
+        CASH_BUCKETS.values().forEach(label -> {
+            for (String column : List.of("esperado", "reportado", "diferencia", "resultado")) {
+                header.add(label + " " + column);
+            }
+        });
+        CsvWriter csv = new CsvWriter().row(header);
         for (CashRow s : queries.cashRows(period.start(), period.end())) {
             boolean closed = "CLOSED".equals(s.status());
             BigDecimal expected = closed ? s.closedExpected()
@@ -121,9 +138,9 @@ public class CsvExportService {
             row.add(counted);
             row.add(difference);
             row.add(result(difference));
-            Map<PaymentMethod, ReconciliationRow> byMethod = reconciliations.getOrDefault(s.id(), Map.of());
-            for (PaymentMethod method : List.of(PaymentMethod.CARD, PaymentMethod.TRANSFER)) {
-                reconciliation(row, byMethod.get(method), closed);
+            Map<Bucket, ReconciliationRow> byBucket = reconciliations.getOrDefault(s.id(), Map.of());
+            for (Bucket bucket : CASH_BUCKETS.keySet()) {
+                reconciliation(row, byBucket.get(bucket), closed);
             }
             csv.row(row);
         }

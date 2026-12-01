@@ -215,6 +215,20 @@ describe('IssuedBills (LCV-HU-18 CA3)', () => {
     expect(rows[1].textContent).toContain('Ana Pérez');
   });
 
+  it('S1/S14 the method column names Nequi, Daviplata, Transferencia and Transferencia sin especificar', async () => {
+    await create([
+      { ...SUMMARY, number: 'LC-1', paymentMethod: 'NEQUI' },
+      { ...SUMMARY, number: 'LC-2', paymentMethod: 'DAVIPLATA' },
+      { ...SUMMARY, number: 'LC-3', paymentMethod: 'TRANSFER', legacyTransfer: false },
+      { ...SUMMARY, number: 'LC-4', paymentMethod: 'TRANSFER', legacyTransfer: true },
+    ]);
+
+    const methods = Array.from(root.querySelectorAll('[data-testid="bill-row"]')).map(
+      (row) => row.querySelectorAll('td')[4].textContent?.trim(),
+    );
+    expect(methods).toEqual(['Nequi', 'Daviplata', 'Transferencia', 'Transferencia sin especificar']);
+  });
+
   it('HU-39 CA2 the "Cuenta" column shows "Nombre · Ticket N" for customer accounts and "Mesa N" for tables', async () => {
     await create([SUMMARY, { ...SUMMARY, number: 'LC-2026-00002', tableNumber: 0, accountLabel: 'Ana · Ticket 12' }]);
 

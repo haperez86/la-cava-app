@@ -1,10 +1,5 @@
-export type PaymentMethod = 'CASH' | 'TRANSFER' | 'CARD';
-
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  CASH: 'Efectivo',
-  TRANSFER: 'Transferencia',
-  CARD: 'Datáfono',
-};
+/** Medios de pago independientes (S1): Nequi y Daviplata no son transferencias. Los rótulos: `payment-method.ts`. */
+export type PaymentMethod = 'CASH' | 'NEQUI' | 'DAVIPLATA' | 'TRANSFER' | 'CARD';
 
 /** Ítem consolidado de una cuenta o de una factura (producto y precio iguales se suman, D46). */
 export interface AccountLine {
@@ -50,7 +45,7 @@ export interface PayRequest {
   readonly paymentMethod: PaymentMethod;
   readonly receivedAmount?: number;
   readonly approvalCode?: string;
-  /** Referencia bancaria: obligatoria con `TRANSFER` (HU-32, D55). */
+  /** Referencia del pago digital: obligatoria con `TRANSFER`, `NEQUI` y `DAVIPLATA` (HU-32, D55, S1). */
   readonly transferReference?: string;
   readonly customerName?: string;
   readonly customerDoc?: string;
@@ -73,6 +68,8 @@ export interface BillSummary {
   /** HU-39: "Mesa N" o "Nombre · Ticket N" (cuenta de cliente). */
   readonly accountLabel: string;
   readonly paymentMethod: PaymentMethod;
+  /** S14: `TRANSFER` anterior a la migración V15 («Transferencia sin especificar»); ausente = no. */
+  readonly legacyTransfer?: boolean;
   readonly total: number;
   readonly cashierName: string | null;
   readonly customerName: string | null;
@@ -88,6 +85,8 @@ export interface Bill {
   /** HU-39: "Mesa N" o "Nombre · Ticket N" (cuenta de cliente). */
   readonly accountLabel: string;
   readonly paymentMethod: PaymentMethod;
+  /** S14: `TRANSFER` anterior a la migración V15 («Transferencia sin especificar»); ausente = no. */
+  readonly legacyTransfer?: boolean;
   readonly approvalCode: string | null;
   /** Referencia bancaria de una factura por transferencia (HU-32); ausente en facturas anteriores. */
   readonly transferReference?: string | null;

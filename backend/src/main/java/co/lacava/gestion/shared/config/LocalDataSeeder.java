@@ -109,8 +109,8 @@ class LocalDataSeeder implements ApplicationRunner {
     }
 
     /**
-     * Turno de caja abierto y tres facturas del día (docs/02, D47), creadas con {@link OrderService} y
-     * {@link BillingService#pay} como un cobro real (efectivo, datáfono y transferencia) en cuentas de cliente (HU-38).
+     * Turno de caja abierto y cinco facturas del día (docs/02, D47), creadas con {@link OrderService} y
+     * {@link BillingService#pay} como un cobro real (efectivo, datáfono, transferencia, Nequi y Daviplata) en cuentas de cliente (HU-38).
      * Solo si aún no hay ninguna factura; si ya hay un turno abierto lo reutiliza.
      */
     private void seedBills() {
@@ -137,6 +137,13 @@ class LocalDataSeeder implements ApplicationRunner {
                     new PayCommand(PaymentMethod.TRANSFER, null, null, "TRF-20261128-0457",
                             "Restaurante Los Andes", "900123456-7", "compras@losandes.co"),
                     combo(4, 3), combo(5, 1));
+            // S1: Nequi y Daviplata son medios propios, con la referencia del pago.
+            seedBill("Camilo Díaz", "andres", cashierId, adminId,
+                    new PayCommand(PaymentMethod.NEQUI, null, null, "NQ-20261128-0112", null, null, null),
+                    combo(2, 1));
+            seedBill("Valentina Ortiz", "laura", cashierId, adminId,
+                    new PayCommand(PaymentMethod.DAVIPLATA, null, null, "DV-20261128-0387", null, null, null),
+                    combo(6, 1));
         } catch (BusinessException | InvalidFieldsException e) {
             // Los datos de ejemplo nunca deben impedir el arranque local.
             log.warn("No se crean las facturas de ejemplo: {}", e.getMessage());

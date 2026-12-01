@@ -65,6 +65,13 @@ public class Bill {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /**
+     * {@code true} solo en los cobros {@code TRANSFER} anteriores a la migración V15 (S14): transferencia sin
+     * especificar. Los cobros nuevos nunca llevan la marca.
+     */
+    @Column(name = "legacy_transfer", nullable = false, updatable = false)
+    private boolean legacyTransfer;
+
     @Version
     private long version;
 
@@ -148,6 +155,10 @@ public class Bill {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public boolean isLegacyTransfer() {
+        return legacyTransfer;
     }
 
     public long getVersion() {

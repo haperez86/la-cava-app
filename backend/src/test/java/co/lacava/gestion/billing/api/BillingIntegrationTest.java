@@ -541,6 +541,127 @@ class BillingIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.transferReference").value(nullValue()));
     }
 
+    @Test
+    @DisplayName("S1 cobro con NEQUI: 201, referencia obligatoria (422 sin ella), sin código de aprobación y sin marca histórica")
+    void s1NequiPaymentRequiresReference() throws Exception {
+        long table = createTable(1);
+        open(100000);
+        createOrder(table, wine, 1);
+
+        as("camila", post(pay(table)), Map.of("paymentMethod", "NEQUI"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errors[0].field").value("transferReference"))
+                .andExpect(jsonPath("$.errors[0].message").value("Indica la referencia del pago de Nequi."));
+        as("camila", post(pay(table)), Map.of("paymentMethod", "NEQUI", "transferReference", "N".repeat(41)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errors[0].message").value(BillingService.TRANSFER_REFERENCE_TOO_LONG));
+        assertThat(count("SELECT count(*) FROM bill")).isZero();
+
+        as("camila", post(pay(table)), Map.of("paymentMethod", "NEQUI", "transferReference", " NQ-123 ",
+                "approvalCode", "IGNORADO"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.paymentMethod").value("NEQUI"))
+                .andExpect(jsonPath("$.legacyTransfer").value(false))
+                .andExpect(jsonPath("$.transferReference").value("NQ-123"))
+                .andExpect(jsonPath("$.approvalCode").value(nullValue()))
+                .andExpect(jsonPath("$.receivedAmount").value(nullValue()));
+        assertThat(jdbcTemplate.queryForObject("SELECT payment_method || ':' || legacy_transfer FROM bill",
+                String.class)).isEqualTo("NEQUI:false");
+    }
+
+    @Test
+    @DisplayName("S1 cobro con DAVIPLATA: 201, referencia obligatoria (422 sin ella) y queda en la factura y en el listado")
+    void s1DaviplataPayment() throws Exception {
+        long table = createTable(1);
+        open(100000);
+        createOrder(table, wine, 1);
+
+        as("camila", post(pay(table)), Map.of("paymentMethod", "DAVIPLATA", "transferReference", "  "))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errors[0].field").value("transferReference"))
+                .andExpect(jsonPath("$.errors[0].message").value("Indica la referencia del pago de Daviplata."));
+
+        as("camila", post(pay(table)), Map.of("paymentMethod", "DAVIPLATA", "transferReference", "DV-9"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.paymentMethod").value("DAVIPLATA"))
+                .andExpect(jsonPath("$.legacyTransfer").value(false))
+                .andExpect(jsonPath("$.transferReference").value("DV-9"));
+        as("camila", get(BILLING + "/bills/LC-2026-00001"), null)
+                .andExpect(jsonPath("$.paymentMethod").value("DAVIPLATA"))
+                .andExpect(jsonPath("$.legacyTransfer").value(false));
+        as("camila", get(BILLING + "/bills"), null)
+                .andExpect(jsonPath("$[0].paymentMethod").value("DAVIPLATA"))
+                .andExpect(jsonPath("$[0].legacyTransfer").value(false));
+    }
+
+    @Test
+    @DisplayName("S14 un TRANSFER nuevo sigue funcionando y no lleva la marca histórica; la factura histórica la expone")
+    void s14NewTransferIsNotLegacyAndHistoricalOneIsFlagged() throws Exception {
+        long table1 = createTable(1);
+        long table2 = createTable(2);
+        open(100000);
+        createOrder(table1, wine, 1);
+        createOrder(table2, wine, 1);
+
+        as("camila", post(pay(table1)), Map.of("paymentMethod", "TRANSFER", "transferReference", "TRF-NEW"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.paymentMethod").value("TRANSFER"))
+                .andExpect(jsonPath("$.legacyTransfer").value(false));
+        as("camila", post(pay(table2)), Map.of("paymentMethod", "TRANSFER", "transferReference", "TRF-OLD"))
+                .andExpect(status().isCreated());
+        // Simula un cobro anterior a la migración V15 (la marca solo la pone la migración).
+        jdbcTemplate.update("UPDATE bill SET legacy_transfer = true WHERE transfer_reference = 'TRF-OLD'");
+
+        as("camila", get(BILLING + "/bills/LC-2026-00002"), null)
+                .andExpect(jsonPath("$.paymentMethod").value("TRANSFER"))
+                .andExpect(jsonPath("$.legacyTransfer").value(true));
+        as("camila", get(BILLING + "/bills"), null)
+                .andExpect(jsonPath("$[0].legacyTransfer").value(true))
+                .andExpect(jsonPath("$[1].legacyTransfer").value(false));
+    }
+
+    @Test
+    @DisplayName("S1 un medio de pago desconocido es 400 y no se cobra")
+    void s1UnknownPaymentMethodIsBadRequest() throws Exception {
+        long table = createTable(1);
+        open(100000);
+        createOrder(table, wine, 1);
+
+        as("camila", post(pay(table)), Map.of("paymentMethod", "BITCOIN", "transferReference", "X"))
+                .andExpect(status().isBadRequest());
+        assertThat(count("SELECT count(*) FROM bill")).isZero();
+    }
+
+    @Test
+    @DisplayName("S1 el efectivo esperado no cambia con cobros NEQUI, DAVIPLATA ni TRANSFER y no se crean movimientos de efectivo")
+    void s1DigitalPaymentsDoNotTouchExpectedCash() throws Exception {
+        long table1 = createTable(1);
+        long table2 = createTable(2);
+        long table3 = createTable(3);
+        long table4 = createTable(4);
+        open(100000);
+        for (long table : List.of(table1, table2, table3, table4)) {
+            createOrder(table, wine, 1);
+        }
+
+        as("camila", post(pay(table1)), Map.of("paymentMethod", "NEQUI", "transferReference", "N1"))
+                .andExpect(status().isCreated());
+        as("camila", post(pay(table2)), Map.of("paymentMethod", "DAVIPLATA", "transferReference", "D1"))
+                .andExpect(status().isCreated());
+        as("camila", post(pay(table3)), Map.of("paymentMethod", "TRANSFER", "transferReference", "T1"))
+                .andExpect(status().isCreated());
+        as("camila", get(CASH + "/current"), null)
+                .andExpect(jsonPath("$.cashSales").value(0.0))
+                .andExpect(jsonPath("$.expectedCash").value(100000.0));
+        assertThat(count("SELECT count(*) FROM cash_movement")).isZero();
+
+        as("camila", post(pay(table4)), cash(18000)).andExpect(status().isCreated());
+        as("camila", get(CASH + "/current"), null)
+                .andExpect(jsonPath("$.cashSales").value(18000.0))
+                .andExpect(jsonPath("$.expectedCash").value(118000.0));
+        assertThat(count("SELECT count(*) FROM cash_movement")).isZero();
+    }
+
     // ---------- helpers ----------
 
     private static String pay(long tableId) {

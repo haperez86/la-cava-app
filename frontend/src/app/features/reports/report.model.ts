@@ -14,9 +14,13 @@ export interface TopProduct {
   readonly value: number;
 }
 
-/** Facturas del periodo con ese medio de pago; siempre vienen los tres medios. */
+/**
+ * Facturas del periodo con ese medio de pago; siempre vienen los cinco medios y, solo si el periodo las tiene, las
+ * `TRANSFER` anteriores a la migración V15 en su propio renglón (`legacyTransfer`, S14).
+ */
 export interface PaymentSummary {
   readonly paymentMethod: PaymentMethod;
+  readonly legacyTransfer?: boolean;
   readonly bills: number;
   readonly total: number;
 }
@@ -30,6 +34,7 @@ export interface ReportBill {
   readonly accountLabel: string;
   readonly cashierName: string;
   readonly paymentMethod: PaymentMethod;
+  readonly legacyTransfer?: boolean;
   readonly total: number;
 }
 

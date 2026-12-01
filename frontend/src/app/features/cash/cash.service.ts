@@ -40,12 +40,17 @@ export class CashService {
     return firstValueFrom(this.#http.post<CashMovement>(CASH_MOVEMENTS_URL, body));
   }
 
-  /** El conteo y, en el mismo PUT, lo reportado por datáfono y transferencias; lo vacío (null) se omite = pendiente. */
+  /** El conteo y, en el mismo PUT, lo reportado por cada balde; lo vacío (null) se omite = pendiente. */
   saveCount(counts: readonly CashCountInput[], reported?: ReportedTotals): Promise<CashSession> {
     const body = {
       counts,
       ...(reported?.cardReported != null ? { cardReported: reported.cardReported } : {}),
       ...(reported?.transferReported != null ? { transferReported: reported.transferReported } : {}),
+      ...(reported?.nequiReported != null ? { nequiReported: reported.nequiReported } : {}),
+      ...(reported?.daviplataReported != null ? { daviplataReported: reported.daviplataReported } : {}),
+      ...(reported?.legacyTransferReported != null
+        ? { legacyTransferReported: reported.legacyTransferReported }
+        : {}),
     };
     return firstValueFrom(this.#http.put<CashSession>(CASH_COUNT_URL, body));
   }
@@ -56,11 +61,12 @@ export class CashService {
     method: ReconciledMethod,
     page: number,
     size: number,
+    legacy = false,
   ): Promise<Page<ReconciliationBill>> {
     return firstValueFrom(
       this.#http.get<Page<ReconciliationBill>>(
         `${CASH_URL}/sessions/${sessionId}/reconciliations/${method}/bills`,
-        { params: { page, size } },
+        { params: legacy ? { page, size, legacy: true } : { page, size } },
       ),
     );
   }

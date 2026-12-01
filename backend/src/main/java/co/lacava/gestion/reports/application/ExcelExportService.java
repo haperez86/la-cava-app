@@ -29,8 +29,6 @@ public class ExcelExportService {
     public static final String CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private static final String MONEY_FORMAT = "\"$\"#,##0";
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
-    private static final Map<PaymentMethod, String> METHOD_LABELS = Map.of(PaymentMethod.CASH, "Efectivo",
-            PaymentMethod.TRANSFER, "Transferencia", PaymentMethod.CARD, "Datáfono");
 
     private final ZoneId businessZone;
 
@@ -81,7 +79,7 @@ public class ExcelExportService {
         text(payHead, 2, "Total", s.header);
         for (MonthlyReportView.PaymentSummary p : r.paymentMethods()) {
             Row row = sheet.createRow(n++);
-            text(row, 0, METHOD_LABELS.get(p.paymentMethod()), null);
+            text(row, 0, p.paymentMethod().label(p.legacyTransfer()), null);
             number(row, 1, p.bills(), s.integer);
             number(row, 2, p.total().doubleValue(), s.money);
         }
@@ -126,7 +124,7 @@ public class ExcelExportService {
             text(row, 1, DATE_TIME.format(b.createdAt().atZone(businessZone)), null);
             text(row, 2, b.accountLabel(), null);
             text(row, 3, b.cashierName(), null);
-            text(row, 4, METHOD_LABELS.get(b.paymentMethod()), null);
+            text(row, 4, b.paymentMethod().label(b.legacyTransfer()), null);
             number(row, 5, b.total().doubleValue(), s.money);
         }
         widths(sheet, 18, 18, 26, 24, 16, 16);

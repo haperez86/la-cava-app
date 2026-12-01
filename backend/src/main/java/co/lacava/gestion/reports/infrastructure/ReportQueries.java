@@ -123,27 +123,27 @@ public class ReportQueries {
                 rs.getBigDecimal("value")), Timestamp.from(from), Timestamp.from(to), limit);
     }
 
-    /** Facturas de {@code [from, to)} agrupadas por medio de pago (solo los medios con facturas). */
+    /** Facturas de {@code [from, to)} agrupadas por medio de pago y marca de transferencia histórica (solo los baldes con facturas). */
     public List<PaymentTotal> paymentTotals(Instant from, Instant to) {
         return jdbc.query("""
-                SELECT payment_method, COUNT(*), SUM(total) FROM bill
-                 WHERE created_at >= ? AND created_at < ? GROUP BY payment_method
-                """, (rs, i) -> new PaymentTotal(PaymentMethod.valueOf(rs.getString(1)), rs.getLong(2),
-                rs.getBigDecimal(3)), Timestamp.from(from), Timestamp.from(to));
+                SELECT payment_method, legacy_transfer, COUNT(*), SUM(total) FROM bill
+                 WHERE created_at >= ? AND created_at < ? GROUP BY payment_method, legacy_transfer
+                """, (rs, i) -> new PaymentTotal(PaymentMethod.valueOf(rs.getString(1)), rs.getBoolean(2),
+                rs.getLong(3), rs.getBigDecimal(4)), Timestamp.from(from), Timestamp.from(to));
     }
 
     /** Facturas de {@code [from, to)}, de la más reciente a la más antigua. */
     public List<BillLine> billsDetail(Instant from, Instant to) {
         return jdbc.query("""
-                SELECT b.number, b.created_at, COALESCE(t.number, 0) AS table_number, u.full_name, b.payment_method, b.total,
+                SELECT b.number, b.created_at, COALESCE(t.number, 0) AS table_number, u.full_name, b.payment_method, b.legacy_transfer, b.total,
                        t.kind, t.customer_name AS account_customer, t.ticket_number
                   FROM bill b JOIN dining_table t ON t.id = b.table_id JOIN app_user u ON u.id = b.cashier_id
                  WHERE b.created_at >= ? AND b.created_at < ?
                  ORDER BY b.created_at DESC, b.id DESC
                 """, (rs, i) -> new BillLine(rs.getString("number"), rs.getTimestamp("created_at").toInstant(),
                 rs.getInt("table_number"), rs.getString("full_name"),
-                PaymentMethod.valueOf(rs.getString("payment_method")), rs.getBigDecimal("total"), label(rs)),
-                Timestamp.from(from), Timestamp.from(to));
+                PaymentMethod.valueOf(rs.getString("payment_method")), rs.getBoolean("legacy_transfer"),
+                rs.getBigDecimal("total"), label(rs)), Timestamp.from(from), Timestamp.from(to));
     }
 
     /** Facturas de {@code [from, to)} para el CSV de ventas (D60), de la más antigua a la más reciente. */
@@ -153,7 +153,7 @@ public class ReportQueries {
                        (SELECT string_agg(DISTINCT w.full_name, ', ')
                           FROM customer_order o JOIN app_user w ON w.id = o.waiter_id
                          WHERE o.bill_id = b.id) AS waiters,
-                       u.full_name AS cashier, b.customer_name, b.customer_doc, b.payment_method,
+                       u.full_name AS cashier, b.customer_name, b.customer_doc, b.payment_method, b.legacy_transfer,
                        COALESCE(b.transfer_reference, b.approval_code) AS reference, b.total,
                        t.kind, t.customer_name AS account_customer, t.ticket_number
                   FROM bill b JOIN dining_table t ON t.id = b.table_id JOIN app_user u ON u.id = b.cashier_id
@@ -162,7 +162,8 @@ public class ReportQueries {
                 """, (rs, i) -> new SalesRow(rs.getString("number"), rs.getTimestamp("created_at").toInstant(),
                 rs.getInt("table_number"), rs.getString("waiters"), rs.getString("cashier"),
                 rs.getString("customer_name"), rs.getString("customer_doc"),
-                PaymentMethod.valueOf(rs.getString("payment_method")), rs.getString("reference"),
+                PaymentMethod.valueOf(rs.getString("payment_method")), rs.getBoolean("legacy_transfer"),
+                rs.getString("reference"),
                 rs.getBigDecimal("total"), label(rs)), Timestamp.from(from), Timestamp.from(to));
     }
 
@@ -198,26 +199,31 @@ public class ReportQueries {
                 rs.getBigDecimal("saved_count")), Timestamp.from(from), Timestamp.from(to));
     }
 
-    /** Por turno y medio conciliable: facturas actuales y lo guardado en la conciliación (D55). */
+    /** Por turno y balde conciliable (medio + marca histórica, S14): facturas actuales y lo guardado (D55). */
     public List<ReconciliationRow> reconciliationRows(Instant from, Instant to) {
         return jdbc.query("""
-                SELECT s.id AS session_id, m.method,
+                SELECT s.id AS session_id, m.method, m.legacy,
                        COALESCE((SELECT SUM(b.total) FROM bill b
-                                  WHERE b.cash_session_id = s.id AND b.payment_method = m.method), 0) AS live_total,
+                                  WHERE b.cash_session_id = s.id AND b.payment_method = m.method
+                                    AND b.legacy_transfer = m.legacy), 0) AS live_total,
                        (SELECT COUNT(*) FROM bill b
-                         WHERE b.cash_session_id = s.id AND b.payment_method = m.method) AS live_count,
+                         WHERE b.cash_session_id = s.id AND b.payment_method = m.method
+                           AND b.legacy_transfer = m.legacy) AS live_count,
                        r.expected AS saved_expected, r.reported AS saved_reported
-                  FROM cash_session s CROSS JOIN (VALUES ('CARD'), ('TRANSFER')) AS m(method)
+                  FROM cash_session s
+                  CROSS JOIN (VALUES ('CARD', false), ('TRANSFER', false), ('NEQUI', false), ('DAVIPLATA', false),
+                                     ('TRANSFER', true)) AS m(method, legacy)
                   LEFT JOIN cash_reconciliation r ON r.cash_session_id = s.id AND r.payment_method = m.method
+                                                 AND r.legacy = m.legacy
                  WHERE s.opened_at >= ? AND s.opened_at < ?
                 """, (rs, i) -> new ReconciliationRow(rs.getLong("session_id"),
-                PaymentMethod.valueOf(rs.getString("method")), rs.getBigDecimal("live_total"),
+                PaymentMethod.valueOf(rs.getString("method")), rs.getBoolean("legacy"), rs.getBigDecimal("live_total"),
                 rs.getLong("live_count"), rs.getBigDecimal("saved_expected"), rs.getBigDecimal("saved_reported")),
                 Timestamp.from(from), Timestamp.from(to));
     }
 
     public record SalesRow(String number, Instant createdAt, int tableNumber, String waiters, String cashierName,
-            String customerName, String customerDoc, PaymentMethod paymentMethod, String reference,
+            String customerName, String customerDoc, PaymentMethod paymentMethod, boolean legacyTransfer, String reference,
             BigDecimal total, String accountLabel) {
     }
 
@@ -227,15 +233,15 @@ public class ReportQueries {
             BigDecimal savedCount) {
     }
 
-    public record ReconciliationRow(long sessionId, PaymentMethod method, BigDecimal liveTotal, long liveCount,
+    public record ReconciliationRow(long sessionId, PaymentMethod method, boolean legacy, BigDecimal liveTotal, long liveCount,
             BigDecimal savedExpected, BigDecimal savedReported) {
     }
 
-    public record PaymentTotal(PaymentMethod paymentMethod, long bills, BigDecimal total) {
+    public record PaymentTotal(PaymentMethod paymentMethod, boolean legacyTransfer, long bills, BigDecimal total) {
     }
 
     public record BillLine(String number, Instant createdAt, int tableNumber, String cashierName,
-            PaymentMethod paymentMethod, BigDecimal total, String accountLabel) {
+            PaymentMethod paymentMethod, boolean legacyTransfer, BigDecimal total, String accountLabel) {
     }
 
     public record AmountCount(BigDecimal amount, long count) {

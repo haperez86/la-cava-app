@@ -1,7 +1,9 @@
 package co.lacava.gestion.cash.api;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
@@ -34,6 +36,7 @@ import co.lacava.gestion.cash.application.CashSessionView;
 import co.lacava.gestion.cash.application.ReconciliationBillView;
 import co.lacava.gestion.cash.domain.CashMovementType;
 import co.lacava.gestion.cash.domain.ReconciledMethod;
+import co.lacava.gestion.cash.domain.ReconciliationBucket;
 import co.lacava.gestion.shared.api.PageResponse;
 import co.lacava.gestion.shared.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
@@ -81,21 +84,21 @@ class CashController {
 
     @PutMapping("/current/count")
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Guarda el conteo por denominación y lo reportado por datáfono y transferencias; devuelve "
+    @Operation(summary = "Guarda el conteo por denominación y lo reportado por cada medio digital; devuelve "
             + "contado, esperado, diferencias y estado por medio")
     CashSessionView saveCount(@Valid @RequestBody CountRequest request) {
         return cashService.saveCount(request.counts().stream()
                 .map(count -> new CashCountInput(count.denomination(), count.quantity()))
-                .toList(), request.cardReported(), request.transferReported());
+                .toList(), request.reportedByBucket());
     }
 
     @GetMapping("/sessions/{id}/reconciliations/{method}/bills")
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Facturas del turno por medio (TRANSFER o CARD), la más reciente primero, para revisarlas")
+    @Operation(summary = "Facturas del turno por medio (TRANSFER, CARD, NEQUI o DAVIPLATA; legacy=true para las transferencias históricas), la más reciente primero, para revisarlas")
     PageResponse<ReconciliationBillView> reconciliationBills(@PathVariable long id,
-            @PathVariable ReconciledMethod method, @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return PageResponse.of(cashService.reconciliationBills(id, method, Math.max(page, 0),
+            @PathVariable ReconciledMethod method, @RequestParam(defaultValue = "false") boolean legacy,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return PageResponse.of(cashService.reconciliationBills(id, method, legacy, Math.max(page, 0),
                 Math.min(Math.max(size, 1), 100)), bill -> bill);
     }
 
@@ -132,7 +135,27 @@ class CashController {
             BigDecimal cardReported,
             @PositiveOrZero(message = "El total reportado por transferencias no puede ser negativo.")
             @Digits(integer = 12, fraction = 2, message = "El total reportado admite máximo 12 enteros y 2 decimales.")
-            BigDecimal transferReported) {
+            BigDecimal transferReported,
+            @PositiveOrZero(message = "El total reportado por Nequi no puede ser negativo.")
+            @Digits(integer = 12, fraction = 2, message = "El total reportado admite máximo 12 enteros y 2 decimales.")
+            BigDecimal nequiReported,
+            @PositiveOrZero(message = "El total reportado por Daviplata no puede ser negativo.")
+            @Digits(integer = 12, fraction = 2, message = "El total reportado admite máximo 12 enteros y 2 decimales.")
+            BigDecimal daviplataReported,
+            @PositiveOrZero(message = "El total reportado por transferencias sin especificar no puede ser negativo.")
+            @Digits(integer = 12, fraction = 2, message = "El total reportado admite máximo 12 enteros y 2 decimales.")
+            BigDecimal legacyTransferReported) {
+
+        /** Reportado por balde; un valor ausente significa pendiente. */
+        Map<ReconciliationBucket, BigDecimal> reportedByBucket() {
+            Map<ReconciliationBucket, BigDecimal> reported = new HashMap<>();
+            reported.put(new ReconciliationBucket(ReconciledMethod.CARD, false), cardReported);
+            reported.put(new ReconciliationBucket(ReconciledMethod.TRANSFER, false), transferReported);
+            reported.put(new ReconciliationBucket(ReconciledMethod.NEQUI, false), nequiReported);
+            reported.put(new ReconciliationBucket(ReconciledMethod.DAVIPLATA, false), daviplataReported);
+            reported.put(ReconciliationBucket.LEGACY_TRANSFER, legacyTransferReported);
+            return reported;
+        }
     }
 
     record CountInput(int denomination,

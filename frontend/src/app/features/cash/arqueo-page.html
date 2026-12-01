@@ -153,8 +153,8 @@
         <span>Total esperado en caja</span><span data-testid="summary-expected">{{ s.expectedCash | cop }}</span>
       </div>
       <p class="notice">
-        Solo cuenta las facturas en efectivo cobradas en este turno. Transferencias y datáfono no se suman al
-        efectivo físico.
+        Solo cuenta las facturas en efectivo cobradas en este turno. Nequi, Daviplata, transferencias y datáfono no se
+        suman al efectivo físico.
       </p>
     } @else {
       <p class="muted" data-testid="no-shift">
@@ -166,11 +166,11 @@
 
 @if (!session() && lastClosed(); as c) {
   <section class="card closed-recon" aria-labelledby="closed-recon-title" data-testid="closed-reconciliations">
-    <div class="section-title"><h3 id="closed-recon-title">Datáfono y transferencias del turno</h3></div>
-    @for (r of c.reconciliations; track r.paymentMethod) {
-      <div class="order-row" [attr.data-testid]="'closed-recon-' + r.paymentMethod">
+    <div class="section-title"><h3 id="closed-recon-title">Conciliación por medio de pago del turno</h3></div>
+    @for (r of c.reconciliations; track keyOf(r)) {
+      <div class="order-row" [attr.data-testid]="'closed-recon-' + keyOf(r)">
         <span>
-          <strong>{{ r.label }}</strong>
+          <strong>{{ labelOfRow(r) }}</strong>
           <small class="muted block">
             Esperado {{ r.expected | cop }} · Reportado {{ r.reported === null ? '—' : (r.reported | cop) }} ·
             Diferencia {{ r.difference === null ? '—' : (r.difference | cop) }}
@@ -192,11 +192,11 @@
           <button
             type="button"
             class="btn small"
-            [attr.data-testid]="'closed-view-bills-' + r.paymentMethod"
+            [attr.data-testid]="'closed-view-bills-' + keyOf(r)"
             [disabled]="r.billsCount === 0"
-            (click)="toggleBills(r.paymentMethod)"
+            (click)="toggleBills(keyOf(r))"
           >
-            {{ viewingBills() === r.paymentMethod ? 'Ocultar facturas' : 'Ver facturas' }}
+            {{ viewingBills() === keyOf(r) ? 'Ocultar facturas' : 'Ver facturas' }}
           </button>
         </span>
       </div>
@@ -204,7 +204,8 @@
     @if (viewingBills(); as method) {
       <app-reconciliation-bills
         [sessionId]="c.id"
-        [method]="method"
+        [method]="methodOf(method)"
+        [legacy]="legacyOf(method)"
         [label]="labelOf(c, method)"
         (closed)="viewingBills.set(null)"
       />

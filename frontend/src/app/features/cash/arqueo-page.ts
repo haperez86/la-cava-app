@@ -14,8 +14,12 @@ import {
   CashMovement,
   CashResult,
   CashSession,
-  ReconciledMethod,
+  ReconciliationKey,
   RECONCILIATION_STATUS_LABELS,
+  isLegacyKey,
+  methodOfKey,
+  reconciliationKey,
+  reconciliationLabel,
   resultOf,
 } from './cash.model';
 import { CashService } from './cash.service';
@@ -58,7 +62,11 @@ export class ArqueoPage {
   protected readonly closeBusy = signal(false);
   protected readonly statusLabels = RECONCILIATION_STATUS_LABELS;
   /** Medio del turno cerrado cuyo listado de facturas está abierto (CA4 de HU-32). */
-  protected readonly viewingBills = signal<ReconciledMethod | null>(null);
+  protected readonly viewingBills = signal<ReconciliationKey | null>(null);
+  protected readonly keyOf = reconciliationKey;
+  protected readonly labelOfRow = reconciliationLabel;
+  protected readonly methodOf = methodOfKey;
+  protected readonly legacyOf = isLegacyKey;
 
   /** Total contado en vivo que reporta el conteo; alimenta las tarjetas de arriba. */
   protected readonly liveCounted = signal(0);
@@ -126,12 +134,13 @@ export class ArqueoPage {
     }
   }
 
-  protected toggleBills(method: ReconciledMethod): void {
-    this.viewingBills.update((current) => (current === method ? null : method));
+  protected toggleBills(key: ReconciliationKey): void {
+    this.viewingBills.update((current) => (current === key ? null : key));
   }
 
-  protected labelOf(session: CashSession, method: ReconciledMethod): string {
-    return session.reconciliations.find((r) => r.paymentMethod === method)?.label ?? '';
+  protected labelOf(session: CashSession, key: ReconciliationKey): string {
+    const row = session.reconciliations.find((r) => reconciliationKey(r) === key);
+    return row ? reconciliationLabel(row) : '';
   }
 
   protected startNewShift(): void {

@@ -15,7 +15,7 @@
 
     <p class="muted" data-testid="paid-number">Factura {{ bill().number }} · {{ bill().accountLabel }}</p>
     <div class="order-row">
-      <span>Medio de pago</span><strong data-testid="paid-method">{{ methodLabels[bill().paymentMethod] }}</strong>
+      <span>Medio de pago</span><strong data-testid="paid-method">{{ methodLabel(bill().paymentMethod, bill().legacyTransfer) }}</strong>
     </div>
     @if (bill().paymentMethod === 'CASH' && bill().receivedAmount !== null) {
       <div class="order-row">

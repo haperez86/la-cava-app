@@ -71,7 +71,7 @@ class CashReconciliationIntegrationTest extends IntegrationTest {
 
         as("admin", get(CURRENT), null)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.reconciliations", hasSize(2)))
+                .andExpect(jsonPath("$.reconciliations", hasSize(4)))
                 .andExpect(jsonPath("$.reconciliations[0].expected").value(50000.0))
                 .andExpect(jsonPath("$.reconciliations[0].reported").value(nullValue()))
                 .andExpect(jsonPath("$.reconciliations[0].result").value("PENDING"))
@@ -155,7 +155,8 @@ class CashReconciliationIntegrationTest extends IntegrationTest {
                        || ':' || bills_count, ',' ORDER BY payment_method)
                   FROM cash_reconciliation WHERE cash_session_id = ?
                 """, String.class, session))
-                .isEqualTo("CARD:45000.00:44000.00:-1000.00:1,TRANSFER:0.00:0.00:0.00:0");
+                .isEqualTo("CARD:45000.00:44000.00:-1000.00:1,DAVIPLATA:0.00:0.00:0.00:0,NEQUI:0.00:0.00:0.00:0,"
+                        + "TRANSFER:0.00:0.00:0.00:0");
     }
 
     @Test

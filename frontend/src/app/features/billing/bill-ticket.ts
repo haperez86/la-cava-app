@@ -1,7 +1,8 @@
 import { escapeHtml, TICKET_CSS } from '../../core/print/ticket';
 import { formatBusinessDateTime } from '../../shared/dates/business-date';
 import { formatCop } from '../../shared/pipes/cop-currency.pipe';
-import { Bill, PAYMENT_METHOD_LABELS } from './billing.model';
+import { Bill } from './billing.model';
+import { paymentMethodLabel } from './payment-method';
 
 export const NOT_ELECTRONIC_LEGEND = 'Documento no electrónico: no es factura electrónica validada por la DIAN.';
 
@@ -21,7 +22,10 @@ export function billHtml(bill: Bill): string {
     .join('');
   const business = bill.business;
   const approval = bill.approvalCode ? `<br>Aprobación datáfono: ${escapeHtml(bill.approvalCode)}` : '';
-  const reference = bill.transferReference ? `<br>Referencia transferencia: ${escapeHtml(bill.transferReference)}` : '';
+  const referenceTitle = bill.paymentMethod === 'TRANSFER' ? 'transferencia' : paymentMethodLabel(bill.paymentMethod);
+  const reference = bill.transferReference
+    ? `<br>Referencia ${escapeHtml(referenceTitle)}: ${escapeHtml(bill.transferReference)}`
+    : '';
   const cash =
     bill.paymentMethod === 'CASH' && bill.receivedAmount !== null
       ? `<br>Recibido: ${escapeHtml(formatCop(bill.receivedAmount))}<br>Vueltas: ${escapeHtml(formatCop(bill.changeAmount ?? 0))}`
@@ -42,7 +46,7 @@ export function billHtml(bill: Bill): string {
     `<p>Cliente: ${escapeHtml(bill.customerName || 'Consumidor final')}<br>CC/NIT: ${escapeHtml(bill.customerDoc || '—')}${email}</p>` +
     `<table><thead><tr><th>Cant</th><th>Descripción</th><th class="r">Valor</th></tr></thead><tbody>${lines}</tbody>` +
     `<tfoot><tr class="tot"><td colspan="2">TOTAL</td><td class="r">${escapeHtml(formatCop(bill.total))}</td></tr></tfoot></table><hr>` +
-    `<p>Medio de pago: ${escapeHtml(PAYMENT_METHOD_LABELS[bill.paymentMethod])}${approval}${reference}${cash}</p><hr>` +
+    `<p>Medio de pago: ${escapeHtml(paymentMethodLabel(bill.paymentMethod, bill.legacyTransfer))}${approval}${reference}${cash}</p><hr>` +
     `<p class="c">¡Gracias por su visita!</p><p class="c sm">${escapeHtml(NOT_ELECTRONIC_LEGEND)}</p></body></html>`
   );
 }

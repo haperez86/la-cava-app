@@ -34,6 +34,7 @@ class CsvExportIntegrationTest extends IntegrationTest {
 
     private static final String BASE = "/api/v1/reports/export/";
     private static final List<String> ENDPOINTS = List.of("sales.csv", "inventory.csv", "movements.csv", "cash.csv");
+    private static final String ZERO_BUCKET = "0.00;0.00;0.00;Exacto";
     private static final Instant NOW = Instant.parse("2026-12-01T04:30:00Z");
     private static final String NOV_START = "2026-11-01T05:00:00Z";
     private static final String OCT_LAST = "2026-11-01T04:59:59Z";
@@ -96,6 +97,46 @@ class CsvExportIntegrationTest extends IntegrationTest {
                 "LC-T-1;15/11/2026 10:00;Mesa 3;Laura Gómez;Camila Torres;\"Ana; \"\"Gómez\"\"\";;Efectivo;;30000.00");
         assertThat(lines.get(2)).startsWith("LC-T-2;16/11/2026 10:00;Mesa 3;Laura Gómez;Camila Torres;;;Transferencia;"
                 + "REF-99;50000.00");
+    }
+
+    @Test
+    @DisplayName("S1/S14 ventas: Nequi, Daviplata, Transferencia y Transferencia sin especificar salen con su rótulo")
+    void s1SalesCsvLabelsEachPaymentMethod() throws Exception {
+        bill("2026-11-15T15:00:00Z", 10000, "NEQUI", "NQ-1", null, null);
+        bill("2026-11-15T16:00:00Z", 20000, "DAVIPLATA", "DV-1", null, null);
+        bill("2026-11-15T17:00:00Z", 30000, "TRANSFER", "TRF-NEW", null, null);
+        bill("2026-11-15T18:00:00Z", 40000, "TRANSFER", "REF-OLD", null, null);
+        jdbcTemplate.update("UPDATE bill SET legacy_transfer = true WHERE transfer_reference = 'REF-OLD'");
+
+        List<String> lines = lines(as("admin", get(BASE + "sales.csv").param("from", "2026-11-01")
+                .param("to", "2026-11-30")).andExpect(status().isOk()).andReturn());
+
+        assertThat(lines).hasSize(5);
+        assertThat(lines.get(1)).contains(";Nequi;NQ-1;10000.00");
+        assertThat(lines.get(2)).contains(";Daviplata;DV-1;20000.00");
+        assertThat(lines.get(3)).contains(";Transferencia;TRF-NEW;30000.00");
+        assertThat(lines.get(4)).contains(";Transferencia sin especificar;REF-OLD;40000.00");
+    }
+
+    @Test
+    @DisplayName("S1/S14 caja: la conciliación del CSV separa Nequi, Daviplata, Transferencias e históricas")
+    void s1CashCsvReconcilesEachBucketSeparately() throws Exception {
+        bill("2026-11-15T15:00:00Z", 10000, "NEQUI", "NQ-1", null, null);
+        bill("2026-11-15T16:00:00Z", 20000, "DAVIPLATA", "DV-1", null, null);
+        bill("2026-11-15T17:00:00Z", 30000, "TRANSFER", "TRF-NEW", null, null);
+        bill("2026-11-15T18:00:00Z", 40000, "TRANSFER", "REF-OLD", null, null);
+        jdbcTemplate.update("UPDATE bill SET legacy_transfer = true WHERE transfer_reference = 'REF-OLD'");
+        jdbcTemplate.update("""
+                INSERT INTO cash_reconciliation (cash_session_id, payment_method, legacy, expected, reported,
+                                                 difference, bills_count) VALUES (?, 'NEQUI', false, 10000, 9000, -1000, 1)
+                """, sessionId);
+
+        List<String> lines = lines(as("admin", get(BASE + "cash.csv").param("from", "2026-11-01")
+                .param("to", "2026-11-30")).andExpect(status().isOk()).andReturn());
+
+        // Datáfono sin facturas; transferencias nuevas 30000 y históricas 40000 pendientes; Nequi reportado 9000.
+        assertThat(lines.get(1)).endsWith(";0.00;0.00;0.00;Exacto;30000.00;;;Pendiente;"
+                + "10000.00;9000.00;-1000.00;Faltante;20000.00;;;Pendiente;40000.00;;;Pendiente");
     }
 
     @Test
@@ -172,15 +213,19 @@ class CsvExportIntegrationTest extends IntegrationTest {
         assertThat(lines.get(0)).isEqualTo("﻿Turno;Estado;Apertura;Cierre;Abrió;Cerró;Base;Ventas en efectivo;"
                 + "Entradas;Salidas;Efectivo esperado;Efectivo contado;Diferencia;Resultado;Datáfono esperado;"
                 + "Datáfono reportado;Datáfono diferencia;Datáfono resultado;Transferencias esperado;"
-                + "Transferencias reportado;Transferencias diferencia;Transferencias resultado");
+                + "Transferencias reportado;Transferencias diferencia;Transferencias resultado;Nequi esperado;Nequi reportado;"
+                + "Nequi diferencia;Nequi resultado;Daviplata esperado;Daviplata reportado;Daviplata diferencia;"
+                + "Daviplata resultado;Transferencia sin especificar esperado;Transferencia sin especificar reportado;"
+                + "Transferencia sin especificar diferencia;Transferencia sin especificar resultado");
         assertThat(lines).hasSize(3);
         // Cerrado primero (más antiguo): faltante de 1000 en efectivo y transferencias con sobrante.
         assertThat(lines.get(1)).isEqualTo(closed + ";Cerrado;05/11/2026 09:00;05/11/2026 18:00;Administrador;"
                 + "Administrador;10000.00;0.00;0.00;0.00;10000.00;9000.00;-1000.00;Faltante;0.00;0.00;0.00;Exacto;"
-                + "8000.00;8500.00;500.00;Sobrante");
+                + "8000.00;8500.00;500.00;Sobrante;" + ZERO_BUCKET + ";" + ZERO_BUCKET + ";" + ZERO_BUCKET);
         // Abierto: esperado = 50000 + 30000 + 5000 - 2000; datáfono pendiente; transferencias en cero.
         assertThat(lines.get(2)).isEqualTo(sessionId + ";Abierto;10/11/2026 09:00;;Administrador;;50000.00;"
-                + "30000.00;5000.00;2000.00;83000.00;;;;40000.00;;;Pendiente;0.00;0.00;0.00;Exacto");
+                + "30000.00;5000.00;2000.00;83000.00;;;;40000.00;;;Pendiente;0.00;0.00;0.00;Exacto;" + ZERO_BUCKET + ";"
+                + ZERO_BUCKET + ";" + ZERO_BUCKET);
     }
 
     @Test
@@ -242,7 +287,7 @@ class CsvExportIntegrationTest extends IntegrationTest {
                                   transfer_reference, received_amount, change_amount, total, customer_name, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
                 """, Long.class, "LC-T-" + n, tableId, sessionId, cashierId, method,
-                method.equals("CARD") ? "AP1" : null, method.equals("TRANSFER") ? reference : null,
+                method.equals("CARD") ? "AP1" : null, !method.equals("CASH") && !method.equals("CARD") ? reference : null,
                 cash ? total : null, cash ? 0 : null, total, customer, Timestamp.from(Instant.parse(createdAt)));
         Timestamp created = Timestamp.from(Instant.parse(createdAt));
         jdbcTemplate.update("""

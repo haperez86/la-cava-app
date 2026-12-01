@@ -20,10 +20,11 @@ public record CashSessionView(Long id, CashSessionStatus status, BigDecimal open
         List<Reconciliation> reconciliations) {
 
     /**
-     * Conciliación de un medio: esperado (facturas del turno), reportado ({@code null} = pendiente), diferencia
+     * Conciliación de un balde (medio + marca histórica, S14; {@code legacy} solo es true para las transferencias
+     * anteriores a la migración V15): esperado (facturas del turno), reportado ({@code null} = pendiente), diferencia
      * (reportado - esperado, {@code null} si está pendiente) y estado. Un medio sin facturas cuenta como 0 reportado.
      */
-    public record Reconciliation(ReconciledMethod paymentMethod, String label, BigDecimal expected,
+    public record Reconciliation(ReconciledMethod paymentMethod, boolean legacy, String label, BigDecimal expected,
             BigDecimal reported, BigDecimal difference, CashResult result, long billsCount) {
     }
 }
