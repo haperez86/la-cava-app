@@ -42,11 +42,15 @@ class ProductController {
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER', 'WAITER', 'KITCHEN')")
     @Operation(summary = "Productos paginados con existencia vigente; filtros q (nombre) categoryId y state "
-            + "(ON_MENU, OUT_OF_STOCK, SEASONAL, OUT_OF_SEASON, INACTIVE)")
+            + "(ON_MENU, OUT_OF_STOCK, SEASONAL, OUT_OF_SEASON, INACTIVE); "
+            + "sellable=true solo vendibles, false solo insumos, ausente todos; "
+            + "tracksStock=true solo los que controlan existencias, false los que no, ausente todos")
     PageResponse<ProductResponse> list(@RequestParam(required = false) String q,
             @RequestParam(required = false) Long categoryId, @RequestParam(required = false) String state,
+            @RequestParam(required = false) Boolean sellable,
+            @RequestParam(required = false) Boolean tracksStock,
             @PageableDefault(size = 20, sort = "name") Pageable pageable) {
-        return PageResponse.of(productService.search(q, categoryId, state, pageable), ProductResponse::from);
+        return PageResponse.of(productService.search(q, categoryId, state, sellable, tracksStock, pageable), ProductResponse::from);
     }
 
     @PostMapping

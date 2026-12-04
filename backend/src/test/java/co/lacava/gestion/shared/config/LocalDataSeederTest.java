@@ -120,7 +120,7 @@ class LocalDataSeederTest {
     }
 
     @Test
-    @DisplayName("HU-41 CA2 en una base nueva crea la categoría Combos, los 8 combos con su lote inicial y no los productos de ejemplo")
+    @DisplayName("HU-41 CA2 en una base nueva crea la categoría Combos, los 8 combos sin control de existencias ni lote y no los productos de ejemplo")
     void seedsMenuCombos() {
         AppUser admin = mock(AppUser.class);
         when(admin.getId()).thenReturn(1L);
@@ -144,8 +144,10 @@ class LocalDataSeederTest {
         verify(products).create(argThat(d -> d != null && d.name().startsWith("Alternativa sin alcohol")
                 && d.price().compareTo(BigDecimal.valueOf(13000)) == 0), any(), eq(1L));
         verify(products, never()).create(argThat(d -> d != null && d.name().equals("Tabla La Cava")), any(), anyLong());
-        // Un lote inicial por combo, con vencimiento lejano relativo al Clock.
-        verify(inventory, times(8)).loadSampleLot(anyLong(), eq(30), eq(LocalDate.of(2027, 11, 27)), any(), any(), anyLong());
+        // Los combos no controlan existencias: sin lote inicial y con tracksStock=false.
+        verify(products, times(8)).create(argThat(d -> d != null && Boolean.FALSE.equals(d.tracksStock())), any(),
+                anyLong());
+        verify(inventory, never()).loadSampleLot(anyLong(), anyInt(), any(), any(), any(), anyLong());
         verify(tables, never()).create(anyInt());
     }
 
@@ -172,7 +174,7 @@ class LocalDataSeederTest {
         seeder("jdbc:postgresql://localhost:5432/lacava").run(null);
 
         verify(products, times(8)).create(any(), any(), anyLong());
-        verify(inventory, times(8)).loadSampleLot(anyLong(), eq(30), any(), any(), any(), anyLong());
+        verify(inventory, never()).loadSampleLot(anyLong(), anyInt(), any(), any(), any(), anyLong());
         // La segunda corrida no vuelve a desactivar nada: solo las 11 de la primera.
         verify(products, times(11)).setActive(anyLong(), eq(false));
     }

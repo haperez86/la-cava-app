@@ -11,7 +11,9 @@ public enum ProductState {
     INACTIVE("Retirado de la carta"),
     OUT_OF_SEASON("Fuera de temporada"),
     OUT_OF_STOCK("Agotado"),
-    ON_MENU(null);
+    ON_MENU(null),
+    /** Insumo ({@code sellable=false}): no tiene estado de carta y nunca se pide. */
+    NOT_SOLD("No se vende en el menú");
 
     private final String blockReason;
 

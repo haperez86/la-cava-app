@@ -73,6 +73,7 @@ public class OrderService {
     public static final String TAB_CLOSED = "La cuenta ya fue cobrada.";
     public static final String ORDER_NOT_FOUND = "El pedido no existe.";
     public static final String PRODUCT_NOT_FOUND = "El producto no existe.";
+    public static final String PRODUCT_NOT_SELLABLE = "Este producto no se vende en el menú.";
     public static final int CANCEL_REASON_MAX = 120;
     public static final String CANCEL_REASON_REQUIRED = "El motivo de cancelación es obligatorio.";
     public static final String CANCEL_REASON_TOO_LONG = "El motivo admite máximo " + CANCEL_REASON_MAX
@@ -169,6 +170,11 @@ public class OrderService {
                 throw BusinessException.notFound(PRODUCT_NOT_FOUND);
             }
         }
+        for (Product product : productById.values()) {
+            if (!product.isSellable()) {
+                throw BusinessException.conflict(PRODUCT_NOT_SELLABLE);
+            }
+        }
         checkAvailability(wanted, productById);
 
         CustomerOrder order = orders.save(new CustomerOrder(table.getId(), waiterId, actorId, data.note,
@@ -182,6 +188,10 @@ public class OrderService {
 
         for (Map.Entry<Long, Integer> entry : wanted.entrySet()) {
             Product product = productById.get(entry.getKey());
+            if (!product.isTracksStock()) {
+                // Combos y productos sin control de existencias: sin lotes, movimientos ni order_item_lot.
+                continue;
+            }
             List<LotAllocation> allocations;
             try {
                 allocations = inventory.consume(product.getId(), entry.getValue(), MovementType.SALE, null, actorId,
@@ -384,11 +394,14 @@ public class OrderService {
         for (Map.Entry<Long, Integer> entry : wanted.entrySet()) {
             Product product = productById.get(entry.getKey());
             int stock = available.getOrDefault(product.getId(), 0);
-            ProductState state = ProductState.of(product.isActive(), product.getSeasonUntil(), today, stock);
+            // Sin control de existencias: existencia ilimitada, solo cuentan activo y temporada.
+            boolean unlimited = !product.isTracksStock();
+            ProductState state = ProductState.of(product.isActive(), product.getSeasonUntil(), today,
+                    unlimited ? 1 : stock);
             if (state == ProductState.INACTIVE || state == ProductState.OUT_OF_SEASON) {
                 throw unavailable(product, stock, state);
             }
-            if (entry.getValue() > stock) {
+            if (!unlimited && entry.getValue() > stock) {
                 throw notEnough(product, stock);
             }
         }

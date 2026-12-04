@@ -383,6 +383,32 @@ class OrderIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("D80 insumo (sellable=false): pedirlo da 409 \"Este producto no se vende en el menú.\" sin movimientos de stock; el vendible sigue funcionando")
+    void d80NonSellableProductCannotBeOrdered() throws Exception {
+        long tableId = createTable(2);
+        Map<String, Object> supply = new HashMap<>();
+        supply.put("name", "Uva isabelina");
+        supply.put("categoryId", categoryId("Carta"));
+        supply.put("price", 1000);
+        supply.put("sellable", false);
+        long supplyId = json.readTree(as("admin", post("/api/v1/products"), supply).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("id").asLong();
+        receive(supplyId, 10, TODAY.plusDays(10));
+        long movementsBefore = count("SELECT count(*) FROM stock_movement");
+
+        as("camila", post(ORDERS), withWaiter(order(tableId, List.of(item(supplyId, 1, null)), null, null), lauraId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Este producto no se vende en el menú."));
+        assertNothingSaved();
+        assertThat(count("SELECT count(*) FROM stock_movement")).isEqualTo(movementsBefore);
+
+        long sellable = product("Copa de vino", 20000);
+        receive(sellable, 5, TODAY.plusDays(10));
+        as("camila", post(ORDERS), withWaiter(order(tableId, List.of(item(sellable, 1, null)), null, null), lauraId))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     @DisplayName("CA5 dos pedidos simultáneos que solo alcanzan para uno: uno 201 y otro 422; la existencia nunca queda negativa")
     void ca5ConcurrentOrdersOnlyOneWins() throws Exception {
         long tableA = createTable(1);
@@ -563,6 +589,67 @@ class OrderIntegrationTest extends IntegrationTest {
         as("jorge", get("/api/v1/users/waiters"), null).andExpect(status().isForbidden());
     }
 
+    // ---------- D82: productos sin control de existencias (combos) ----------
+
+    @Test
+    @DisplayName("D82 combo sin control de existencias y sin lotes: POST /orders 201, sin movimiento SALE ni order_item_lot, y cancelarlo funciona")
+    void untrackedComboSellsWithoutLotsAndCancels() throws Exception {
+        long tableId = createTable(2);
+        long combo = untracked("Combo copa + tabla", 15000, null, null);
+
+        long orderId = createdId(as("camila", post(ORDERS),
+                withWaiter(order(tableId, List.of(item(combo, 3, null)), null, null), lauraId)));
+
+        assertThat(count("SELECT count(*) FROM order_item WHERE order_id = " + orderId)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM order_item_lot")).isZero();
+        assertThat(count("SELECT count(*) FROM stock_movement")).isZero();
+        assertThat(count("SELECT count(*) FROM stock_lot")).isZero();
+
+        as("camila", post(ORDERS + "/" + orderId + "/cancel"), Map.of("reason", "Cliente se fue"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+        assertThat(count("SELECT count(*) FROM stock_movement")).isZero();
+    }
+
+    @Test
+    @DisplayName("D82 producto con control (cerveza) con stock: 201 y descuenta FEFO; sin stock o insuficiente: 422 como antes")
+    void trackedProductStillValidatesAndConsumesStock() throws Exception {
+        long tableId = createTable(2);
+        long beer = product("Cerveza", 9000);
+        long lot = receive(beer, 5, TODAY.plusDays(10));
+
+        createdId(as("camila", post(ORDERS),
+                withWaiter(order(tableId, List.of(item(beer, 2, null)), null, null), lauraId)));
+        assertThat(availableOf(lot)).isEqualTo(3);
+        assertThat(count("SELECT count(*) FROM stock_movement WHERE type = 'SALE'")).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM order_item_lot")).isEqualTo(1);
+
+        as("camila", post(ORDERS), withWaiter(order(tableId, List.of(item(beer, 4, null)), null, null), lauraId))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("No hay suficiente Cerveza: disponibles 3."));
+        long noStock = product("Cerveza sin stock", 9000);
+        as("camila", post(ORDERS), withWaiter(order(tableId, List.of(item(noStock, 1, null)), null, null), lauraId))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.available").value(0));
+        assertThat(availableOf(lot)).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("D82 un producto sin control de existencias retirado o fuera de temporada sigue bloqueado (422)")
+    void untrackedInactiveOrOutOfSeasonStaysBlocked() throws Exception {
+        long tableId = createTable(2);
+        long retired = untracked("Combo retirado", 15000, null, null);
+        long seasonal = untracked("Combo navideño", 15000, "Navidad", TODAY.minusDays(1));
+        as("admin", patch("/api/v1/products/" + retired + "/active"), Map.of("active", false))
+                .andExpect(status().isOk());
+
+        for (long id : List.of(retired, seasonal)) {
+            as("camila", post(ORDERS), withWaiter(order(tableId, List.of(item(id, 1, null)), null, null), lauraId))
+                    .andExpect(status().isUnprocessableContent());
+        }
+        assertNothingSaved();
+    }
+
     // ---------- helpers ----------
 
     private void assertNothingSaved() {
@@ -637,6 +724,19 @@ class OrderIntegrationTest extends IntegrationTest {
         body.put("name", name);
         body.put("categoryId", categoryId("Carta"));
         body.put("price", price);
+        String response = as("admin", post("/api/v1/products"), body).andExpect(status().isCreated()).andReturn()
+                .getResponse().getContentAsString();
+        return json.readTree(response).get("id").asLong();
+    }
+
+    private long untracked(String name, int price, String seasonName, LocalDate seasonUntil) throws Exception {
+        Map<String, Object> body = new HashMap<>();
+        body.put("name", name);
+        body.put("categoryId", categoryId("Combos"));
+        body.put("price", price);
+        body.put("tracksStock", false);
+        body.put("seasonName", seasonName);
+        body.put("seasonUntil", seasonUntil == null ? null : seasonUntil.toString());
         String response = as("admin", post("/api/v1/products"), body).andExpect(status().isCreated()).andReturn()
                 .getResponse().getContentAsString();
         return json.readTree(response).get("id").asLong();

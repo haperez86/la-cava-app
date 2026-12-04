@@ -110,6 +110,7 @@ describe('InventoryPage', () => {
     total = products.length,
   ): Promise<void> {
     for (const request of http.match((r) => r.url === PRODUCTS_URL && r.params.get('size') !== '100')) {
+      expect(request.request.params.has('sellable')).toBe(false); // D80: Inventario ve todos los productos
       const size = request.request.params.get('size');
       if (size === String(MENU_PAGE_SIZE) || size === '100') {
         request.flush(pageOf(products, total));
@@ -285,6 +286,29 @@ describe('InventoryPage', () => {
       'Agotado',
     ]);
     expect(root.querySelector('#inv-season')).toBeNull();
+  });
+
+  it('D80 Inventory does not filter by sellable and marks non-sellable products with an "Insumo" pill', async () => {
+    const category = root.querySelector<HTMLSelectElement>('#menu-category')!;
+    category.value = '2';
+    category.dispatchEvent(new Event('change'));
+    const request = http.expectOne((r) => r.url === PRODUCTS_URL && r.params.get('categoryId') === '2' && r.params.get('size') === String(MENU_PAGE_SIZE));
+    expect(request.request.params.has('sellable')).toBe(false);
+    request.flush(pageOf([PRODUCTS[0], { ...PRODUCTS[2], name: 'Uva isabelina', sellable: false }]));
+    await settle();
+    await fixture.whenStable();
+    expect(productRows().length).toBe(2);
+    expect(texts('supply-pill')).toEqual(['Insumo']);
+  });
+
+  it('D82 the product list of Inventory only asks for products that control stock', async () => {
+    const select = root.querySelector<HTMLSelectElement>('#inventory-stock-state')!;
+    select.value = 'OUT';
+    select.dispatchEvent(new Event('change'));
+    const request = http.expectOne((r) => r.url === PRODUCTS_URL && r.params.get('size') === '100');
+    expect(request.request.params.get('tracksStock')).toBe('true');
+    request.flush(pageOf(PRODUCTS));
+    await settle();
   });
 
   it('S11 filtering by stock state shows every matching product, not only the first page', async () => {
@@ -820,6 +844,7 @@ describe('InventoryPage', () => {
     await settle();
     await flushCatalog();
   });
+
 
   it('records a negative adjustment without an expiry date', async () => {
     await openAdjustment();

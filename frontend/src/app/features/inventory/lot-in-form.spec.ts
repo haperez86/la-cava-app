@@ -48,6 +48,8 @@ describe('LotInForm', () => {
     saved = [];
     fixture.componentInstance.saved.subscribe((lot) => saved.push(lot));
     const request = http.expectOne((r) => r.url === PRODUCTS_URL);
+    expect(request.request.params.has('sellable')).toBe(false); // Inventario ve también los insumos
+    expect(request.request.params.get('tracksStock')).toBe('true'); // D82: los combos no tienen lotes
     expect(request.request.params.get('size')).toBe('100');
     expect(request.request.params.get('sort')).toBe('name,asc');
     request.flush({ content: PRODUCTS, page: 0, size: 100, totalElements: 2, totalPages: 1 });

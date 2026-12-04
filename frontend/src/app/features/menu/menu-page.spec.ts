@@ -98,6 +98,7 @@ describe('MenuPage', () => {
     const req = expectList();
     expect(req.request.params.get('page')).toBe('0');
     expect(req.request.params.get('size')).toBe(String(MENU_PAGE_SIZE));
+    expect(req.request.params.get('sellable')).toBe('true'); // D80: el Menú solo lista lo vendible
     expect(req.request.params.get('sort')).toBe('name,asc');
     expect(req.request.params.has('q')).toBe(false);
     req.flush(page([MALBEC, PONCHE]));
@@ -122,6 +123,18 @@ describe('MenuPage', () => {
     expect(ponche.querySelector('[data-testid="product-season"]')?.textContent).not.toContain('🗓');
     expect(ponche.querySelector('[data-testid="product-state"]')?.textContent?.trim()).toBe('Retirado de la carta');
     expect(root.querySelector('[data-testid="pagination-summary"]')?.textContent).toContain('Mostrando 1–2 de 2');
+  });
+
+  it('D82 a product that does not control stock is "En la carta" without «Agotado» or stock count', async () => {
+    await render([
+      { ...MALBEC, id: 12, name: 'Combo sin stock', tracksStock: false, available: 0, state: 'ON_MENU', orderable: true },
+    ]);
+
+    const [combo] = cards();
+    expect(combo.querySelector('[data-testid="product-state"]')?.textContent?.trim()).toBe('En la carta');
+    expect(combo.querySelector('[data-testid="product-available"]')).toBeNull();
+    expect(combo.textContent).not.toContain('Agotado');
+    expect(combo.textContent).not.toContain('disponible(s)');
   });
 
   it('searches by text and filters by category from the first page', async () => {

@@ -38,6 +38,8 @@ erDiagram
 | price | numeric(14,2) | `> 0` |
 | description | varchar(120) | |
 | icon | varchar(16) | emoji |
+| tracks_stock | boolean | `true` por defecto (V18). `false` = se vende sin lotes ni existencias y no aparece en Inventario (D82). |
+| sellable | boolean | `true` por defecto (V17). `false` = insumo solo de Inventario; no sale en Menú ni se puede pedir (D80) |
 | min_stock | integer NOT NULL, default 0 | `>= 0`. `0` = sin mínimo (sin alerta ni `LOW`); opcional y solo editable desde Inventario (D79) |
 | control_unit | varchar(30) | `UNIDAD` por defecto para productos existentes |
 | purchase_presentation | varchar(80) | presentación comercial de compra |

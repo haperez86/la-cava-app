@@ -94,7 +94,7 @@ public class InventoryViewService {
     public Page<InventoryRow> search(String q, Long categoryId, String state, String season, Pageable pageable,
             boolean includeInactive) {
         LocalDate today = inventory.today();
-        Specification<Product> spec = includeInactive ? (root, query, cb) -> cb.conjunction() : active();
+        Specification<Product> spec = includeInactive ? tracked() : active();
         if (state != null && !state.isBlank()) {
             InventoryStateFilter filter = InventoryStateFilter.parse(state).orElseThrow(
                     () -> new InvalidFieldsException(List.of(new FieldError("state", InventoryStateFilter.INVALID))));
@@ -278,8 +278,13 @@ public class InventoryViewService {
                 product.getMinStock(), next, days, expiredUnits, state, expiredUnits > 0, product.isActive());
     }
 
+    /** Inventario solo ve los productos que controlan existencias (los combos se venden sin lotes). */
+    private static Specification<Product> tracked() {
+        return (root, query, cb) -> cb.isTrue(root.get("tracksStock"));
+    }
+
     private static Specification<Product> active() {
-        return (root, query, cb) -> cb.isTrue(root.get("active"));
+        return tracked().and((root, query, cb) -> cb.isTrue(root.get("active")));
     }
 
     /**

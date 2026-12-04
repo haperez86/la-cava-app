@@ -2,7 +2,6 @@ package co.lacava.gestion.shared.config;
 
 import java.math.BigDecimal;
 import java.net.URI;
-import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
@@ -53,7 +52,6 @@ class LocalDataSeeder implements ApplicationRunner {
     private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "::1", "[::1]");
     private static final String POSTGRES_PREFIX = "jdbc:postgresql:";
 
-    private static final int SAMPLE_LOT_DAYS = 365;
     /** Productos de ejemplo que sembraba la versión anterior (demo/index.html); HU-41 los desactiva. */
     static final List<String> LEGACY_SAMPLE_PRODUCTS = List.of("Tabla La Cava", "Tabla para dos", "Copa de vino tinto",
             "Vino botella", "Cóctel de frutos rojos", "Limonada natural", "Agua", "Postre de la casa", "Tabla vegetariana",
@@ -211,8 +209,8 @@ class LocalDataSeeder implements ApplicationRunner {
     }
 
     /**
-     * Carta real (D66, HU-41): crea la categoría y los combos de {@code seed/carta.json} que falten (por nombre) con un
-     * lote inicial de vencimiento lejano. Corre aunque la base ya tenga productos; devuelve cuántos combos creó.
+     * Carta real (D66, HU-41): crea la categoría y los combos de {@code seed/carta.json} que falten (por nombre), sin
+     * control de existencias ni lote inicial. Corre aunque la base ya tenga productos; devuelve cuántos combos creó.
      */
     private int seedMenu() {
         int created = 0;
@@ -222,17 +220,10 @@ class LocalDataSeeder implements ApplicationRunner {
                 continue;
             }
             created++;
-            // Producto y lote en una sola transacción: si el lote falla, no queda un producto a medias que la
-            // idempotencia (por nombre) daría por sembrado.
-            transaction.executeWithoutResult(status -> {
-                ProductView product = products.create(new ProductData(item.name(), categoryId(menu.category()),
-                        item.price(), item.description(), item.icon(), item.minStock(), null, null), null, adminId);
-                LocalDate today = inventory.today();
-                if (item.initialStock() > 0) {
-                    inventory.loadSampleLot(product.id(), item.initialStock(), today.plusDays(SAMPLE_LOT_DAYS), null,
-                            today.minusDays(2).atStartOfDay(businessZone).toInstant(), adminId);
-                }
-            });
+            // Los combos no controlan existencias: se crean sin lote inicial.
+            transaction.executeWithoutResult(status -> products.create(new ProductData(item.name(),
+                    categoryId(menu.category()), item.price(), item.description(), item.icon(), item.minStock(), null,
+                    null, null, null, null, null, true, false), null, adminId));
         }
         return created;
     }

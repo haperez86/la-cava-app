@@ -116,6 +116,9 @@
                   >
                     {{ product.active ? stockStateLabel(product) : 'Inactivo' }}
                   </span>
+                  @if (product.sellable === false) {
+                    <span class="pill" data-testid="supply-pill">Insumo</span>
+                  }
                 </td>
                 <td data-label="Acciones">
                   <div class="inventory-row-actions">
@@ -220,7 +223,9 @@
             <span class="pill danger" data-testid="product-state">{{ product.blockReason }}</span>
           }
         </div>
-        <p class="stock" data-testid="product-available">{{ product.available }} disponible(s)</p>
+        @if (product.tracksStock !== false) {
+          <p class="stock" data-testid="product-available">{{ product.available }} disponible(s)</p>
+        }
         <div class="inventory-details" data-testid="product-inventory-details">
           <span><strong>Unidad:</strong> {{ unitOf(product) }}</span>
           @if (product.purchaseCost !== null && product.purchaseCost !== undefined) {

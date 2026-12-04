@@ -62,7 +62,8 @@ public class MenuInitializer implements ApplicationRunner {
                     .orElseGet(() -> categories.create(menu.category()).id());
             for (MenuSeedData.Item item : menu.products()) {
                 products.create(new ProductData(item.name(), categoryId, item.price(), item.description(),
-                        item.icon(), item.minStock(), null, null), null, 0L);
+                        item.icon(), item.minStock(), null, null, null, null, null,
+                        null, true, false), null, 0L);
             }
             return menu.products().size();
         });

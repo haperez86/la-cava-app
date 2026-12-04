@@ -128,6 +128,7 @@ describe('OrderDialog', () => {
     }
     fixture.detectChanges();
     const productsReq = http.expectOne((r) => r.url === PRODUCTS_URL);
+    expect(productsReq.request.params.get('sellable')).toBe('true'); // D80: los insumos no se piden
     expect(productsReq.request.params.get('size')).toBe('100');
     expect(productsReq.request.params.get('sort')).toBe('name,asc');
     productsReq.flush({ content: products, page: 0, size: 100, totalElements: products.length, totalPages: 1 });
@@ -292,6 +293,40 @@ describe('OrderDialog', () => {
     await refresh();
     expect(inRow(3, 'qty')?.textContent).toBe('2');
     expect(text('order-units')).toBe('2 unidades');
+  });
+
+  it('CA2 non-tracked product (combo, available 0) can be added without stock cap, label or Agotado, and is sent', async () => {
+    const combo = product({ id: 20, name: 'Combo 1', price: 15000, available: 0, tracksStock: false });
+    await render('waiter', [combo]);
+
+    expect(inRow(20, 'product-available')).toBeNull();
+    expect(row(20).textContent).not.toContain('disponible');
+    expect(row(20).textContent).not.toContain('Agotado');
+    expect(row(20).textContent).toContain(formatCop(15000));
+    expect((inRow(20, 'plus') as HTMLButtonElement).disabled).toBe(false);
+
+    await plus(20, 3);
+    expect(inRow(20, 'qty')?.textContent).toBe('3');
+    expect((inRow(20, 'plus') as HTMLButtonElement).disabled).toBe(false);
+
+    await send();
+    expect(http.expectOne(ORDERS_URL).request.body.items).toEqual([{ productId: 20, quantity: 3 }]);
+  });
+
+  it('CA2 tracked product with stock 10 caps the quantity at 10', async () => {
+    await render('waiter', [product({ id: 21, name: 'Cerveza', available: 10, tracksStock: true })]);
+    expect(inRow(21, 'product-available')?.textContent?.trim()).toBe('10 disponible(s)');
+    await plus(21, 10);
+    expect((inRow(21, 'plus') as HTMLButtonElement).disabled).toBe(true);
+    expect(inRow(21, 'qty')?.textContent).toBe('10');
+  });
+
+  it('CA2 tracked product with stock 0 shows Agotado and its + is disabled', async () => {
+    await render('waiter', [
+      product({ id: 22, name: 'Ron', available: 0, tracksStock: true, orderable: false, blockReason: 'Agotado' }),
+    ]);
+    expect(inRow(22, 'block-reason')?.textContent?.trim()).toBe('Agotado');
+    expect((inRow(22, 'plus') as HTMLButtonElement).disabled).toBe(true);
   });
 
   // ---------- CA3 ----------

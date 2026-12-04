@@ -41,6 +41,7 @@ public class InventoryService {
     public static final String EXPIRES_ON_REQUIRED = "La fecha de vencimiento es obligatoria.";
     public static final String EXPIRES_ON_PAST = "La fecha de vencimiento no puede ser anterior a hoy.";
     public static final String PRODUCT_NOT_FOUND = "El producto no existe.";
+    public static final String NOT_TRACKED = "Este producto no controla existencias.";
     /** {@code stock_movement.note} es {@code varchar(140)} (V3). */
     public static final int NOTE_MAX = 140;
     public static final String OUTPUT_TYPE_REQUIRED = "El tipo de salida es obligatorio.";
@@ -228,7 +229,7 @@ public class InventoryService {
         if (quantity == null || quantity <= 0) {
             throw new InvalidFieldsException(List.of(new FieldError("quantity", QUANTITY_POSITIVE)));
         }
-        lockProduct(productId);
+        requireTracked(lockProduct(productId));
         List<StockLot> available = lots.lockAvailable(productId, today());
         int total = available.stream().mapToInt(StockLot::getQuantityAvailable).sum();
         if (total < quantity) {
@@ -273,7 +274,7 @@ public class InventoryService {
             throw new InvalidFieldsException(errors);
         }
 
-        Product product = lockProduct(productId);
+        Product product = requireTracked(lockProduct(productId));
         int previousStock = available(productId);
         int delta = countedStock - previousStock;
         if (delta > 0) {
@@ -397,7 +398,7 @@ public class InventoryService {
     private StockLot register(Product product, int quantity, LocalDate expiresOn, String seasonName, long userId,
             Instant receivedAt, MovementType type, String note, String origin) {
         long productId = product.getId();
-        lockProduct(productId);
+        requireTracked(lockProduct(productId));
         int previousStock = available(productId);
         String season = seasonName != null && !seasonName.isBlank() ? seasonName.trim() : product.getSeasonName();
         StockLot lot = lots.save(new StockLot(productId, quantity, expiresOn, season, receivedAt, userId));
@@ -405,6 +406,14 @@ public class InventoryService {
         movements.save(new StockMovement(productId, lot.getId(), type, null, quantity, note, null, userId,
                 clock.instant(), previousStock, newStock, origin));
         return lot;
+    }
+
+    /** Solo los productos que controlan existencias tienen lotes y movimientos (combos: no). */
+    private static Product requireTracked(Product product) {
+        if (!product.isTracksStock()) {
+            throw BusinessException.rule(NOT_TRACKED);
+        }
+        return product;
     }
 
     private Product lockProduct(long productId) {

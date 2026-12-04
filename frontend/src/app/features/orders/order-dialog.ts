@@ -199,7 +199,7 @@ export class OrderDialog implements OnInit {
     const byId = this.#productById();
     return this.model().items.some((line) => {
       const product = byId.get(line.productId);
-      return !product || !product.orderable || line.quantity > product.available;
+      return !product || !product.orderable || (product.tracksStock !== false && line.quantity > product.available);
     });
   });
 
@@ -226,7 +226,8 @@ export class OrderDialog implements OnInit {
 
   /** CA2: solo productos pedibles y sin superar la existencia vigente. */
   protected canAdd(product: Product): boolean {
-    return product.orderable && this.qtyOf(product.id) < product.available;
+    // Los productos no controlados (combos) no tienen tope por existencia.
+    return product.orderable && (product.tracksStock === false || this.qtyOf(product.id) < product.available);
   }
 
   protected increment(product: Product): void {
@@ -444,7 +445,7 @@ export class OrderDialog implements OnInit {
   async #load(): Promise<void> {
     try {
       const [page, categories, tables, waiters] = await Promise.all([
-        this.#products.list({ q: '', categoryId: null, page: 0, size: ORDER_PRODUCTS_PAGE_SIZE }),
+        this.#products.list({ q: '', categoryId: null, sellable: true, page: 0, size: ORDER_PRODUCTS_PAGE_SIZE }),
         this.#products.categories(),
         this.picksTable() ? this.#tables.tabs() : Promise.resolve([]),
         this.picksWaiter() ? this.#orders.waiters() : Promise.resolve([]),

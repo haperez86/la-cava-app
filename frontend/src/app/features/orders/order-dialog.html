@@ -113,10 +113,10 @@
                 }
                 <small>
                   {{ product.price | cop }} ·
-                  @if (product.orderable) {
-                    <span data-testid="product-available">{{ product.available }} disponible(s)</span>
-                  } @else {
+                  @if (!product.orderable) {
                     <b class="txt-red" data-testid="block-reason">{{ product.blockReason ?? 'No disponible' }}</b>
+                  } @else if (product.tracksStock !== false) {
+                    <span data-testid="product-available">{{ product.available }} disponible(s)</span>
                   }
                 </small>
               </div>

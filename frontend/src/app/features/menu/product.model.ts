@@ -14,10 +14,14 @@ export interface Product {
   readonly icon: string | null;
   readonly minStock: number;
   readonly active: boolean;
+  /** Se vende en el Menú; false = insumo que solo se controla en Inventario (ausente = vendible). */
+  readonly sellable?: boolean;
+  /** Si Inventario controla su existencia; false = combo o producto que se vende sin stock (ausente = controla). */
+  readonly tracksStock?: boolean;
   readonly seasonName: string | null;
   /** 'YYYY-MM-DD' o null. */
   readonly seasonUntil: string | null;
-  /** Existencia vigente. */
+  /** Existencia vigente (0 si el producto no controla existencias). */
   readonly available: number;
   /** Estado de disponibilidad calculado por el backend (HU-03). */
   readonly state: ProductState;
@@ -26,8 +30,8 @@ export interface Product {
   readonly blockReason: BlockReason | null;
 }
 
-export type ProductState = 'ON_MENU' | 'OUT_OF_STOCK' | 'OUT_OF_SEASON' | 'INACTIVE';
-export type BlockReason = 'Retirado de la carta' | 'Fuera de temporada' | 'Agotado';
+export type ProductState = 'ON_MENU' | 'OUT_OF_STOCK' | 'OUT_OF_SEASON' | 'INACTIVE' | 'NOT_SOLD';
+export type BlockReason = 'Retirado de la carta' | 'Fuera de temporada' | 'Agotado' | 'No se vende en el menú';
 
 /** Valores del filtro `state` de GET /api/v1/products. */
 export type ProductStateFilter = 'ON_MENU' | 'OUT_OF_STOCK' | 'SEASONAL' | 'OUT_OF_SEASON' | 'INACTIVE';
@@ -55,6 +59,8 @@ export interface ProductRequest {
   readonly minStock?: number;
   readonly seasonName: string | null;
   readonly seasonUntil: string | null;
+  readonly sellable?: boolean;
+  readonly tracksStock?: boolean;
 }
 
 /** Cuerpo de POST /api/v1/products: además puede traer el lote inicial (CA4). */
@@ -66,6 +72,10 @@ export interface ProductQuery {
   readonly q: string;
   readonly categoryId: number | null;
   readonly state?: ProductStateFilter | null;
+  /** true = solo vendibles (Menú, pedidos); false = solo insumos; null/ausente = todos (Inventario). */
+  readonly sellable?: boolean | null;
+  /** true = solo productos que controlan existencias (selectores de Inventario); null/ausente = todos. */
+  readonly tracksStock?: boolean | null;
   readonly page: number;
   readonly size: number;
 }

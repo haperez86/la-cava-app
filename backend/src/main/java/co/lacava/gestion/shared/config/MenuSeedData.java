@@ -15,7 +15,7 @@ record MenuSeedData(String category, List<Item> products) {
 
     static final String RESOURCE = "seed/carta.json";
 
-    record Item(String name, String description, BigDecimal price, String icon, int minStock, int initialStock) {
+    record Item(String name, String description, BigDecimal price, String icon, int minStock) {
     }
 
     static MenuSeedData load() {

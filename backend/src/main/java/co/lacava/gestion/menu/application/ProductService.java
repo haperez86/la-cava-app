@@ -37,6 +37,8 @@ public class ProductService {
     public static final String INVALID_STATE =
             "El estado debe ser ON_MENU, OUT_OF_STOCK, SEASONAL, OUT_OF_SEASON o INACTIVE.";
     public static final String EXPIRES_ON_PAST = "La fecha de vencimiento no puede ser anterior a hoy.";
+    public static final String NO_STOCK_INITIAL_LOT =
+            "Un producto que no controla existencias no admite lote inicial.";
     public static final String PURCHASE_COST_INVALID = "El costo de compra debe ser mayor que 0.";
 
     /** Campos por los que se puede ordenar el listado; se desempata siempre por id. */
@@ -60,7 +62,15 @@ public class ProductService {
      * ({@link ProductStateFilter}); todos se aplican en la consulta.
      */
     @Transactional(readOnly = true)
-    public Page<ProductView> search(String q, Long categoryId, String state, Pageable pageable) {
+    public Page<ProductView> search(String q, Long categoryId, String state, Boolean sellable,
+            Pageable pageable) {
+        return search(q, categoryId, state, sellable, null, pageable);
+    }
+
+    /** Igual que el listado base; {@code tracksStock} filtra por control de existencias (ausente: todos). */
+    @Transactional(readOnly = true)
+    public Page<ProductView> search(String q, Long categoryId, String state, Boolean sellable, Boolean tracksStock,
+            Pageable pageable) {
         LocalDate today = inventory.today();
         Specification<Product> spec = (root, query, cb) -> cb.conjunction();
         if (state != null && !state.isBlank()) {
@@ -73,6 +83,12 @@ public class ProductService {
             spec = spec.and((root, query, cb) -> cb.or(
                     cb.like(cb.lower(root.get("name")), pattern, '\\'),
                     cb.like(cb.lower(root.get("supplier")), pattern, '\\')));
+        }
+        if (sellable != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("sellable"), sellable));
+        }
+        if (tracksStock != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("tracksStock"), tracksStock));
         }
         if (categoryId != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("category").get("id"), categoryId));
@@ -107,6 +123,9 @@ public class ProductService {
         List<FieldError> errors = validate(data);
         boolean withLot = initialLot != null && initialLot.quantity() != null;
         if (withLot) {
+            if (Boolean.FALSE.equals(data.tracksStock())) {
+                errors.add(new FieldError("initialLot", NO_STOCK_INITIAL_LOT));
+            }
             if (initialLot.expiresOn() == null) {
                 errors.add(new FieldError("initialLot.expiresOn", EXPIRES_ON_REQUIRED));
             } else if (initialLot.expiresOn().isBefore(inventory.today())) {
@@ -184,11 +203,14 @@ public class ProductService {
                         : data.purchaseCost().setScale(2, RoundingMode.UNNECESSARY);
         String supplier = data.supplier() == null && existing ? product.getSupplier() : trimToNull(data.supplier());
         // S17: on update a missing minStock keeps the stored value (the Menu form does not send it); on create, 0 = no minimum.
+        boolean tracksStock = data.tracksStock() == null ? !existing || product.isTracksStock() : data.tracksStock();
         int minStock = data.minStock() != null ? data.minStock() : existing ? product.getMinStock() : 0;
+        boolean sellable = data.sellable() == null ? !existing || product.isSellable() : data.sellable();
         product.update(data.name().trim(), category, data.price().setScale(2, RoundingMode.UNNECESSARY),
                 trimToNull(data.description()), trimToNull(data.icon()), minStock,
                 controlUnit == null ? existing ? product.getControlUnit() : "UNIDAD" : controlUnit, presentation,
-                purchaseCost, supplier, seasonName, seasonName == null ? null : data.seasonUntil(), clock.instant());
+                purchaseCost, supplier, seasonName, seasonName == null ? null : data.seasonUntil(), sellable, tracksStock,
+                clock.instant());
     }
 
     private static Pageable withSafeSort(Pageable pageable) {

@@ -53,11 +53,13 @@ final class ProductRequests {
             @Size(max = 80, message = SUPPLIER_SIZE) String supplier,
             @Size(max = 40, message = SEASON_SIZE) String seasonName,
             LocalDate seasonUntil,
+            Boolean sellable,
+            Boolean tracksStock,
             @Valid InitialLotRequest initialLot) {
 
         ProductData data() {
             return new ProductData(name, categoryId, price, description, icon, minStock, controlUnit,
-                    purchasePresentation, purchaseCost, supplier, seasonName, seasonUntil);
+                    purchasePresentation, purchaseCost, supplier, seasonName, seasonUntil, sellable, tracksStock);
         }
 
         InitialLot lot() {
@@ -80,11 +82,13 @@ final class ProductRequests {
             @Digits(integer = 12, fraction = 2, message = PURCHASE_COST_DIGITS) BigDecimal purchaseCost,
             @Size(max = 80, message = SUPPLIER_SIZE) String supplier,
             @Size(max = 40, message = SEASON_SIZE) String seasonName,
-            LocalDate seasonUntil) {
+            LocalDate seasonUntil,
+            Boolean sellable,
+            Boolean tracksStock) {
 
         ProductData data() {
             return new ProductData(name, categoryId, price, description, icon, minStock, controlUnit,
-                    purchasePresentation, purchaseCost, supplier, seasonName, seasonUntil);
+                    purchasePresentation, purchaseCost, supplier, seasonName, seasonUntil, sellable, tracksStock);
         }
     }
 
