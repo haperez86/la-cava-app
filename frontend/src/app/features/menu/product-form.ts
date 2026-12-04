@@ -29,6 +29,10 @@ interface ProductFormModel {
   /** Id de la categoría como texto (valor del <select>); '' = sin elegir. */
   categoryId: string;
   price: number;
+  /** Se vende en el Menú; desmarcado = insumo solo de Inventario. */
+  sellable: boolean;
+  /** Inventario controla su existencia; desmarcado = combo que se vende sin stock. */
+  tracksStock: boolean;
   controlUnit: string;
   purchasePresentation: string;
   purchaseCost: number | null;
@@ -46,6 +50,8 @@ const EMPTY_MODEL: ProductFormModel = {
   name: '',
   categoryId: '',
   price: 0,
+  sellable: true,
+  tracksStock: true,
   controlUnit: 'Unidad',
   purchasePresentation: '',
   purchaseCost: null,
@@ -129,7 +135,7 @@ export class ProductForm implements OnInit {
     // CA2: con nombre de temporada, "disponible hasta" es obligatoria.
     required(p.seasonUntil, {
       message: SEASON_UNTIL_REQUIRED,
-      when: ({ valueOf }) => hasText(valueOf(p.seasonName)),
+      when: ({ valueOf }) => valueOf(p.sellable) && hasText(valueOf(p.seasonName)),
     });
 
     // CA4: solo al crear; con cantidad, el vencimiento es obligatorio y ≥ hoy (America/Bogota).
@@ -139,7 +145,7 @@ export class ProductForm implements OnInit {
     min(p.lotQuantity, 0, { message: 'La cantidad no puede ser negativa.' });
     required(p.lotExpiresOn, {
       message: LOT_EXPIRY_REQUIRED,
-      when: ({ valueOf }) => !this.editing() && hasQuantity(valueOf(p.lotQuantity)),
+      when: ({ valueOf }) => !this.editing() && valueOf(p.tracksStock) && hasQuantity(valueOf(p.lotQuantity)),
     });
     validate(p.lotExpiresOn, ({ value, valueOf }) =>
       !this.editing() && hasQuantity(valueOf(p.lotQuantity)) && value() !== '' && value() < businessToday()
@@ -173,6 +179,8 @@ export class ProductForm implements OnInit {
         name: product.name,
         categoryId: String(product.categoryId),
         price: product.price,
+        sellable: product.sellable !== false,
+        tracksStock: product.tracksStock !== false,
         controlUnit,
         purchasePresentation: product.purchasePresentation ?? '',
         purchaseCost: product.purchaseCost ?? null,
@@ -226,13 +234,16 @@ export class ProductForm implements OnInit {
 
   #requestBody(): ProductRequest {
     const m = this.model();
-    const seasonName = m.seasonName.trim();
+    // Un insumo no lleva temporada.
+    const seasonName = m.sellable ? m.seasonName.trim() : '';
     // HU-23 CA1: el ícono ya no se edita; al editar se reenvía el actual para que el PUT no lo borre.
     const icon = this.product()?.icon;
     return {
       name: m.name.trim(),
       categoryId: Number(m.categoryId),
       price: m.price,
+      sellable: m.sellable,
+      tracksStock: m.tracksStock,
       controlUnit: normalizeControlUnit(m.controlUnit),
       purchasePresentation: m.purchasePresentation.trim(),
       purchaseCost: m.purchaseCost !== null && Number.isFinite(m.purchaseCost) ? m.purchaseCost : null,
@@ -249,7 +260,8 @@ export class ProductForm implements OnInit {
   #createBody(): CreateProductRequest {
     const m = this.model();
     const body = this.#requestBody();
-    return hasQuantity(m.lotQuantity)
+    // Un producto que no controla existencias no lleva lote inicial.
+    return m.tracksStock && hasQuantity(m.lotQuantity)
       ? { ...body, initialLot: { quantity: m.lotQuantity, expiresOn: m.lotExpiresOn } }
       : body;
   }
@@ -283,6 +295,8 @@ export class ProductForm implements OnInit {
       name: f.name,
       categoryId: f.categoryId,
       price: f.price,
+      sellable: f.sellable,
+      tracksStock: f.tracksStock,
       controlUnit: f.controlUnit,
       purchasePresentation: f.purchasePresentation,
       purchaseCost: f.purchaseCost,
@@ -291,6 +305,7 @@ export class ProductForm implements OnInit {
       minStock: f.minStock,
       seasonName: f.seasonName,
       seasonUntil: f.seasonUntil,
+      initialLot: f.lotQuantity,
       'initialLot.quantity': f.lotQuantity,
       'initialLot.expiresOn': f.lotExpiresOn,
     };

@@ -229,6 +229,10 @@ export class MenuPage implements OnInit {
         q: this.q(),
         categoryId: this.categoryId(),
         state: this.inventoryMode() ? null : this.state(),
+        // Los insumos solo viven en Inventario; el Menú pide solo lo vendible.
+        sellable: this.inventoryMode() ? null : true,
+        // Inventario solo ve productos que controlan existencias (los combos se venden sin lotes).
+        tracksStock: this.inventoryMode() ? true : null,
         page: this.page(),
         size: this.inventoryMode() && this.inventoryState() ? INVENTORY_FILTER_PAGE_SIZE : MENU_PAGE_SIZE,
       });
@@ -249,7 +253,7 @@ export class MenuPage implements OnInit {
 
   protected async loadInventoryStats(): Promise<void> {
     try {
-      const base = { q: '', categoryId: null, page: 0, size: 1 } as const;
+      const base = { q: '', categoryId: null, tracksStock: true, page: 0, size: 1 } as const;
       const [all, inactive, summary] = await Promise.all([
         this.#products.list({ ...base, state: null }),
         this.#products.list({ ...base, state: 'INACTIVE' }),

@@ -5,8 +5,8 @@ import { ToastService } from '../../core/notifications/toast.service';
 import { businessToday } from '../../shared/dates/business-date';
 import { Product } from './product.model';
 import {
-  LOT_EXPIRY_PAST,
   LOT_EXPIRY_REQUIRED,
+  LOT_EXPIRY_PAST,
   PRICE_REQUIRED,
   ProductForm,
   SEASON_UNTIL_REQUIRED,
@@ -120,6 +120,8 @@ describe('ProductForm', () => {
       name: 'Tabla de quesos',
       categoryId: 1,
       price: 38000,
+      sellable: true,
+      tracksStock: true,
       controlUnit: 'Unidad',
       purchasePresentation: '',
       purchaseCost: null,
@@ -134,6 +136,73 @@ describe('ProductForm', () => {
     await settle();
 
     expect(saved).toEqual([created]);
+  });
+
+  it('D82 "Controla existencias en Inventario" is checked by default; unchecked it hides the initial lot, sends tracksStock=false and no initialLot', async () => {
+    await render();
+    const check = root.querySelector<HTMLInputElement>('[data-testid="tracks-stock-check"]')!;
+    expect(check.checked).toBe(true);
+    expect(root.textContent).toContain('Desmárcala para combos y productos que se venden sin stock');
+    expect(root.querySelector('[data-testid="initial-lot"]')).not.toBeNull();
+
+    fillRequired();
+    toggle('lot');
+    type('pf-qty', '5');
+    check.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="initial-lot"]')).toBeNull();
+    await save();
+
+    const req = http.expectOne(PRODUCTS_URL);
+    expect(req.request.body.tracksStock).toBe(false);
+    expect('initialLot' in req.request.body).toBe(false);
+    req.flush({ ...EXISTING, id: 9, tracksStock: false }, { status: 201, statusText: 'Created' });
+    await settle();
+    expect(saved.length).toBe(1);
+  });
+
+  it('D82 editing a product that does not control stock shows the checkbox unchecked and keeps it in the PUT', async () => {
+    await render({ ...EXISTING, tracksStock: false });
+    expect(root.querySelector<HTMLInputElement>('[data-testid="tracks-stock-check"]')!.checked).toBe(false);
+    await save();
+
+    const req = http.expectOne(`${PRODUCTS_URL}/7`);
+    expect(req.request.body.tracksStock).toBe(false);
+    req.flush({ ...EXISTING, tracksStock: false });
+    await settle();
+  });
+
+  it('D80 "Se vende en el Menú" is checked by default; unchecked it hides the season and sends sellable=false', async () => {
+    await render();
+    const check = root.querySelector<HTMLInputElement>('[data-testid="sellable-check"]')!;
+    expect(check.checked).toBe(true);
+    expect(root.textContent).toContain('Desmárcala para insumos que solo se controlan en Inventario');
+    expect(root.querySelector('[data-testid="toggle-season"]')).not.toBeNull();
+
+    fillRequired();
+    check.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="toggle-season"]')).toBeNull();
+    expect(root.querySelector('label[for="pf-price"]')?.textContent).toContain('*'); // el precio sigue siendo obligatorio
+    await save();
+
+    const req = http.expectOne(PRODUCTS_URL);
+    expect(req.request.body.sellable).toBe(false);
+    expect(req.request.body.price).toBe(38000);
+    expect(req.request.body.seasonName).toBeNull();
+    req.flush({ ...EXISTING, id: 10, sellable: false }, { status: 201, statusText: 'Created' });
+    await settle();
+  });
+
+  it('D80 a product opened from Inventory can be created as a supply (checkbox visible, stock minimum shown)', async () => {
+    await render(null, undefined, true);
+    expect(root.querySelector('[data-testid="sellable-check"]')).not.toBeNull();
+    expect(root.querySelector('#pf-min')).not.toBeNull();
+  });
+
+  it('D80 editing reflects the sellable flag of the product', async () => {
+    await render({ ...EXISTING, sellable: false });
+    expect(root.querySelector<HTMLInputElement>('[data-testid="sellable-check"]')!.checked).toBe(false);
   });
 
   it('CA1 edits a product with PUT and without the initial lot section', async () => {
@@ -153,6 +222,8 @@ describe('ProductForm', () => {
       name: 'Copa de Malbec',
       categoryId: 2,
       price: 24000,
+      sellable: true,
+      tracksStock: true,
       controlUnit: 'Unidad',
       purchasePresentation: '',
       purchaseCost: null,

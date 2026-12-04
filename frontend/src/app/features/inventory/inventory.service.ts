@@ -60,9 +60,13 @@ export const PRODUCT_OPTIONS_SIZE = 100;
 export class InventoryService {
   readonly #http = inject(HttpClient);
 
-  /** Productos activos para el selector, ordenados por nombre, con su existencia vigente. */
+  /** Productos activos que controlan existencias, para el selector, ordenados por nombre, con su existencia vigente. */
   async productOptions(): Promise<readonly StockProductOption[]> {
-    const params = new HttpParams().set('size', PRODUCT_OPTIONS_SIZE).set('sort', 'name,asc');
+    const params = new HttpParams()
+      .set('size', PRODUCT_OPTIONS_SIZE)
+      .set('sort', 'name,asc')
+      // Los combos se venden sin lotes: no se les registran entradas, salidas ni ajustes.
+      .set('tracksStock', true);
     const page = await firstValueFrom(this.#http.get<Page<StockProductOption>>(PRODUCTS_URL, { params }));
     return page.content.filter((product) => product.active);
   }

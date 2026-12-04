@@ -26,6 +26,12 @@ export class ProductsService {
     if (query.state) {
       params = params.set('state', query.state);
     }
+    if (query.sellable != null) {
+      params = params.set('sellable', query.sellable);
+    }
+    if (query.tracksStock != null) {
+      params = params.set('tracksStock', query.tracksStock);
+    }
     return firstValueFrom(this.#http.get<Page<Product>>(PRODUCTS_URL, { params }));
   }
 
