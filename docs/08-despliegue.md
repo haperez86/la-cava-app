@@ -303,6 +303,66 @@ sudo systemctl restart lacava
 
 O vuelve a desplegar con `deploy.sh` el `.tar.gz` de la versión anterior (queda en `deploy/out/` del PC si no lo borraste).
 
+### 6.4. Cambio «insumos fuera del Menú y combos sin stock» (V17 y V18)
+
+Este despliegue trae dos migraciones **aditivas** (D80 y D82). Ninguna borra ni modifica filas existentes:
+
+| Migración | Qué hace | Datos que toca |
+|---|---|---|
+| `V17__product_sellable.sql` | Agrega `product.sellable boolean NOT NULL DEFAULT true` | Ninguno: todo producto existente queda vendible |
+| `V18__product_tracks_stock.sql` | Agrega `product.tracks_stock boolean NOT NULL DEFAULT true` | Ninguno: todo producto existente sigue controlando existencias |
+
+Al desplegar **no cambia nada visible**: todos los productos quedan vendibles y con control de stock, igual que hoy. Los pasos 4 y 5 los decide el dueño después.
+
+**1. Verificaciones de solo lectura (opcional, como `root`, antes de desplegar).** No modifican nada:
+
+```bash
+sudo -u postgres psql -d lacava -c "SELECT c.name AS categoria, p.id, p.name, p.active FROM product p JOIN category c ON c.id = p.category_id ORDER BY c.name, p.name;"
+sudo -u postgres psql -d lacava -c "SELECT count(*) AS productos, count(*) FILTER (WHERE price <= 0) AS precios_invalidos FROM product;"   # precios_invalidos debe ser 0
+```
+
+**2. Respaldo previo (obligatorio).** Como `root` en la consola de Hostinger (sección 7.3):
+
+```bash
+install -d -o postgres -g postgres -m 700 /var/backups/postgresql/lacava
+sudo -u postgres pg_dump -Fc -Z 6 -d lacava -f /var/backups/postgresql/lacava/lacava-pre-v17-v18-$(date +%F_%H%M).dump
+ls -l /var/backups/postgresql/lacava/ | tail -3     # el archivo debe existir y no estar vacío
+```
+
+**3. Despliegue** (sección 6.1): `build-release.sh` y `deploy.sh`. Las migraciones corren al arrancar. Verifica el health (sección 8.1).
+
+**4. Insumos (D80).** En la app, en **Menú → Editar** de cada insumo (p. ej. uva isabelina), desmarca «Se vende en el Menú». Sigue en Inventario con sus cantidades, costos y movimientos. Las cervezas se dejan como están.
+
+**5. Combos sin stock (D82), solo cuando el dueño lo decida.** No se hace por migración porque no se puede asumir que todo lo de la categoría `Combos` sea un combo comercial. Primero la vista previa (solo lectura); deben salir exactamente los 8 combos de la carta, con nombre y precio correctos:
+
+```sql
+SELECT p.id, p.name, p.price, c.name AS categoria, p.tracks_stock,
+       (SELECT coalesce(sum(l.quantity_available), 0) FROM stock_lot l WHERE l.product_id = p.id) AS existencias
+FROM product p JOIN category c ON c.id = p.category_id
+WHERE p.name IN (
+  'Copa de vino + Tabla mini de quesos y frutos secos',
+  'Cerveza + Tapa española',
+  'Bebida de temporada',
+  'Sangría argentina + Mini choripán',
+  'Cuba libre + Patacones con guacamole y pico de gallo',
+  'Guaro tropical + Arepitas con chorizo en melao',
+  'Vino caliente + Tabla mini de quesos y frutos secos',
+  'Alternativa sin alcohol + Un bocado a tu elección')
+ORDER BY p.name;
+```
+
+Si no salen los 8, o salen nombres cambiados, no se aplica a ciegas: se marcan solo los que correspondan. Se prefiere hacerlo desde la app (**Menú → Editar** y desmarcar «Controla existencias en Inventario»), un combo a la vez. Alternativa en SQL, **solo con los `id` confirmados en la vista previa** y después del respaldo del paso 2:
+
+```sql
+UPDATE product SET tracks_stock = false WHERE id IN (<ids confirmados>);
+```
+
+Esto no borra lotes ni movimientos: los que ya tenga cada combo se conservan sin uso, y el combo deja de aparecer en Inventario.
+
+**6. Comprobación posterior.** Menú muestra solo lo vendible; un combo marcado se pide sin lotes; una cerveza con stock se vende y descuenta; una agotada sigue bloqueada; Pedidos rechaza un insumo («Este producto no se vende en el menú.»); Inventario sigue mostrando cervezas e insumos con sus cantidades.
+
+**Reversa de este cambio.** El rollback automático de `remote-install.sh` restaura el jar anterior, pero **ese jar no conoce V17 ni V18** y Flyway se negará a arrancar («applied migration not resolved locally»). Por eso el respaldo del paso 2 es obligatorio: si la versión nueva falla después de migrar, se restaura el respaldo (sección 7.4) y se vuelve a desplegar el paquete anterior (sección 6.3). No se intenta deshacer V17 o V18 a mano.
+
 ## 7. Respaldo de la base
 
 ### 7.1. Respaldo diario (ya existe para Proto)
