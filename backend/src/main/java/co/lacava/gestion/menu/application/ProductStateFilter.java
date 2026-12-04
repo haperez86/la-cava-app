@@ -33,10 +33,14 @@ public enum ProductStateFilter {
 
     /** Condición de la consulta (así la paginación y {@code totalElements} salen correctos). */
     public Specification<Product> toSpecification(LocalDate today) {
-        Specification<Product> active = (root, query, cb) -> cb.isTrue(root.get("active"));
+        // Los insumos (sellable=false) no tienen estado de carta: solo INACTIVE los puede incluir.
+        Specification<Product> active = (root, query, cb) -> cb.and(cb.isTrue(root.get("active")),
+                cb.isTrue(root.get("sellable")));
         Specification<Product> inSeason = (root, query, cb) -> cb.or(cb.isNull(root.get("seasonUntil")),
                 cb.greaterThanOrEqualTo(root.get("seasonUntil"), today));
-        Specification<Product> withStock = StockSpecifications.withStock(today);
+        // Un producto sin control de existencias cuenta siempre como con existencia (existencia ilimitada).
+        Specification<Product> withStock = StockSpecifications.withStock(today)
+                .or((root, query, cb) -> cb.isFalse(root.get("tracksStock")));
         return switch (this) {
             case ON_MENU -> active.and(inSeason).and(withStock);
             case OUT_OF_STOCK -> active.and(inSeason).and(Specification.not(withStock));

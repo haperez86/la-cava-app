@@ -57,6 +57,14 @@ public class Product {
     @Column(nullable = false)
     private boolean active = true;
 
+    /** Si se vende en el Menu; los insumos (false) solo se controlan en Inventario. */
+    @Column(nullable = false)
+    private boolean sellable = true;
+
+    /** Si Inventario controla su existencia; los combos y productos sin stock (false) se venden sin lotes. */
+    @Column(name = "tracks_stock", nullable = false)
+    private boolean tracksStock = true;
+
     @Column(name = "season_name", length = 40)
     private String seasonName;
 
@@ -80,7 +88,10 @@ public class Product {
     /** Reemplaza los datos editables del producto. */
     public void update(String name, Category category, BigDecimal price, String description, String icon,
             int minStock, String controlUnit, String purchasePresentation, BigDecimal purchaseCost, String supplier,
-            String seasonName, LocalDate seasonUntil, Instant now) {
+            String seasonName, LocalDate seasonUntil, boolean sellable, boolean tracksStock,
+            Instant now) {
+        this.sellable = sellable;
+        this.tracksStock = tracksStock;
         this.name = name;
         this.category = category;
         this.price = price;
@@ -147,6 +158,14 @@ public class Product {
 
     public boolean isActive() {
         return active;
+    }
+
+    public boolean isSellable() {
+        return sellable;
+    }
+
+    public boolean isTracksStock() {
+        return tracksStock;
     }
 
     public String getSeasonName() {

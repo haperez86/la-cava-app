@@ -847,6 +847,77 @@ class ProductIntegrationTest extends IntegrationTest {
         throw new AssertionError("El producto " + id + " no está en el listado");
     }
 
+    // ---------- Insumos (sellable): solo Inventario (D80) ----------
+
+    @Test
+    @DisplayName("D80 insumo (sellable=false): 201; sale en Inventario y con sellable=false, no con sellable=true")
+    void d80SupplyIsOnlyInInventory() throws Exception {
+        Map<String, Object> supply = new HashMap<>();
+        supply.put("name", "Uva isabelina");
+        supply.put("categoryId", categoryId("Tablas"));
+        supply.put("price", 1000);
+        supply.put("sellable", false);
+        as(Role.ADMIN, post(PRODUCTS), supply)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sellable").value(false));
+        createProduct(body("Tabla La Cava", "Tablas"));
+
+        as(Role.WAITER, get(PRODUCTS).param("sellable", "true"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].name").value(contains("Tabla La Cava")))
+                .andExpect(jsonPath("$.content[0].sellable").value(true));
+        as(Role.WAITER, get(PRODUCTS).param("sellable", "false"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].name").value(contains("Uva isabelina")));
+        as(Role.WAITER, get(PRODUCTS), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+        as(Role.ADMIN, get("/api/v1/inventory"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].name").value(hasItem("Uva isabelina")))
+                .andExpect(jsonPath("$.content[*].name").value(hasItem("Tabla La Cava")));
+    }
+
+    @Test
+    @DisplayName("D80 editar sin enviar sellable conserva el valor; enviarlo lo cambia")
+    void d80UpdateWithoutSellableKeepsIt() throws Exception {
+        Map<String, Object> supply = body("Uva isabelina", "Tablas");
+        supply.put("sellable", false);
+        long id = createProduct(supply);
+        Map<String, Object> edit = body("Uva isabelina morada", "Tablas");
+
+        as(Role.ADMIN, put(PRODUCTS + "/" + id), edit)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sellable").value(false));
+        edit.put("sellable", true);
+        as(Role.ADMIN, put(PRODUCTS + "/" + id), edit)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sellable").value(true));
+    }
+
+    @Test
+    @DisplayName("D80 un insumo en GET /products sin filtro: orderable=false, NOT_SOLD y no entra en state=ON_MENU/OUT_OF_STOCK")
+    void d80SupplyIsNotOrderableNorOnMenu() throws Exception {
+        Map<String, Object> supply = body("Uva isabelina", "Tablas");
+        supply.put("sellable", false);
+        long id = createProduct(supply);
+        assertProduct(id, "NOT_SOLD", false, "No se vende en el menú");
+        for (String state : new String[] {"ON_MENU", "OUT_OF_STOCK"}) {
+            as(Role.WAITER, get(PRODUCTS).param("state", state), null)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalElements").value(0));
+        }
+    }
+
+    @Test
+    @DisplayName("D80 migración V17: un producto insertado sin la columna queda sellable = true")
+    void d80MigrationDefaultsToSellable() {
+        jdbcTemplate.update("INSERT INTO product (name, category_id, price, min_stock, active, created_at, updated_at) "
+                + "VALUES ('Antiguo', ?, 1000, 0, true, now(), now())", categoryId("Tablas"));
+        assertThat(jdbcTemplate.queryForObject("SELECT sellable FROM product WHERE name = 'Antiguo'", Boolean.class))
+                .isTrue();
+    }
+
     private void assertFilter(String state, String... names) throws Exception {
         as(Role.WAITER, get(PRODUCTS).param("state", state), null)
                 .andExpect(status().isOk())

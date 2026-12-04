@@ -26,7 +26,7 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     /** Nombres de temporada distintos de los productos activos, ordenados (filtro de inventario, D34). */
     @Query("""
             select distinct p.seasonName from Product p
-            where p.active = true and p.seasonName is not null
+            where p.active = true and p.tracksStock = true and p.seasonName is not null
             order by p.seasonName
             """)
     List<String> findActiveSeasonNames();

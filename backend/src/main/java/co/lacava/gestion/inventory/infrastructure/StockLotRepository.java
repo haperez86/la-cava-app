@@ -74,7 +74,7 @@ public interface StockLotRepository extends JpaRepository<StockLot, Long> {
     @Query("""
             select coalesce(sum(l.quantityAvailable), 0)
             from StockLot l join Product p on p.id = l.productId
-            where p.active = true and l.expiresOn < :today and l.quantityAvailable > 0
+            where p.active = true and p.tracksStock = true and l.expiresOn < :today and l.quantityAvailable > 0
             """)
     long sumExpiredOfActiveProducts(@Param("today") LocalDate today);
 

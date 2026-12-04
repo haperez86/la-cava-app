@@ -57,6 +57,7 @@ class MenuInitializerIntegrationTest extends IntegrationTest {
             assertThat(p.icon()).isEqualTo(item.icon());
             assertThat(p.minStock()).isEqualTo(item.minStock());
             assertThat(p.active()).isTrue();
+            assertThat(p.tracksStock()).isFalse();
         }
         assertThat(count("stock_lot")).isZero();
         assertThat(count("stock_movement")).isZero();

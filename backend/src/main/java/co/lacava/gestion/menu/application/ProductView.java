@@ -20,6 +20,8 @@ public record ProductView(
         BigDecimal purchaseCost,
         String supplier,
         boolean active,
+        boolean sellable,
+        boolean tracksStock,
         String seasonName,
         LocalDate seasonUntil,
         int available,
@@ -28,12 +30,17 @@ public record ProductView(
         String blockReason) {
 
     static ProductView of(Product product, int available, LocalDate today) {
-        ProductState state = ProductState.of(product.isActive(), product.getSeasonUntil(), today, available);
+        // Sin control de existencias el producto se trata como con existencia ilimitada: la existencia no influye.
+        ProductState state = product.isSellable()
+                ? ProductState.of(product.isActive(), product.getSeasonUntil(), today,
+                        product.isTracksStock() ? available : 1)
+                : ProductState.NOT_SOLD;
         return new ProductView(product.getId(), product.getName(), product.getCategory().getId(),
                 product.getCategory().getName(), product.getPrice(), product.getDescription(), product.getIcon(),
                 product.getMinStock(), product.getControlUnit(), product.getPurchasePresentation(),
-                product.getPurchaseCost(), product.getSupplier(), product.isActive(), product.getSeasonName(),
-                product.getSeasonUntil(), available, state, state.orderable(), state.blockReason());
+                product.getPurchaseCost(), product.getSupplier(), product.isActive(), product.isSellable(),
+                product.isTracksStock(), product.getSeasonName(),
+                product.getSeasonUntil(), product.isTracksStock() ? available : 0, state, state.orderable(), state.blockReason());
     }
 
     /** Compatibility constructor for existing internal tests and seed fixtures. */
@@ -41,6 +48,6 @@ public record ProductView(
             String description, String icon, int minStock, boolean active, String seasonName,
             LocalDate seasonUntil, int available, ProductState state, boolean orderable, String blockReason) {
         this(id, name, categoryId, categoryName, price, description, icon, minStock, "UNIDAD", null, null, null,
-                active, seasonName, seasonUntil, available, state, orderable, blockReason);
+                active, true, true, seasonName, seasonUntil, available, state, orderable, blockReason);
     }
 }

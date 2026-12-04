@@ -19,7 +19,25 @@ public record ProductData(
         BigDecimal purchaseCost,
         String supplier,
         String seasonName,
-        LocalDate seasonUntil) {
+        LocalDate seasonUntil,
+        Boolean sellable,
+        Boolean tracksStock) {
+
+    /** Sin bandera tracksStock (nula): en alta controla existencias; en edicion conserva el valor actual. */
+    public ProductData(String name, Long categoryId, BigDecimal price, String description, String icon,
+            Integer minStock, String controlUnit, String purchasePresentation, BigDecimal purchaseCost,
+            String supplier, String seasonName, LocalDate seasonUntil, Boolean sellable) {
+        this(name, categoryId, price, description, icon, minStock, controlUnit, purchasePresentation, purchaseCost,
+                supplier, seasonName, seasonUntil, sellable, null);
+    }
+
+    /** Sin bandera sellable (nulo): en alta queda vendible; en edicion conserva el valor actual. */
+    public ProductData(String name, Long categoryId, BigDecimal price, String description, String icon,
+            Integer minStock, String controlUnit, String purchasePresentation, BigDecimal purchaseCost,
+            String supplier, String seasonName, LocalDate seasonUntil) {
+        this(name, categoryId, price, description, icon, minStock, controlUnit, purchasePresentation, purchaseCost,
+                supplier, seasonName, seasonUntil, null);
+    }
 
     /** Compatibility constructor for existing internal callers and seed data. */
     public ProductData(String name, Long categoryId, BigDecimal price, String description, String icon,
