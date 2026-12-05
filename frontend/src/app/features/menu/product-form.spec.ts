@@ -134,9 +134,6 @@ describe('ProductForm', () => {
       sellable: true,
       tracksStock: true,
       controlUnit: 'Unidad',
-      purchasePresentation: '',
-      purchaseCost: null,
-      supplier: '',
       description: 'Quesos madurados',
       seasonName: null,
       seasonUntil: null,
@@ -150,7 +147,7 @@ describe('ProductForm', () => {
   });
 
   it('D82 "Controla existencias en Inventario" is checked by default; unchecked it hides the initial lot, sends tracksStock=false and no initialLot', async () => {
-    await render();
+    await render(null, undefined, true);
     const check = root.querySelector<HTMLInputElement>('[data-testid="tracks-stock-check"]')!;
     expect(check.checked).toBe(true);
     expect(root.textContent).toContain('Desmárcala para combos y productos que se venden sin stock');
@@ -185,7 +182,7 @@ describe('ProductForm', () => {
   });
 
   it('D80 "Se vende en el Menú" is checked by default; unchecked it hides the season and sends sellable=false', async () => {
-    await render();
+    await render(null, undefined, true);
     const check = root.querySelector<HTMLInputElement>('[data-testid="sellable-check"]')!;
     expect(check.checked).toBe(true);
     expect(root.textContent).toContain('Desmárcala para insumos que solo se controlan en Inventario');
@@ -218,7 +215,7 @@ describe('ProductForm', () => {
   });
 
   it('CA1 edits a product with PUT and without the initial lot section', async () => {
-    await render(EXISTING);
+    await render(EXISTING, undefined, true);
     expect(root.querySelector<HTMLInputElement>('#pf-name')!.value).toBe('Copa de Malbec');
     expect(root.querySelector('[data-testid="initial-lot"]')).toBeNull();
 
@@ -242,6 +239,7 @@ describe('ProductForm', () => {
       supplier: '',
       description: 'Copa de la casa',
       icon: '🍷',
+      minStock: 6,
       seasonName: 'Navidad',
       seasonUntil: '2099-12-31',
     });
@@ -251,7 +249,7 @@ describe('ProductForm', () => {
   });
 
   it('shows and saves the inventory details while keeping a real menu price', async () => {
-    await render();
+    await render(null, undefined, true);
 
     for (const id of ['pf-control-unit', 'pf-purchase-presentation', 'pf-purchase-cost', 'pf-supplier']) {
       expect(root.querySelector(`#${id}`), `expected visible field #${id}`).not.toBeNull();
@@ -273,6 +271,125 @@ describe('ProductForm', () => {
     });
     req.flush(EXISTING, { status: 201, statusText: 'Created' });
     await settle();
+  });
+
+  describe('Menú: oculta datos de compra, temporada y lote inicial', () => {
+    const HIDDEN = ['pf-purchase-cost', 'pf-purchase-presentation', 'pf-supplier', 'pf-season', 'pf-until', 'pf-qty', 'pf-exp'];
+    const PURCHASED: Product = {
+      ...EXISTING,
+      purchaseCost: 9500,
+      purchasePresentation: 'Caja x6',
+      supplier: 'Distribuidora local',
+      seasonName: 'Navidad',
+      seasonUntil: '2099-12-31',
+    };
+
+    function expectNoHiddenFields(): void {
+      for (const id of HIDDEN) expect(root.querySelector(`#${id}`), `#${id} must not exist`).toBeNull();
+      expect(root.querySelector('[data-testid="toggle-season"]')).toBeNull();
+      expect(root.querySelector('[data-testid="toggle-lot"]')).toBeNull();
+      expect(root.querySelector('[data-testid="initial-lot"]')).toBeNull();
+      const text = root.textContent ?? '';
+      for (const label of ['Costo de compra', 'Presentación de compra', 'Lugar de compra', 'Temporada', 'Lote inicial']) {
+        expect(text).not.toContain(label);
+      }
+      for (const id of ['pf-name', 'pf-category', 'pf-control-unit', 'pf-sellable', 'pf-tracks-stock', 'pf-price', 'pf-desc']) {
+        expect(root.querySelector(`#${id}`), `#${id} must stay`).not.toBeNull();
+      }
+    }
+
+    it('Menú create: the five fields are not rendered (not empty, not disabled) and the body omits purchase data and lot', async () => {
+      await render();
+      expectNoHiddenFields();
+      fillRequired();
+      await save();
+      const req = http.expectOne(PRODUCTS_URL);
+      for (const key of ['purchaseCost', 'purchasePresentation', 'supplier', 'initialLot', 'minStock']) {
+        expect(key in req.request.body, key).toBe(false);
+      }
+      expect(req.request.body.seasonName).toBeNull();
+      req.flush(EXISTING, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('Menú edit: the five fields are not rendered and stored purchase data is not sent, so it is preserved', async () => {
+      await render(PURCHASED);
+      expectNoHiddenFields();
+      type('pf-price', '25000');
+      await save();
+      const req = http.expectOne(`${PRODUCTS_URL}/7`);
+      for (const key of ['purchaseCost', 'purchasePresentation', 'supplier']) {
+        expect(key in req.request.body, key).toBe(false);
+      }
+      // La temporada guardada se reenvía intacta (el backend la borraría si faltara).
+      expect(req.request.body.seasonName).toBe('Navidad');
+      expect(req.request.body.seasonUntil).toBe('2099-12-31');
+      expect(req.request.body.price).toBe(25000);
+      req.flush(PURCHASED);
+      await settle();
+    });
+
+    it('Menú edit: unchecking "Se vende en el Menú" does not erase the stored season', async () => {
+      await render(PURCHASED);
+      root.querySelector<HTMLInputElement>('[data-testid="sellable-check"]')!.click();
+      fixture.detectChanges();
+      await save();
+      const req = http.expectOne(`${PRODUCTS_URL}/7`);
+      expect(req.request.body.sellable).toBe(false);
+      expect(req.request.body.seasonName).toBe('Navidad');
+      req.flush(PURCHASED);
+      await settle();
+    });
+
+    it('Menú: validation of the kept fields still works', async () => {
+      await render();
+      await save();
+      http.expectNone(PRODUCTS_URL);
+      expect(errorText('name')).toBe('Ingresa el nombre del producto.');
+      expect(errorText('categoryId')).toBe('Selecciona la categoría.');
+      expect(errorText('price')).toBe(PRICE_REQUIRED);
+    });
+
+    it('Menú create with a product without stock control keeps the recipe note and submits without hidden fields', async () => {
+      await render();
+      fillRequired();
+      root.querySelector<HTMLInputElement>('[data-testid="tracks-stock-check"]')!.click();
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="recipe-create-note"]')).not.toBeNull();
+      await save();
+      const req = http.expectOne(PRODUCTS_URL);
+      expect(req.request.body.tracksStock).toBe(false);
+      expect('initialLot' in req.request.body).toBe(false);
+      req.flush({ ...EXISTING, id: 9, tracksStock: false }, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('Inventario edit: the five fields are still rendered and the stored purchase data is sent back', async () => {
+      await render(PURCHASED, undefined, true);
+      for (const id of ['pf-purchase-cost', 'pf-purchase-presentation', 'pf-supplier', 'pf-season', 'pf-until']) {
+        expect(root.querySelector(`#${id}`), `#${id}`).not.toBeNull();
+      }
+      expect(root.querySelector<HTMLInputElement>('#pf-purchase-cost')!.value).toBe('9500');
+      await save();
+      const req = http.expectOne(`${PRODUCTS_URL}/7`);
+      expect(req.request.body).toMatchObject({
+        purchaseCost: 9500,
+        purchasePresentation: 'Caja x6',
+        supplier: 'Distribuidora local',
+        seasonName: 'Navidad',
+      });
+      req.flush(PURCHASED);
+      await settle();
+    });
+
+    it('Inventario create: Lote inicial and the purchase fields are rendered', async () => {
+      await render(null, undefined, true);
+      for (const id of ['pf-purchase-cost', 'pf-purchase-presentation', 'pf-supplier']) {
+        expect(root.querySelector(`#${id}`), `#${id}`).not.toBeNull();
+      }
+      expect(root.querySelector('[data-testid="initial-lot"]')).not.toBeNull();
+      expect(root.querySelector('[data-testid="toggle-season"]')).not.toBeNull();
+    });
   });
 
   it('does not offer inactive categories for a new product', async () => {
@@ -349,7 +466,7 @@ describe('ProductForm', () => {
   });
 
   it('rejects a decimal initial lot quantity with a clear message and does not submit', async () => {
-    await render();
+    await render(null, undefined, true);
     fillRequired();
     toggle('lot');
     type('pf-qty', '2.5');
@@ -362,7 +479,7 @@ describe('ProductForm', () => {
 
   it('maps 400 errors[] to their fields and shows unknown ones as a toast', async () => {
     const toast = vi.spyOn(TestBed.inject(ToastService), 'error');
-    await render();
+    await render(null, undefined, true);
     fillRequired();
     await save();
 
@@ -519,7 +636,7 @@ describe('ProductForm', () => {
   });
 
   it('enforces the docs/02 max lengths at their boundaries (name 60, description 120, season 40)', async () => {
-    await render();
+    await render(null, undefined, true);
     fillRequired();
     type('pf-name', 'n'.repeat(61));
     type('pf-desc', 'd'.repeat(121));
@@ -547,7 +664,7 @@ describe('ProductForm', () => {
   });
 
   it('CA2 is invalid with a season name and no "disponible hasta" date', async () => {
-    await render();
+    await render(null, undefined, true);
     fillRequired();
     toggle('season');
     type('pf-season', 'Navidad');
@@ -566,7 +683,7 @@ describe('ProductForm', () => {
   });
 
   it('CA4 is invalid with a quantity and no expiry date', async () => {
-    await render();
+    await render(null, undefined, true);
     fillRequired();
     toggle('lot');
     type('pf-qty', '10');
@@ -577,7 +694,7 @@ describe('ProductForm', () => {
   });
 
   it('CA4 is invalid with an expiry date before today (America/Bogota)', async () => {
-    await render();
+    await render(null, undefined, true);
     fillRequired();
     toggle('lot');
     type('pf-qty', '10');
@@ -589,7 +706,7 @@ describe('ProductForm', () => {
   });
 
   it('CA4 sends initialLot with a quantity and an expiry date of today or later', async () => {
-    await render();
+    await render(null, undefined, true);
     fillRequired();
     toggle('lot');
     type('pf-qty', '10');
@@ -624,7 +741,7 @@ describe('ProductForm', () => {
   });
 
   it('HU-23 CA2 Lote inicial and Temporada are collapsible sections, closed by default, without "(opcional)"', async () => {
-    await render();
+    await render(null, undefined, true);
     const season = root.querySelector<HTMLButtonElement>('[data-testid="toggle-season"]')!;
     const lot = root.querySelector<HTMLButtonElement>('[data-testid="toggle-lot"]')!;
     expect(season.textContent).toContain('Temporada');
@@ -645,7 +762,7 @@ describe('ProductForm', () => {
   });
 
   it('HU-23 CA2 a collapsed section with data shows it in the toggle title', async () => {
-    await render();
+    await render(null, undefined, true);
     toggle('lot');
     type('pf-qty', '12');
     type('pf-exp', '2026-12-31');
@@ -670,13 +787,13 @@ describe('ProductForm', () => {
   });
 
   it('HU-23 CA2 editing a product with a season opens the Temporada section', async () => {
-    await render({ ...EXISTING, seasonName: 'Navidad', seasonUntil: '2099-12-31' });
+    await render({ ...EXISTING, seasonName: 'Navidad', seasonUntil: '2099-12-31' }, undefined, true);
     expect(root.querySelector('[data-testid="toggle-season"]')!.getAttribute('aria-expanded')).toBe('true');
     expect(root.querySelector<HTMLInputElement>('#pf-season')!.value).toBe('Navidad');
   });
 
   it('HU-23 CA3 a server error on a collapsed section opens it so the error is visible', async () => {
-    await render();
+    await render(null, undefined, true);
     fillRequired();
     await save();
     const req = http.expectOne(PRODUCTS_URL);

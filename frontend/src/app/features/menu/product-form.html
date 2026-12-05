@@ -62,23 +62,26 @@
       </div>
     }
 
-    <div class="field">
-      <label for="pf-purchase-cost">Costo de compra (COP)</label>
-      <input id="pf-purchase-cost" type="number" step="1" inputmode="numeric" [formField]="productForm.purchaseCost" />
-      @if (errorOf(productForm.purchaseCost); as error) {
-        <p class="field-error" data-testid="error-purchaseCost">{{ error }}</p>
-      }
-    </div>
+    @if (inventoryMode()) {
+      <div class="field">
+        <label for="pf-purchase-cost">Costo de compra (COP)</label>
+        <input id="pf-purchase-cost" type="number" step="1" inputmode="numeric" [formField]="productForm.purchaseCost" />
+        @if (errorOf(productForm.purchaseCost); as error) {
+          <p class="field-error" data-testid="error-purchaseCost">{{ error }}</p>
+        }
+      </div>
 
-    <div class="field">
-      <label for="pf-purchase-presentation">Presentación de compra</label>
-      <input id="pf-purchase-presentation" [formField]="productForm.purchasePresentation" />
-    </div>
+      <div class="field">
+        <label for="pf-purchase-presentation">Presentación de compra</label>
+        <input id="pf-purchase-presentation" [formField]="productForm.purchasePresentation" />
+      </div>
 
-    <div class="field full">
-      <label for="pf-supplier">Lugar de compra / proveedor</label>
-      <input id="pf-supplier" [formField]="productForm.supplier" />
-    </div>
+      <div class="field full">
+        <label for="pf-supplier">Lugar de compra / proveedor</label>
+        <input id="pf-supplier" [formField]="productForm.supplier" />
+      </div>
+
+    }
 
     <div class="field full field-check">
       <label for="pf-sellable">
@@ -113,7 +116,7 @@
     </div>
   </div>
 
-  @if (model().sellable) {
+  @if (inventoryMode() && model().sellable) {
   <section class="collapsible">
     <button
       type="button"
@@ -147,7 +150,7 @@
   </section>
   }
 
-  @if (!editing() && model().tracksStock) {
+  @if (inventoryMode() && !editing() && model().tracksStock) {
     <section class="collapsible" data-testid="initial-lot">
       <button
         type="button"
