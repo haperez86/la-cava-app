@@ -1,3 +1,7 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/lacava_demo_f154191
+
 springdoc:
   api-docs:
     enabled: true
