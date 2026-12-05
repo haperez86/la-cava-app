@@ -19,13 +19,14 @@ Fuente de verdad: `docs/05-decisiones.md`, propuesta **P6** (aprobada por el due
 
 ## Tasks
 
-- [ ] **T1** — S1, S2, S3 (backend): V19, `RecipeService`, endpoints, validaciones, pruebas. Ruta: delegated (`developer`; regla del proyecto: el orquestador no escribe código de producción). Commit: —
-- [ ] **T2** — S4–S9 (backend): extensión de `OrderService.create`/`distribute`, cancelación, pruebas de los 9 casos. Ruta: delegated (`developer`). Commit: —
-- [ ] **T3** — S3 (frontend): editor de receta en el formulario de producto del Menú, con pruebas. Ruta: delegated (`developer`). Commit: —
-- [ ] **T4** — S11 (docs) y cierre: documentos, `test-runner`, `hu-reviewer`, verificador independiente (riesgo ítem 4: concurrencia). Ruta: inline (docs) + delegated (verificación). Commit: —
+- [x] **T1** — S1, S2, S3 (backend): V19, `RecipeService`, endpoints, validaciones, pruebas. Ruta: delegated (`developer`; regla del proyecto: el orquestador no escribe código de producción). Commit: 92a71e7
+- [x] **T2** — S4–S9 (backend): extensión de `OrderService.create`/`distribute`, cancelación, pruebas de los 9 casos. Ruta: delegated (`developer`). Commit: 92a71e7
+- [x] **T3** — S3 (frontend): editor de receta en el formulario de producto del Menú, con pruebas. Ruta: delegated (`developer`). Commit: 1a63c26
+- [x] **T4** — S11 (docs) y cierre: documentos, `test-runner`, `hu-reviewer`, verificador independiente (riesgo ítem 4: concurrencia). Ruta: inline (docs) + delegated (verificación). Commit: 18151fc
 
 ## Log
 
 - **L1** (2026-12-05, usuario): «Apruebo P6 completa para pasar a implementación. Confirmo la interpretación de “receta configurada y validada”: no se requiere un estado adicional de validación. Una receta se considera configurada cuando se guarda en el editor, y su carga se realizará únicamente después de revisar y probar sus cantidades. Los productos sin receta deben continuar vendiéndose sin descuento de ingredientes. Implementa siguiendo estrictamente P6, la nueva fase “Fase de Recetas y Descuento de Insumos” y las decisiones D10, D66, D70, D71, D80 y D82. Mantén el alcance aprobado: V19 aditiva para recipe_line. Recetas planas, sin sub-recetas. Descuento en el flujo actual de consume, sin doble descuento. Orden de bloqueo por productId ascendente. Rechazo completo del pedido ante stock insuficiente. Devolución a los lotes exactos al cancelar, una sola vez. Idempotencia y trazabilidad según D76. Ejecuta los 9 casos de prueba definidos en P6 y solicita la revisión del verificador independiente para el riesgo de concurrencia. No cargues cantidades de recetas del recetario como definitivas; primero deben revisarse y probarse. Al finalizar, presenta un resumen de archivos modificados, migración V19, pruebas ejecutadas y resultados. No despliegues en producción ni realices cambios de producción sin mi autorización explícita.»
 - Estimación de líneas de autoría: ~600–800 (backend + pruebas ~450, frontend ~200, docs ~100); entrega en 3–4 commits de unidad de trabajo en la rama. Push y PR quedan para el dueño.
 - Riesgo: ítem 4 (concurrencia: orden de bloqueos de lotes en `OrderService.create`). Sin ítem 1: V19 solo agrega una tabla.
+- Verificación: `./mvnw verify` 598 pruebas, 0 fallos (writer) y spot check de 31 pruebas de recetas, 0 fallos (parent); frontend `npm test` 659 pruebas y `npm run build` OK. Revisor independiente (riesgo ítem 4): APROBADO sin bloqueantes; una ronda de corrección aplicada (bloqueo de `tracks_stock=false` en insumos de recetas y prueba de producto directo + insumo). Revisión nativa (`review_due: high_risk`): pendiente del consentimiento del dueño.
