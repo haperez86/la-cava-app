@@ -363,6 +363,37 @@ Esto no borra lotes ni movimientos: los que ya tenga cada combo se conservan sin
 
 **Reversa de este cambio.** El rollback automático de `remote-install.sh` restaura el jar anterior, pero **ese jar no conoce V17 ni V18** y Flyway se negará a arrancar («applied migration not resolved locally»). Por eso el respaldo del paso 2 es obligatorio: si la versión nueva falla después de migrar, se restaura el respaldo (sección 7.4) y se vuelve a desplegar el paquete anterior (sección 6.3). No se intenta deshacer V17 o V18 a mano.
 
+### 6.5. Cambio «recetas y descuento de insumos» (V19, P6)
+
+Este despliegue trae **una migración aditiva** (`V19__create_recipe_line.sql`: tabla nueva `recipe_line`, sin tocar tablas, columnas ni filas existentes) y el editor de receta en el formulario de producto del Menú. El formulario de Menú además deja de mostrar compras, temporada y lote inicial (solo presentación; Inventario no cambia).
+
+**Qué cambia al desplegar:** nada visible para la operación. Ningún producto tiene receta, así que todos se venden como hoy, sin descontar ingredientes. El descuento solo ocurre en los productos a los que el dueño les guarde una receta.
+
+**Compatibilidad.** El paquete trae backend y frontend juntos (`build-release.sh`), por lo que no hay orden que coordinar entre ambos. El frontend nuevo llama a `GET/PUT /products/{id}/recipe`, que existen solo en el backend nuevo; no se despliega uno sin el otro. La versión anterior de producción (con V17 y V18) **no conoce V19**.
+
+**1. Respaldo previo (obligatorio).** Como `root` en la consola de Hostinger (sección 7.3):
+
+```bash
+install -d -o postgres -g postgres -m 700 /var/backups/postgresql/lacava
+sudo -u postgres pg_dump -Fc -Z 6 -d lacava -f /var/backups/postgresql/lacava/lacava-pre-v19-$(date +%F_%H%M).dump
+ls -l /var/backups/postgresql/lacava/ | tail -3     # el archivo debe existir y no estar vacío
+```
+
+**2. Despliegue** (sección 6.1): `build-release.sh` y `deploy.sh`. La migración corre al arrancar.
+
+**3. Health checks posteriores** (sección 8.1): `curl -s http://127.0.0.1:8081/api/v1/health` y el público responden `"status":"UP"`; en el servidor, `sudo -u postgres psql -d lacava -c "SELECT version, success FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 3;"` muestra la versión 19 con `success = t`.
+
+**4. Humo funcional (solo lectura o sin datos nuevos).** Menú → Editar de un producto sin control de existencias muestra la sección «Receta» con «Sin receta»; Menú → Nuevo producto ya no muestra compras, temporada ni lote inicial; Inventario → Nuevo producto sí los muestra; un pedido de un producto sin receta se crea igual que antes.
+
+**5. Datos operativos que el dueño debe registrar en producción (no vienen en el código).** Los 14 insumos y la receta del Combo 5 que se crearon en la base **local** de demostración no se migran. En producción se registran desde la app, con el orden:
+
+1. **Insumos** (Inventario → Nuevo producto): categoría propia para insumos, «Se vende en el Menú» desmarcado y «Controla existencias en Inventario» marcado. La «Unidad base» de cada uno la define el dueño (plantilla vacía en `docs/12-insumos-recetario.md`; unidad entera, D71) y no se cambia una vez que tiene lotes o recetas. El sistema exige un precio mayor que 0 también en insumos (D80): se usa un valor técnico (p. ej. 0,01 COP) y se deja constancia de que no es un precio real.
+2. **Existencias** (Inventario → Movimientos → Registrar movimiento → Registrar entrada): con las cantidades y vencimientos reales. Sin existencias, un pedido con receta se rechaza con 422.
+3. **Combo sin control propio (D82):** el combo al que se le cargará receta debe tener «Controla existencias en Inventario» desmarcado; si no, el sistema rechaza la receta (422). Es el paso 5 de la sección 6.4, que decide el dueño.
+4. **Receta del combo** (Menú → Editar → Receta → Guardar receta): con cantidades revisadas y probadas por el dueño. Las cantidades del recetario son orientativas y no se cargan automáticamente.
+
+**Reversa.** El rollback automático (sección 6.2) restaura el jar anterior, pero ese jar no conoce V19 y Flyway se negará a arrancar («applied migration not resolved locally»). Si la versión nueva falla después de migrar: se detiene el servicio, se restaura el respaldo del paso 1 (sección 7.4) y se vuelve a desplegar el paquete anterior (sección 6.3). Quitar una receta no requiere reversa de base: en el editor, guardar la lista vacía devuelve el producto a vender sin descontar. No se intenta deshacer V19 a mano.
+
 ## 7. Respaldo de la base
 
 ### 7.1. Respaldo diario (ya existe para Proto)
