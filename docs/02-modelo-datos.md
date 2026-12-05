@@ -50,6 +50,16 @@ erDiagram
 | season_until | date | obligatorio si `season_name` no es nulo (`CHECK`) |
 | created_at, updated_at | timestamptz | |
 
+### recipe_line
+Receta de una preparación (V19, P6): sin cabecera, la receta de un producto son sus líneas. Plana: un insumo no tiene receta propia.
+| Columna | Tipo | Reglas |
+|---|---|---|
+| id | bigint PK | |
+| product_id | FK `product` | La preparación. Debe tener `tracks_stock = false` |
+| ingredient_id | FK `product` | El insumo. Debe tener `tracks_stock = true` y ser distinto de `product_id` |
+| quantity | integer | `> 0`, en la `control_unit` del insumo (sin conversiones, D71) |
+| | | `UNIQUE (product_id, ingredient_id)` |
+
 ### stock_lot
 | Columna | Tipo | Reglas |
 |---|---|---|

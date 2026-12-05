@@ -89,6 +89,17 @@ describe('ProductForm', () => {
     fixture.detectChanges();
   }
 
+  /** The recipe editor (product without stock control) loads the ingredients and the recipe on init. */
+  async function flushRecipeEditor(productId: number): Promise<void> {
+    http
+      .expectOne((r) => r.url === PRODUCTS_URL && r.params.get('tracksStock') === 'true')
+      .flush({ content: [], page: 0, size: 100, totalElements: 0, totalPages: 0 });
+    http.expectOne(`${PRODUCTS_URL}/${productId}/recipe`).flush({ productId, lines: [] });
+    await settle();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
   async function save(): Promise<void> {
     root.querySelector<HTMLButtonElement>('[data-testid="save-product"]')!.click();
     await settle();
@@ -163,6 +174,7 @@ describe('ProductForm', () => {
 
   it('D82 editing a product that does not control stock shows the checkbox unchecked and keeps it in the PUT', async () => {
     await render({ ...EXISTING, tracksStock: false });
+    await flushRecipeEditor(7);
     expect(root.querySelector<HTMLInputElement>('[data-testid="tracks-stock-check"]')!.checked).toBe(false);
     await save();
 
@@ -706,5 +718,18 @@ describe('ProductForm', () => {
 
     expect(toast).toHaveBeenCalledWith('La categoría no existe.');
     expect(saved).toEqual([]);
+  });
+
+  it('S3 a product that controls stock shows a note and no recipe editor', async () => {
+    await render({ ...EXISTING, tracksStock: true });
+    expect(root.querySelector('[data-testid="recipe-editor"]')).toBeNull();
+    expect(root.querySelector('[data-testid="recipe-stock-note"]')!.textContent).toContain('no controla existencias');
+  });
+
+  it('S3 a product that does not control stock shows the recipe editor', async () => {
+    await render({ ...EXISTING, tracksStock: false });
+    await flushRecipeEditor(7);
+    expect(root.querySelector('[data-testid="recipe-editor"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="recipe-stock-note"]')).toBeNull();
   });
 });

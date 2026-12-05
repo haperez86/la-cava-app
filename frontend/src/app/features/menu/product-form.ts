@@ -17,6 +17,7 @@ import { businessToday } from '../../shared/dates/business-date';
 import { CONTROL_UNITS, normalizeControlUnit } from './control-unit';
 import { Category, CreateProductRequest, Product, ProductRequest } from './product.model';
 import { ProductsService } from './products.service';
+import { RecipeEditor } from './recipe-editor';
 
 export const SEASON_UNTIL_REQUIRED = 'Indica hasta qué fecha está disponible la temporada.';
 export const LOT_EXPIRY_REQUIRED = 'Indica la fecha de vencimiento del lote.';
@@ -80,7 +81,7 @@ const maxLengthMessage = (max: number) => `Máximo ${max} caracteres.`;
  */
 @Component({
   selector: 'app-product-form',
-  imports: [FormField],
+  imports: [FormField, RecipeEditor],
   templateUrl: './product-form.html',
   styleUrl: './product-form.scss',
 })

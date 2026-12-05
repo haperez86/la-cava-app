@@ -24,6 +24,8 @@ import co.lacava.gestion.inventory.application.InventoryService;
 import co.lacava.gestion.inventory.application.LotAllocation;
 import co.lacava.gestion.inventory.domain.MovementType;
 import co.lacava.gestion.menu.application.ProductState;
+import co.lacava.gestion.menu.application.RecipeService;
+import co.lacava.gestion.menu.application.RecipeService.IngredientNeed;
 import co.lacava.gestion.notifications.application.NotificationService;
 import co.lacava.gestion.menu.domain.Product;
 import co.lacava.gestion.menu.infrastructure.ProductRepository;
@@ -96,12 +98,15 @@ public class OrderService {
     private final CashService cash;
     private final ApplicationEventPublisher events;
     private final NotificationService notifications;
+    private final RecipeService recipes;
 
     public OrderService(CustomerOrderRepository orders, OrderItemRepository items, OrderItemLotRepository itemLots,
             DiningTableRepository tables, AppUserRepository users, ProductRepository products,
             InventoryService inventory, TablePassService passes, OrderViews views, Clock clock,
-            ApplicationEventPublisher events, NotificationService notifications, CashService cash) {
+            ApplicationEventPublisher events, NotificationService notifications, CashService cash,
+            RecipeService recipes) {
         this.cash = cash;
+        this.recipes = recipes;
         this.events = events;
         this.notifications = notifications;
         this.orders = orders;
@@ -176,6 +181,10 @@ public class OrderService {
             }
         }
         checkAvailability(wanted, productById);
+        // Recetas (P6): insumos de las preparaciones con receta. Sin receta, nada cambia (D82).
+        Map<Long, List<IngredientNeed>> recipeOf = recipes.recipesOf(wanted.keySet());
+        Map<Long, Product> ingredientById = recipeOf.isEmpty() ? Map.of() : ingredientsOf(recipeOf);
+        checkIngredientAvailability(wanted, recipeOf, productById, ingredientById);
 
         CustomerOrder order = orders.save(new CustomerOrder(table.getId(), waiterId, actorId, data.note,
                 clock.instant()));
@@ -186,22 +195,31 @@ public class OrderService {
                     line.quantity, line.note)));
         }
 
-        for (Map.Entry<Long, Integer> entry : wanted.entrySet()) {
-            Product product = productById.get(entry.getKey());
-            if (!product.isTracksStock()) {
-                // Combos y productos sin control de existencias: sin lotes, movimientos ni order_item_lot.
-                continue;
+        // Demanda por producto a consumir (directos con control + insumos de recetas), en orden ascendente de productId
+        // (D33), con la parte de cada ítem para repartir los lotes en order_item_lot.
+        TreeMap<Long, List<ItemNeed>> needs = new TreeMap<>();
+        for (OrderItem item : saved) {
+            Product product = productById.get(item.getProductId());
+            if (product.isTracksStock()) {
+                needs.computeIfAbsent(product.getId(), k -> new ArrayList<>())
+                        .add(new ItemNeed(item, item.getQuantity(), product));
             }
+            for (IngredientNeed line : recipeOf.getOrDefault(product.getId(), List.of())) {
+                needs.computeIfAbsent(line.ingredientId(), k -> new ArrayList<>()).add(new ItemNeed(item,
+                        Math.multiplyExact(item.getQuantity(), line.quantity()), product));
+            }
+        }
+        for (Map.Entry<Long, List<ItemNeed>> entry : needs.entrySet()) {
+            long consumedId = entry.getKey();
+            int total = entry.getValue().stream().mapToInt(ItemNeed::quantity).reduce(0, Math::addExact);
             List<LotAllocation> allocations;
             try {
-                allocations = inventory.consume(product.getId(), entry.getValue(), MovementType.SALE, null, actorId,
-                        order.getId());
+                allocations = inventory.consume(consumedId, total, MovementType.SALE, null, actorId, order.getId());
             } catch (InsufficientStockException e) {
                 // Otra mesa consumió antes (o el vigente cambió tras la verificación): se revierte todo.
-                throw notEnough(product, e.getAvailable());
+                throw notEnoughFor(consumedId, e.getAvailable(), total, entry.getValue(), productById, ingredientById);
             }
-            List<OrderItem> ofProduct = saved.stream().filter(i -> i.getProductId().equals(product.getId())).toList();
-            itemLots.saveAll(distribute(ofProduct, allocations));
+            itemLots.saveAll(distributeNeeds(entry.getValue(), allocations));
         }
         notifications.notifyOrderCreated(order.getId(), table.displayNumber(), table.accountLabel());
         events.publishEvent(changed(order));
@@ -360,14 +378,15 @@ public class OrderService {
 
     /**
      * Reparte, en orden FEFO, las asignaciones de lote de un producto entre sus ítems (en el orden del pedido):
-     * cada ítem toma lo que le falta del lote en curso y sigue con el siguiente.
+     * cada ítem toma lo que le falta del lote en curso y sigue con el siguiente. Cada ítem necesita su propia
+     * cantidad del producto (su cantidad, o cantidad × línea de receta si el producto es un insumo).
      */
-    static List<OrderItemLot> distribute(List<OrderItem> itemsOfProduct, List<LotAllocation> allocations) {
+    static List<OrderItemLot> distributeNeeds(List<ItemNeed> needs, List<LotAllocation> allocations) {
         Map<String, OrderItemLot> result = new LinkedHashMap<>();
         int lotIndex = 0;
         int leftInLot = allocations.isEmpty() ? 0 : allocations.getFirst().quantity();
-        for (OrderItem item : itemsOfProduct) {
-            int pending = item.getQuantity();
+        for (ItemNeed need : needs) {
+            int pending = need.quantity();
             while (pending > 0) {
                 while (leftInLot == 0) {
                     lotIndex++;
@@ -375,13 +394,99 @@ public class OrderService {
                 }
                 int taken = Math.min(pending, leftInLot);
                 Long lotId = allocations.get(lotIndex).lotId();
-                result.merge(item.getId() + ":" + lotId, new OrderItemLot(item.getId(), lotId, taken),
+                Long itemId = need.item().getId();
+                result.merge(itemId + ":" + lotId, new OrderItemLot(itemId, lotId, taken),
                         (a, b) -> new OrderItemLot(a.getOrderItemId(), a.getLotId(), a.getQuantity() + b.getQuantity()));
                 pending -= taken;
                 leftInLot -= taken;
             }
         }
         return new ArrayList<>(result.values());
+    }
+
+    /** Producto directo con control de existencias: cada ítem necesita su propia cantidad. */
+    static List<OrderItemLot> distribute(List<OrderItem> itemsOfProduct, List<LotAllocation> allocations) {
+        return distributeNeeds(itemsOfProduct.stream().map(i -> new ItemNeed(i, i.getQuantity(), null)).toList(),
+                allocations);
+    }
+
+    /** Cantidad de un producto a consumir que necesita un ítem; {@code source} es la preparación que la origina. */
+    record ItemNeed(OrderItem item, int quantity, Product source) {
+    }
+
+    private Map<Long, Product> ingredientsOf(Map<Long, List<IngredientNeed>> recipeOf) {
+        List<Long> ids = recipeOf.values().stream().flatMap(List::stream).map(IngredientNeed::ingredientId).distinct()
+                .toList();
+        return products.findAllById(ids).stream().collect(Collectors.toMap(Product::getId, Function.identity()));
+    }
+
+    /**
+     * Verificación previa (sin bloquear ni cargar lotes) de los insumos de las recetas, con la demanda sumada por
+     * insumo; la definitiva la hace {@code consume}. Mensaje: insumo, preparación, necesario y disponible (S6).
+     */
+    private void checkIngredientAvailability(Map<Long, Integer> wanted, Map<Long, List<IngredientNeed>> recipeOf,
+            Map<Long, Product> productById, Map<Long, Product> ingredientById) {
+        if (recipeOf.isEmpty()) {
+            return;
+        }
+        TreeMap<Long, Integer> demand = new TreeMap<>();
+        for (Map.Entry<Long, Integer> entry : wanted.entrySet()) {
+            for (IngredientNeed line : recipeOf.getOrDefault(entry.getKey(), List.of())) {
+                demand.merge(line.ingredientId(), Math.multiplyExact(entry.getValue(), line.quantity()),
+                        Math::addExact);
+            }
+        }
+        // Un insumo que también se pide directo suma esa cantidad.
+        for (Long ingredientId : demand.keySet()) {
+            Integer direct = wanted.get(ingredientId);
+            if (direct != null) {
+                demand.merge(ingredientId, direct, Math::addExact);
+            }
+        }
+        Map<Long, Integer> available = inventory.availableByProduct(demand.keySet());
+        for (Map.Entry<Long, Integer> entry : demand.entrySet()) {
+            int stock = available.getOrDefault(entry.getKey(), 0);
+            if (entry.getValue() > stock) {
+                Product ingredient = ingredientById.get(entry.getKey());
+                Product preparation = firstPreparationUsing(entry.getKey(), wanted, recipeOf, productById);
+                throw ingredientShort(ingredient, preparation, entry.getValue(), stock);
+            }
+        }
+    }
+
+    private static Product firstPreparationUsing(Long ingredientId, Map<Long, Integer> wanted,
+            Map<Long, List<IngredientNeed>> recipeOf, Map<Long, Product> productById) {
+        for (Long productId : wanted.keySet()) {
+            for (IngredientNeed line : recipeOf.getOrDefault(productId, List.of())) {
+                if (line.ingredientId().equals(ingredientId)) {
+                    return productById.get(productId);
+                }
+            }
+        }
+        throw new IllegalStateException("Insumo sin preparación: " + ingredientId);
+    }
+
+    /** Falla definitiva de {@code consume}: mensaje de insumo si lo necesitan recetas, el de siempre si es directo. */
+    private static BusinessException notEnoughFor(long consumedId, int available, int total, List<ItemNeed> needs,
+            Map<Long, Product> productById, Map<Long, Product> ingredientById) {
+        Product direct = productById.get(consumedId);
+        if (direct != null && direct.isTracksStock() && needs.stream().anyMatch(n -> n.source().getId() == consumedId)) {
+            return notEnough(direct, available);
+        }
+        Product ingredient = ingredientById.get(consumedId);
+        return ingredientShort(ingredient, needs.getFirst().source(), total, available);
+    }
+
+    private static BusinessException ingredientShort(Product ingredient, Product preparation, int needed,
+            int available) {
+        Map<String, Object> properties = problemProperties(ingredient, available, null);
+        properties.put("preparationId", preparation.getId());
+        properties.put("preparationName", preparation.getName());
+        properties.put("required", needed);
+        return new BusinessException(HttpStatus.UNPROCESSABLE_CONTENT,
+                "No hay suficiente de " + ingredient.getName() + " para " + preparation.getName() + ": se necesitan "
+                        + needed + " " + ingredient.getControlUnit() + " y hay " + available + ".",
+                properties);
     }
 
     /**
