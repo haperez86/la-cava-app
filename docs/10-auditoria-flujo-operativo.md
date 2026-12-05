@@ -109,7 +109,7 @@ Descuento transaccional con FEFO y trazabilidad por lote; reversión por cancela
 3. **Medios de pago (H3).** Decisión de negocio: ¿Nequi y Daviplata como medios propios o como subtipos de transferencia? Si son propios, migración + conciliación por medio.
 4. **Arqueo (H5).** Observaciones y endpoint de historial de turnos cerrados con su pantalla.
 5. **Cierre.** Alertar o bloquear con cuentas abiertas; congelar el esperado al guardar el conteo o avisar si cambió.
-6. **Menú (H6 y Stock mínimo).** Normalizar la unidad; retirar `minStock` del formulario del Menú y decidir el destino de `LOW`, filtro, orden y CSV, con migración nueva y decisión en `docs/05-decisiones.md`. Cuidado con el cruce con `odd/tasks/insumos-recetas.md`.
+6. **Menú (H6 y Stock mínimo).** Normalizar la unidad; retirar `minStock` del formulario del Menú y decidir el destino de `LOW`, filtro, orden y CSV, con migración nueva y decisión en `docs/05-decisiones.md`. Cuidado con el cruce con la «Fase de Recetas y Descuento de Insumos» (`odd/tasks/recetas-descuento-insumos.md`, P6).
 7. **Pagos parciales (H4).** Solo si el negocio los pide.
 
 ## 8. Archivos y métodos clave
