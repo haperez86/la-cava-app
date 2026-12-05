@@ -235,8 +235,10 @@ export class ProductForm implements OnInit {
 
   #requestBody(): ProductRequest {
     const m = this.model();
-    // Un insumo no lleva temporada.
-    const seasonName = m.sellable ? m.seasonName.trim() : '';
+    const inventory = this.inventoryMode();
+    // Un insumo no lleva temporada (Inventario). Desde el Menú la temporada no se edita: se reenvía la guardada.
+    const seasonName = inventory ? (m.sellable ? m.seasonName.trim() : '') : this.product()?.seasonName?.trim() ?? '';
+    const seasonUntil = inventory ? m.seasonUntil : this.product()?.seasonUntil ?? '';
     // HU-23 CA1: el ícono ya no se edita; al editar se reenvía el actual para que el PUT no lo borre.
     const icon = this.product()?.icon;
     return {
@@ -246,15 +248,20 @@ export class ProductForm implements OnInit {
       sellable: m.sellable,
       tracksStock: m.tracksStock,
       controlUnit: normalizeControlUnit(m.controlUnit),
-      purchasePresentation: m.purchasePresentation.trim(),
-      purchaseCost: m.purchaseCost !== null && Number.isFinite(m.purchaseCost) ? m.purchaseCost : null,
-      supplier: m.supplier.trim(),
+      // Menú no muestra los datos de compra: se omiten y el backend conserva los guardados (docs/03-api.md).
+      ...(inventory
+        ? {
+            purchasePresentation: m.purchasePresentation.trim(),
+            purchaseCost: m.purchaseCost !== null && Number.isFinite(m.purchaseCost) ? m.purchaseCost : null,
+            supplier: m.supplier.trim(),
+          }
+        : {}),
       description: m.description.trim(),
       ...(icon ? { icon } : {}),
       // Inventario: vacío = sin mínimo = 0. Menú: no se envía y el backend conserva el valor guardado.
-      ...(this.inventoryMode() ? { minStock: hasMinStock(m.minStock) ? m.minStock : 0 } : {}),
+      ...(inventory ? { minStock: hasMinStock(m.minStock) ? m.minStock : 0 } : {}),
       seasonName: seasonName || null,
-      seasonUntil: seasonName ? m.seasonUntil : null,
+      seasonUntil: seasonName ? seasonUntil : null,
     };
   }
 

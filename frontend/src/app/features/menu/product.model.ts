@@ -50,9 +50,10 @@ export interface ProductRequest {
   readonly categoryId: number;
   readonly price: number;
   readonly controlUnit: string;
-  readonly purchasePresentation: string;
-  readonly purchaseCost: number | null;
-  readonly supplier: string;
+  /** Solo Inventario envía los datos de compra; el Menú los omite y el backend conserva los guardados. */
+  readonly purchasePresentation?: string;
+  readonly purchaseCost?: number | null;
+  readonly supplier?: string;
   readonly description: string;
   readonly icon?: string;
   /** Solo lo envía Inventario (0 = sin mínimo); el formulario de Menú lo omite y el backend conserva el valor. */

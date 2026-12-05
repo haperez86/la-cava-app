@@ -232,7 +232,7 @@ describe('MenuPage', () => {
     root.querySelector<HTMLButtonElement>('[data-testid="new-product"]')!.click();
     await flushAndRender();
     expect(root.querySelector('#product-modal-title')?.textContent).toContain('Nuevo producto');
-    expect(root.querySelector('[data-testid="initial-lot"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="initial-lot"]')).toBeNull();
 
     const set = (id: string, value: string) => {
       const input = root.querySelector<HTMLInputElement>(`#${id}`)!;
