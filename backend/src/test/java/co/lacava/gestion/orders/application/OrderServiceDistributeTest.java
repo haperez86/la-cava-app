@@ -42,6 +42,27 @@ class OrderServiceDistributeTest {
                 .containsExactly(tuple(1L, 9L, 5));
     }
 
+    @Test
+    @DisplayName("S7 distributeNeeds reparte por ítem la cantidad que cada uno necesita del insumo (cantidad × línea)")
+    void distributesPerItemNeedOfIngredient() {
+        OrderItem first = item(10L, 2);
+        OrderItem second = item(11L, 1);
+        List<OrderItemLot> rows = OrderService.distributeNeeds(
+                List.of(new OrderService.ItemNeed(first, 120, null), new OrderService.ItemNeed(second, 60, null)),
+                List.of(new LotAllocation(100L, D, 100), new LotAllocation(101L, D, 80)));
+
+        assertThat(rows).extracting(OrderItemLot::getOrderItemId, OrderItemLot::getLotId, OrderItemLot::getQuantity)
+                .containsExactly(tuple(10L, 100L, 100), tuple(10L, 101L, 20), tuple(11L, 101L, 60));
+    }
+
+    @Test
+    @DisplayName("S4 distribute para productos directos conserva su comportamiento: cada ítem toma su propia cantidad")
+    void directDistributeUnchangedByGeneralization() {
+        assertThat(OrderService.distribute(List.of(item(1L, 2), item(2L, 2)), List.of(new LotAllocation(9L, D, 4))))
+                .extracting(OrderItemLot::getOrderItemId, OrderItemLot::getLotId, OrderItemLot::getQuantity)
+                .containsExactly(tuple(1L, 9L, 2), tuple(2L, 9L, 2));
+    }
+
     private static OrderItem item(long id, int quantity) {
         OrderItem item = new OrderItem(1L, 5L, "Copa", BigDecimal.TEN, quantity, null);
         ReflectionTestUtils.setField(item, "id", id);
