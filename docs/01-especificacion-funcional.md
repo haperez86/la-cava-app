@@ -70,7 +70,7 @@ PENDIENTE ──(Mesero: marcar listo)──▶ LISTO ──(Mesero: confirmar e
 
 ## 6. Inventario por lotes
 
-- La existencia se controla **por producto vendible** (no hay recetas ni insumos en el MVP).
+- La existencia se controla **por producto con lotes**. Una preparación puede tener una **receta** opcional (insumos con cantidad entera en la unidad base de cada insumo): al crear el pedido se descuentan sus insumos con FEFO, en la misma transacción; sin receta no se descuenta ningún ingrediente (P6, «Fase de Recetas y Descuento de Insumos»). Recetas planas, sin sub-recetas.
 - Cada entrada crea un **lote**: producto, cantidad, fecha de vencimiento (obligatoria, ≥ hoy), temporada opcional (por defecto la del producto) y fecha de recepción.
 - **Existencia vigente** = suma de lotes no vencidos (`vence ≥ hoy`) con cantidad > 0.
 - **Consumo FEFO**: al vender se descuenta primero del lote que vence antes.

@@ -21,6 +21,7 @@ import co.lacava.gestion.inventory.application.InventoryService;
 import co.lacava.gestion.menu.domain.Category;
 import co.lacava.gestion.menu.domain.Product;
 import co.lacava.gestion.menu.infrastructure.ProductRepository;
+import co.lacava.gestion.menu.infrastructure.RecipeLineRepository;
 import co.lacava.gestion.shared.api.LikePattern;
 import co.lacava.gestion.shared.error.BusinessException;
 import co.lacava.gestion.shared.error.FieldError;
@@ -39,19 +40,23 @@ public class ProductService {
     public static final String EXPIRES_ON_PAST = "La fecha de vencimiento no puede ser anterior a hoy.";
     public static final String NO_STOCK_INITIAL_LOT =
             "Un producto que no controla existencias no admite lote inicial.";
+    public static final String INGREDIENT_IN_RECIPE = "Este producto es insumo de una receta: quítalo de las recetas "
+            + "antes de desactivar el control de existencias.";
     public static final String PURCHASE_COST_INVALID = "El costo de compra debe ser mayor que 0.";
 
     /** Campos por los que se puede ordenar el listado; se desempata siempre por id. */
     private static final Set<String> SORTABLE = Set.of("name", "price", "minStock", "createdAt");
 
     private final ProductRepository products;
+    private final RecipeLineRepository recipeLines;
     private final CategoryService categories;
     private final InventoryService inventory;
     private final Clock clock;
 
     public ProductService(ProductRepository products, CategoryService categories, InventoryService inventory,
-            Clock clock) {
+            Clock clock, RecipeLineRepository recipeLines) {
         this.products = products;
+        this.recipeLines = recipeLines;
         this.categories = categories;
         this.inventory = inventory;
         this.clock = clock;
@@ -159,6 +164,12 @@ public class ProductService {
             throw BusinessException.conflict(DUPLICATE_NAME);
         }
         apply(product, data, true);
+        if (product.isTracksStock() && recipeLines.existsByProductId(id)) {
+            throw BusinessException.rule(RecipeService.TRACKS_STOCK_WITH_RECIPE);
+        }
+        if (!product.isTracksStock() && recipeLines.existsByIngredientId(id)) {
+            throw BusinessException.rule(INGREDIENT_IN_RECIPE);
+        }
         return view(product);
     }
 

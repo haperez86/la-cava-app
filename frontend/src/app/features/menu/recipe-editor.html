@@ -1,0 +1,76 @@
+<section class="recipe" data-testid="recipe-editor" aria-labelledby="recipe-title">
+  <h3 id="recipe-title">Receta</h3>
+  <p class="muted">
+    Los ingredientes se descuentan del inventario al crear el pedido. Solo se usan insumos que controlan existencias.
+  </p>
+
+  @if (loading()) {
+    <p class="muted" data-testid="recipe-loading">Cargando receta…</p>
+  } @else if (loadError()) {
+    <p class="form-error" role="alert" data-testid="recipe-load-error">{{ loadError() }}</p>
+  } @else {
+    @if (isEmpty()) {
+      <p class="recipe-empty" data-testid="recipe-empty">Sin receta: este producto se vende sin descontar ingredientes.</p>
+    }
+
+    @for (line of recipeForm.lines; track $index; let i = $index) {
+      <div class="recipe-line" data-testid="recipe-line">
+        <div class="field">
+          <label [attr.for]="'recipe-ing-' + i">Insumo</label>
+          <select
+            [id]="'recipe-ing-' + i"
+            data-testid="recipe-ingredient"
+            [formField]="line.ingredientId"
+            [attr.aria-invalid]="line.ingredientId().touched() && line.ingredientId().invalid()"
+          >
+            <option value="">Selecciona un insumo</option>
+            @for (option of options(); track option.id) {
+              <option [value]="option.id">{{ option.name }}</option>
+            }
+          </select>
+          @if (line.ingredientId().touched() && line.ingredientId().errors().length) {
+            <p class="field-error" data-testid="recipe-error-ingredient">{{ line.ingredientId().errors()[0].message }}</p>
+          }
+        </div>
+
+        <div class="field">
+          <label [attr.for]="'recipe-qty-' + i">Cantidad</label>
+          <div class="recipe-qty">
+            <input
+              [id]="'recipe-qty-' + i"
+              type="number"
+              step="1"
+              inputmode="numeric"
+              data-testid="recipe-quantity"
+              [formField]="line.quantity"
+              [attr.aria-invalid]="line.quantity().touched() && line.quantity().invalid()"
+            />
+            <span class="recipe-unit" data-testid="recipe-unit">{{ unitOf(line.ingredientId().value()) }}</span>
+          </div>
+          @if (line.quantity().touched() && line.quantity().errors().length) {
+            <p class="field-error" data-testid="recipe-error-quantity">{{ line.quantity().errors()[0].message }}</p>
+          }
+        </div>
+
+        <button type="button" class="btn small" data-testid="recipe-remove" (click)="removeLine(i)">Quitar</button>
+      </div>
+    }
+
+    @if (serverError(); as error) {
+      <p class="form-error" role="alert" data-testid="recipe-server-error">{{ error }}</p>
+    }
+
+    <div class="recipe-actions">
+      <button type="button" class="btn" data-testid="recipe-add" (click)="addLine()">Agregar insumo</button>
+      <button
+        type="button"
+        class="btn primary"
+        data-testid="recipe-save"
+        [disabled]="saving()"
+        (click)="save()"
+      >
+        {{ saving() ? 'Guardando…' : isEmpty() ? 'Guardar sin receta' : 'Guardar receta' }}
+      </button>
+    </div>
+  }
+</section>

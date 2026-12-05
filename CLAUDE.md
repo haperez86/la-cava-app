@@ -160,4 +160,4 @@ Si existe `../proto-inventario-app` (mismo stack), **copia y adapta** en lugar d
 
 ## Fuera de alcance (no implementar)
 
-Docker, multiempresa, microservicios, factura electrónica DIAN, pasarela de pagos, notificaciones push con la app cerrada (Web Push), recetas/insumos con descuento por receta, reservas, propinas, división de cuentas.
+Docker, multiempresa, microservicios, factura electrónica DIAN, pasarela de pagos, notificaciones push con la app cerrada (Web Push), sub-recetas (receta dentro de receta; las recetas planas con descuento de insumos sí existen, P6), reservas, propinas, división de cuentas.

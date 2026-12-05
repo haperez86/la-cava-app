@@ -93,3 +93,101 @@ _(El agente registra aquí los cambios que sugiera, con su motivo. No se aplican
 | P3 | Revisar D26 antes de producción: token en cookie `httpOnly` o vigencia menor que 10 h (D6). | Revisión de HU-01: un XSS futuro podría leer el token de `localStorage`. Mitigado hoy porque el backend comprueba en cada petición que el usuario siga activo. |
 | P4 | Además de `@PreAuthorize`, declarar en `SecurityConfig` las reglas por rol de las rutas de escritura (p. ej. `POST/PUT/PATCH /api/v1/products/**` → A), para que el 403 salga antes de validar el cuerpo. | Revisión de HU-02: hoy un rol sin permiso con un cuerpo inválido recibe 400 antes que 403 (Spring valida `@RequestBody` antes de `@PreAuthorize`). No filtra datos; es defensa en profundidad. |
 | P5 | **Diferido, fuera de esta entrega:** (a) vencimiento opcional de lotes con fecha centinela `9999-12-31` (sin migración; FEFO al final, nunca vencido ni por vencer, «Sin vencimiento» en API/UI/CSV) y (b) precio opcional en insumos con relajación de `ck_product_price` (`price >= 0 AND (price > 0 OR NOT sellable)`). Ambos están implementados y probados en la rama `backup/pre-simplificacion` (commit `51aece7`), sin publicar. | Pedido del dueño, 2026-12-03: limitar esta fase al alcance mínimo (insumos fuera del Menú y combos sin stock). (b) es lo único de V17 que tocaría una restricción de datos; (a) no requiere migración. |
+| P6 | **Recetas con descuento de ingredientes al crear el pedido.** Propuesta completa en la sección «P6» de abajo. **Estado: decisiones 1 a 6 resueltas; pendiente la aprobación final del dueño; no hay código, migración ni dato escrito.** | Pedido del dueño, 2026-12-05: al vender una preparación con receta, descontar sus ingredientes del inventario. Hoy lo impiden D10, D66, D70, D80 y D82 (solo en las cláusulas que dicen «sin recetas»). |
+
+### P6 · Recetas con descuento de ingredientes al crear el pedido
+
+**Alcance.** Un producto del Menú puede tener una receta: una lista de insumos con cantidad. Al crear el pedido, el mismo `InventoryService.consume` que hoy descuenta el producto descuenta además esos insumos, en la misma transacción. No hay un segundo descuento ni un saldo paralelo (D70). Se registra como la **«Fase de Recetas y Descuento de Insumos»** (nombre propuesto por el dueño, 2026-12-05); no depende de ninguna «Fase 4A/4B», que no aparecen documentadas en el repositorio y no se asumen.
+
+**1. Modelo de receta**
+- Tabla nueva `recipe_line` (migración aditiva V19): `id`, `product_id` (la preparación, FK a `product`), `ingredient_id` (el insumo, FK a `product`), `quantity` entero > 0, y `UNIQUE (product_id, ingredient_id)`. No hay cabecera de receta: una preparación tiene a lo sumo una receta, que son sus líneas. No toca ninguna tabla ni columna existente.
+- Un producto **tiene receta** si tiene al menos una línea. Sin líneas se comporta exactamente como hoy (D82): no se inventan ingredientes ni cantidades.
+- El insumo debe tener `tracks_stock = true` (si no, no tiene lotes que descontar) y ser distinto de la preparación. Puede ser vendible o no (la cerveza o la Coca-Cola se venden y también son ingredientes).
+- **Recetas planas:** un insumo no puede tener receta propia. Sub-recetas (guacamole, chimichurri, melao) quedan diferidas; mientras tanto se cargan como insumos.
+- **Exclusión con D82:** una preparación con receta debe tener `tracks_stock = false`, para no descontar dos veces (su propio stock y sus ingredientes). Crear una receta sobre un producto con `tracks_stock = true`, o activar el control en uno con receta → 422.
+- API (solo A), a documentar en `docs/03-api.md`: `GET /products/{id}/recipe` y `PUT /products/{id}/recipe` (reemplaza todas las líneas; lista vacía = quitar la receta). Editor de receta en el formulario de producto del Menú.
+
+**2. Unidades y cantidades fraccionarias**
+- Hoy `controlUnit` es texto libre, sin conversiones, y las cantidades son enteras (D71). Esta propuesta **no crea conversiones**: la línea de receta no lleva unidad propia, usa la `controlUnit` del insumo. Si el insumo se cuenta en `ml`, la receta dice «60» y significa 60 ml.
+- Para respetar D71, el dueño elige la unidad en que se cuenta cada insumo, de modo que toda cantidad de receta sea entera: licores y jugos en `ml` (una botella de 750 ml entra como un lote de 750), sólidos en `g`, piezas en `unidad`. Un caso como «1/2 fresa» solo se resuelve si el dueño define cómo cuenta la fresa (por ejemplo en gramos, o en «mitades»). No se infiere una equivalencia.
+- **Aprobado por el dueño, 2026-12-05 (alternativa A):** cada insumo se maneja en una **unidad base entera**, se mantiene D71 y no se introducen decimales en el inventario. La unidad base se define **por insumo** y es la misma en compras (entradas de lote), inventario y receta. Ejemplos: quesos en gramos (`g`), líquidos en mililitros (`ml`), productos que se controlan por pieza en `unidad`.
+- Un ingrediente que se usa parcialmente (media fresa) **no** se registra como 0,5 unidades: se maneja por peso u otra unidad base entera apropiada. Cuántos gramos equivale esa porción lo define el dueño; no se infiere.
+- La unidad base de un insumo no se cambia una vez que tiene lotes o líneas de receta (cambiarla alteraría el significado de lo ya registrado). Si hay que cambiarla, se crea un insumo nuevo y se migra manualmente.
+- **Alternativa B (descartada):** decimales en el inventario. Habría cambiado el tipo de `stock_lot.quantity`, `stock_movement.quantity` y `order_item_lot.quantity` y modificado D71.
+
+**3. Momento del consumo**
+- Sigue siendo la **creación del pedido** (D10, D33, D76): no al abrir la cuenta, no al marcar Listo, Entregado ni al cobrar. No existe edición de ítems; un adicional es otro pedido (D66), que descuenta por su cuenta.
+- En `OrderService.create`, tras lo que hoy hace, se calcula la demanda de insumos: por cada ítem con receta, `cantidad del ítem × cantidad de la línea`. La demanda se **suma por producto** junto con los productos directos que controlan stock, y se consume **una vez por producto, en orden ascendente de `productId`** (D33, D76). Así el orden de bloqueos no cambia y no hay interbloqueos entre pedidos.
+- Ejemplo: 3 mini tablas con «2 cuadros de mozzarella» → 6 cuadros. Dos preparaciones distintas con tomate en el mismo pedido → una sola consulta de lotes del tomate.
+
+**4. Stock insuficiente**
+- Se conserva la regla actual: pedido rechazado con 422 y **nada guardado** (rollback total), sin ventas parciales.
+- El mensaje nombra el insumo y la preparación: «No hay suficiente de <insumo> para <preparación>: se necesitan N <unidad> y hay M.» La verificación previa y la definitiva de `consume` siguen el patrón de `notEnough` (D38).
+- Solo se controlan los insumos que el dueño puso en la receta. Lo que el recetario no cuantifica (sal, hielo, aceite para freír, mermelada «de temporada») no se descuenta ni bloquea la venta.
+
+**5. Cancelaciones y devoluciones**
+- D11 no cambia: solo se cancela en `PENDING`. Cancelar devuelve cada cantidad al lote exacto del que salió, con un movimiento `ORDER_CANCEL_RETURN` por lote, en la misma transacción y bajo el bloqueo de la fila del pedido.
+- Los insumos viajan en `order_item_lot` (punto 8), así que `cancel` los devuelve **sin cambiar su lógica** y una sola vez: la máquina de estados impide cancelar dos veces.
+- La devolución usa lo consumido, no la receta actual: editar la receta después de la venta no altera lo que se restituye.
+- Lo ya preparado o entregado no vuelve al inventario (D11). No hay devoluciones posteriores al `PENDING`; si el dueño las quiere, es otra decisión.
+
+**6. Idempotencia y descuentos duplicados**
+- El consumo ocurre en un solo lugar (crear pedido), dentro de la misma transacción que inserta el pedido. No hay otro disparador (ni cobro, ni edición, ni cambio de estado).
+- Se conserva `Idempotency-Key` (D76): un reintento con la misma clave y cuerpo devuelve la respuesta original sin consumir de nuevo. Sin la cabecera el comportamiento es el actual (un reintento crea otro pedido).
+- Si cualquier insumo falla, la transacción revierte pedido, líneas, movimientos y `order_item_lot`.
+
+**7. Trazabilidad**
+- Cada lote tocado deja un `stock_movement` tipo `SALE` con `product_id` = insumo, cantidad negativa, `order_id`, usuario y fecha con el `Clock`.
+- El origen (qué preparación lo causó) se recupera con `order_item_lot` (ítem → lote → insumo). No se agregan columnas a `stock_movement`.
+
+**8. Compatibilidad con FEFO y `order_item_lot`**
+- Verificado en `V5__create_orders.sql`: `order_item_lot` es `(order_item_id, lot_id, quantity)` con clave `(order_item_id, lot_id)` y **sin restricción que ate el lote al producto del ítem**. Los lotes de un insumo se pueden asociar al ítem de la preparación sin cambiar el esquema.
+- FEFO no cambia: lo ejecuta `consume` por insumo (primero el lote que vence antes).
+- `OrderService.distribute` hoy reparte usando `item.getQuantity()`. Debe generalizarse para recibir la cantidad que cada ítem necesita del insumo (`cantidad × línea`). Es un cambio acotado, pero toca código existente: pruebas de caracterización antes de cambiarlo.
+- A confirmar en la implementación (no verificado aún): que `returnToLots` registre el movimiento con el producto del **lote** y no el del ítem.
+
+**9. Decisiones previas: qué se modifica y qué se conserva**
+
+| Decisión | Se modifica | Se conserva |
+|---|---|---|
+| D10 | «sin recetas ni insumos» pasa a «con recetas opcionales sobre insumos». | Lotes, FEFO, consumo al **crear** el pedido. |
+| D66 | El paréntesis «recetas siguen fuera de alcance». | Carta de 8 combos, precios y que cada combo sea un producto propio. |
+| D70 | Nada: esta propuesta es la «futura decisión» que la propia D70 prevé, con evento (crear pedido), vínculo (`order_item_lot`) e idempotencia (D76). | Lotes como única fuente, sin saldo paralelo, sin segundo descuento. |
+| D71 | Nada (alternativa A). Solo cambiaría con la alternativa B. | Cantidades enteras. |
+| D80 | Se quita «Sigue sin haber recetas ni descuento por ingredientes». | `sellable`, 409 al pedir un insumo, precio > 0 también en insumos. |
+| D82 | Se quita la cola «Sigue sin haber recetas…» y se añade la exclusión receta ⇔ `tracks_stock = false`. | `tracks_stock`, venta sin lotes, V18 sin marcar productos. |
+| D33 / D76 | Se amplían: el orden ascendente de `productId` y el de bloqueos incluyen los insumos. | Todo lo demás (consultivo → turno → cuenta → pedidos → producto → lotes). |
+| D11, D72, D79 | Nada. (D72 ya fue sustituida por D80.) | — |
+
+Al aprobarse también habría que actualizar: `CLAUDE.md` («Fuera de alcance»), `docs/01-especificacion-funcional.md` §«no hay recetas ni insumos», `docs/04-backlog.md` (línea de recetas fuera de alcance), `docs/02-modelo-datos.md`, `docs/03-api.md` y la referencia rota a `odd/tasks/insumos-recetas.md` en `docs/10-auditoria-flujo-operativo.md`.
+
+**10. Recetario: cantidades orientativas vs. operativas**
+El recetario lo dice: sus cantidades son **orientativas**, para una porción, y deben «probarse y ajustarse» antes de operar. Se tratan así:
+- **Orientativas:** todo lo que dice el PDF. Sirven para identificar preparaciones e ingredientes; no se cargan solas.
+- **Operativas:** las que el dueño escriba en el editor de receta, tras probar, con la unidad de cada insumo ya definida. Solo estas descuentan inventario. **No se crean recetas masivamente ni se cargan desde el PDF.**
+
+Lo que el PDF deja sin resolver y bloquea una receta operativa:
+
+| Preparación | Qué falta definir |
+|---|---|
+| Mini tabla de quesos | «2 cuadros» y «triángulos» no son pesos; «1/2 fresa» es fraccionario; «jamón serrano **o** salami» y «tostadas **o** galletas» exigen elegir uno; «mermelada de temporada» sin cantidad; aceituna y menta opcionales. |
+| Montadito español | «tomate», «queso crema» y «albahaca» sin cantidad; «jamón serrano **o** chorizo» (15 g). |
+| Bruschettas | Lista «50 g de queso crema» pero el paso 3 usa mozzarella; sal, pimienta y balsámico sin cantidad. |
+| Sangría | «Ginger» sin cantidad; fresas opcionales. |
+| Cuba Libre y patacones | Patacones: «2 unidades pequeñas» frente a «cuatro patacones» en la presentación; guacamole y pico de gallo sin porción por plato (son sub-recetas). |
+| Guaro Tropical y arepitas | Arepitas sin ingredientes ni gramaje; chorizo en melao es sub-receta (120 g de chorizo). |
+| Vino y cerveza | Qué vino o cerveza concretos consume cada venta (hay varias referencias). |
+| Los 8 combos de la carta | El PDF trae 6 maridajes, no los 8 combos. El dueño define qué lleva cada combo. |
+
+**11. Decisiones del dueño (todas resueltas, 2026-12-05)**
+1. **Fracciones:** alternativa A. Unidad base entera por insumo; D71 se mantiene.
+2. **Unidad y equivalencias:** alternativa A. El dueño define la unidad base de cada insumo; no se inventan unidades ni equivalencias. La plantilla con la columna «Unidad base» vacía está en `docs/12-insumos-recetario.md`.
+3. **Recetas de los productos:** alternativa B. Se implementa el mecanismo y las recetas se cargan de a una desde el editor, después de probarlas. Un producto sin receta configurada se sigue vendiendo como hoy, sin descontar. Solo descuentan las recetas configuradas por el dueño; no hay estado «validada» aparte: una receta existe cuando el dueño la guarda en el editor, y quitarla (lista vacía) la desactiva.
+4. **Stock insuficiente:** alternativa A. Se rechaza el pedido completo si falta stock de cualquier insumo configurado en la receta.
+5. **Sub-recetas:** alternativa A. Diferidas. Guacamole, chimichurri y melao de panela se manejan como insumos planos, con control manual de su preparación.
+6. **Roadmap:** alternativa A. Se registra como una fase nueva, **«Fase de Recetas y Descuento de Insumos»**, sin reutilizar numeraciones no documentadas.
+
+**12. Si se aprueba (trabajo posterior, no iniciado)**
+- Backend: migración V19 aditiva (`recipe_line`), `RecipeService`, endpoints del punto 1, extensión de `OrderService.create` y de `distribute`. Pruebas de los 9 casos pedidos: receta simple, varias unidades, varios ingredientes, reintento con `Idempotency-Key`, stock insuficiente sin pedido parcial, sin receta, cancelación (devuelve a los lotes exactos y una sola vez), insumo no vendible usado en receta, y saldo final igual al consumo esperado.
+- Riesgo: ítem 4 (concurrencia: orden de bloqueos de lotes). Corresponde un verificador independiente al terminar.
+- Producción: no se ejecuta ninguna migración ni se cambian datos. V19 se prueba primero en una copia de la base (D75).
