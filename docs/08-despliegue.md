@@ -371,6 +371,15 @@ Este despliegue trae **una migración aditiva** (`V19__create_recipe_line.sql`: 
 
 **Compatibilidad.** El paquete trae backend y frontend juntos (`build-release.sh`), por lo que no hay orden que coordinar entre ambos. El frontend nuevo llama a `GET/PUT /products/{id}/recipe`, que existen solo en el backend nuevo; no se despliega uno sin el otro. La versión anterior de producción (con V17 y V18) **no conoce V19**.
 
+**0. Precondición: versión que corre hoy en producción (solo lectura).** Este PR parte de `main` con el PR #18 ya integrado. Si producción todavía no tiene V17 y V18 (D80 y D82), este despliegue las aplicará **junto con V19** y además hay que seguir la sección 6.4 (respaldo, insumos fuera del Menú y combos sin stock). Se comprueba sin modificar nada, como `root`:
+
+```bash
+cat /opt/lacava/VERSION
+sudo -u postgres psql -d lacava -c "SELECT version, description, success FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 3;"
+```
+
+Si la última versión es 18, solo se aplica V19 (esta sección). Si es menor, el respaldo del paso 1 cubre todo (nómbralo `lacava-pre-v17-v19-…`) y la reversa restaura ese respaldo.
+
 **1. Respaldo previo (obligatorio).** Como `root` en la consola de Hostinger (sección 7.3):
 
 ```bash
@@ -514,6 +523,14 @@ El cliente pide un ticket de un solo uso (`POST /api/v1/notifications/stream-tic
 - [ ] Existencias cargadas con "Registrar entrada".
 - [ ] Tirilla impresa con el encabezado correcto.
 - [ ] Aviso en tiempo real probado entre dos dispositivos.
+
+**Cambio «recetas» (V19, sección 6.5)**
+
+- [ ] Versión actual de producción comprobada (`VERSION` y `flyway_schema_history`) y, si es anterior a V18, también seguida la sección 6.4.
+- [ ] Respaldo `lacava-pre-v19-<fecha>.dump` creado y no vacío antes de desplegar.
+- [ ] Tras desplegar: health `UP` y `flyway_schema_history` con la versión 19 en `success = t`.
+- [ ] Menú → Editar muestra «Receta» (con «Sin receta» si el producto no la tiene); Menú → Nuevo producto sin compras, temporada ni lote inicial.
+- [ ] Insumos creados con «Unidad base» definida, existencias cargadas y receta del combo guardada por el dueño (nada de esto lo hace el despliegue).
 
 **Respaldo**
 
