@@ -95,6 +95,7 @@ _(El agente registra aquí los cambios que sugiera, con su motivo. No se aplican
 | P5 | **Diferido, fuera de esta entrega:** (a) vencimiento opcional de lotes con fecha centinela `9999-12-31` (sin migración; FEFO al final, nunca vencido ni por vencer, «Sin vencimiento» en API/UI/CSV) y (b) precio opcional en insumos con relajación de `ck_product_price` (`price >= 0 AND (price > 0 OR NOT sellable)`). Ambos están implementados y probados en la rama `backup/pre-simplificacion` (commit `51aece7`), sin publicar. | Pedido del dueño, 2026-12-03: limitar esta fase al alcance mínimo (insumos fuera del Menú y combos sin stock). (b) es lo único de V17 que tocaría una restricción de datos; (a) no requiere migración. |
 | P6 | **Recetas con descuento de ingredientes al crear el pedido.** Propuesta completa en la sección «P6» de abajo. **Estado: decisiones 1 a 6 resueltas; pendiente la aprobación final del dueño; no hay código, migración ni dato escrito.** | Pedido del dueño, 2026-12-05: al vender una preparación con receta, descontar sus ingredientes del inventario. Hoy lo impiden D10, D66, D70, D80 y D82 (solo en las cláusulas que dicen «sin recetas»). |
 | P7 | **Preparaciones reutilizables dentro de combos (anidamiento).** Propuesta completa en la sección «P7» de abajo. **Estado: pendiente de aprobación expresa del dueño; no hay código, migración ni dato escrito. Las decisiones vigentes (P6 punto 5, D82, `CLAUDE.md`) no se modifican.** | `docs/plan-ajustes-funcionales.md` §2.6 y §2.4 (Fase 2): la tabla mini de quesos debe venderse sola y asociarse a varios combos sin duplicar su definición. |
+| P8 | **Inventario por porciones y shots (Fase 3 del plan).** Propuesta completa en la sección «P8» de abajo. **Estado: diseño pendiente de aprobación del dueño; no hay código ni migración escritos.** Conserva D71 y la alternativa A de P6. | `docs/plan-ajustes-funcionales.md` §2.7, §2.8 y §2.9. |
 
 ### P6 · Recetas con descuento de ingredientes al crear el pedido
 
@@ -253,3 +254,71 @@ Hoy un combo es un `Product` con `tracks_stock=false`. No tiene relación con ot
 1. ¿Alternativa A, B o C?
 2. ¿Un combo puede tener receta propia y componentes a la vez?
 3. ¿Los componentes pueden ser solo productos vendibles o también insumos directos (por ejemplo, una cerveza como insumo)?
+
+### P8 · Inventario por porciones y shots
+
+**Estado:** propuesta de diseño, sin aprobar. No hay código ni migración. Fuente: `docs/plan-ajustes-funcionales.md`, Fase 3, §2.7, §2.8 y §2.9. **No incluye costo por porción ni por shot, ni columnas o cálculos de costo unitario.**
+
+**1. Idea central (alternativa A, recomendada)**
+El stock de un insumo de este tipo se **cuenta directamente en porciones (o shots), siempre enteros**. La presentación (500 g, botella 750 ml) es una etiqueta de compra, y un número entero configurable dice cuántas porciones o shots salen de cada presentación. No hay conversiones ni fracciones: D71 se mantiene.
+- Un producto puede tener `portion_kind` (`PORTION` o `SHOT`) y `portions_per_presentation` (entero > 0). Sin esos datos se comporta **exactamente como hoy**.
+- La unidad de control pasa a ser «Porción» o «Shot» (el backend la fija al configurar el tipo; hoy es texto libre).
+- «Unidades disponibles» se **deriva**: `floor(porciones / porciones_por_presentación)`, más las porciones sueltas de la presentación abierta. No se guarda un segundo saldo (D70).
+- Esto encaja con P6 (decisión 2, alternativa A: el dueño define la unidad base de cada insumo) y resuelve lo que P6 §10 dejó abierto para la mini tabla de quesos («2 cuadros», «triángulos» no son pesos): el queso se cuenta en porciones y la receta dice cuántas porciones usa.
+
+**2. Respuestas puntuales**
+
+| Punto | Diseño |
+|---|---|
+| Unidades de presentación | Se reutiliza `purchase_presentation` (texto: «500 gr», «Botella 750 ml»). No se añade columna estructurada de peso o volumen. |
+| Cantidades en g o ml | Un insumo se cuenta o en g/ml (P6, como hoy) **o** en porciones/shots. Para el segundo caso el peso o volumen solo aparece en la etiqueta de la presentación; no se calcula nada con él. |
+| Unidades ↔ porciones | `portions_per_presentation` (ej. queso 500 g → 32; 230 g → 25; 750 g → 4; 400 g → 5), configurado por el dueño. |
+| Shots por presentación | Lo **configura** el dueño (ej. una botella → N shots). No se calcula a partir de ml: sería inventar una equivalencia (P6, decisión 2). Disponibles = suma de lotes; consumidos = `cantidad_recibida − cantidad_disponible` por lote, y el historial de movimientos ya los lista. |
+| Entrada de stock | `ReceiveLotRequest` admite `presentations` (N) **o** `quantity` (porciones sueltas), nunca ambos. Con `presentations`, el backend registra `N × portions_per_presentation` en el lote y en el movimiento `LOT_IN`. La interfaz calcula la vista previa. |
+| Descuento al vender | **No cambia** (`OrderService.create`, P6): la línea de receta ya es un entero en la unidad del insumo, así que «2» significa 2 porciones o 2 shots. Consumo FEFO por lote, mismo `InventoryService.consume`, misma transacción, `SALE` por lote y `order_item_lot` para devolver en la cancelación. Un shot vendido es un producto sin stock (D82) con receta «1 × aguardiente (shot)». |
+| Lotes, FEFO, movimientos | Sin cambios de esquema: `stock_lot.quantity_*` y `stock_movement.quantity` ya son enteros y pasan a significar porciones o shots para estos productos. |
+| Ajuste por conteo (D73) | Se cuenta en porciones o shots. La interfaz puede ofrecer «presentaciones + sueltas» y enviar el total. |
+| Idempotencia | Sin cambios (D76). |
+
+**3. Alternativas**
+
+| Alt. | Descripción | Veredicto |
+|---|---|---|
+| **A** | Stock en porciones o shots; razón configurable; unidades derivadas. | Recomendada: sin fracciones, sin tocar el consumo ni las tablas de lotes. |
+| B | Stock en g/ml y definir «1 porción = N g». | Descartada: obliga a convertir y a descontar fracciones de presentación (rompe D71 y P6-A). |
+| C | Lotes de dos niveles (presentaciones cerradas + una abierta con restante). | Descartada: añade estado por lote y más superficie de concurrencia, sin ventaja funcional. |
+
+**4. Migración (aditiva; V20 queda para esta fase, los combos pasan a V21 o posterior)**
+- `V20`: `ALTER TABLE product ADD COLUMN portion_kind varchar(10)` (`CHECK IN ('PORTION','SHOT')`), `ADD COLUMN portions_per_presentation integer` (`CHECK > 0`) y un CHECK que exige ambos o ninguno. Ambas columnas nulas por defecto.
+- No toca `stock_lot`, `stock_movement`, `order_item_lot`, `recipe_line` ni ningún dato. Los registros y movimientos actuales no cambian.
+- Se prueba primero sobre una copia de la base (D75). Ninguna migración se ejecuta en producción sin autorización.
+
+**5. Cómo se conservan los datos existentes**
+- Todo producto actual queda con ambas columnas nulas y se comporta igual.
+- Convertir un insumo existente en porciones/shots reinterpretaría su stock y sus recetas. Propuesta: **422** si el producto tiene lotes con existencia, movimientos o líneas de receta que lo usan. El dueño crea el producto nuevo o lo deja en cero primero. Es un punto a confirmar.
+- Cambiar `portions_per_presentation` con stock existente **no reescribe** el stock: solo cambia la derivación de «unidades» y la próxima entrada.
+
+**6. Cambios previstos (cuando se apruebe)**
+- Backend: `Product` + `ProductRequests` + validación (tipo y razón juntos, unidad de control fijada, regla de conversión), `ReceiveLotRequest`/`InventoryService.receiveLot`, `InventoryRow` y `InventoryViewService` (unidades disponibles, porciones o shots, consumidos), CSV de inventario.
+- Frontend: formulario de producto (tipo Porción/Shot y razón), formulario de entrada de lote (presentaciones o sueltas), listado de inventario con **solo** las columnas «Unidades» y «Porciones» (para licores, «Shots»), editor de receta mostrando «porciones» o «shots».
+- Docs: `01`, `02`, `03` y `04` según corresponda; avance en `docs/13`.
+
+**7. Pruebas de consistencia y concurrencia**
+- Migración V20 aditiva (patrón `ProductTracksStockMigrationTest`): columnas nuevas nulas, datos y movimientos intactos.
+- Entrada por presentaciones: `N × razón` en lote y movimiento; rechazar `presentations` y `quantity` a la vez, y razón ausente.
+- Venta de una preparación que usa porciones (mini tabla de quesos) y de un shot: descuento correcto por lote FEFO, movimientos `SALE`, `order_item_lot`.
+- **Carrera por las últimas porciones:** dos pedidos simultáneos sobre el mismo insumo; uno gana y el otro recibe 422 sin pedido parcial; el stock nunca es negativo.
+- **Invariante:** por producto, `Σ lote.disponible` = `Σ movimientos.cantidad`, tras ventas, cancelaciones, ajustes y entradas.
+- Reintento con la misma `Idempotency-Key`: se descuenta una sola vez. Cancelación: devuelve las porciones al lote exacto, una vez.
+- Regresión: productos sin porciones (cervezas, insumos en g/ml) siguen con el comportamiento actual; D73 (ajuste por conteo) y la baja por vencimiento no cambian.
+- Verificación explícita de que no existen columnas, campos ni cálculos de costo por porción o shot.
+
+**8. Riesgos**
+- Riesgo ítem 1 (formato persistido) y 4 (concurrencia): el consumo no cambia, pero se interpreta stock existente; corresponde verificador independiente al terminar.
+- Confusión de unidad: un producto en g/ml con receta «60» y uno en porciones con receta «2» conviven; el editor debe mostrar siempre la unidad del insumo (ya lo hace).
+- Si el dueño cambia la razón tras recibir stock, las «unidades» derivadas se desfasan de la realidad física; se documenta y se muestra la razón vigente.
+
+**9. Puntos a confirmar por el dueño**
+1. Que «Porciones» en la tabla del plan (500 gr → 32) es la razón por presentación; el listado mostrará además cuántas porciones y presentaciones hay disponibles.
+2. La regla del punto 5 (422 al convertir un insumo con stock, movimientos o recetas).
+3. Que los shots por botella se configuran a mano (no se calculan desde ml).
