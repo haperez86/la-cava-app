@@ -1,6 +1,11 @@
 export const CONTROL_UNITS = ['Unidad', 'Paquete', 'Gramo', 'Kilogramo', 'Mililitro', 'Litro', 'Botella'] as const;
 export const DEFAULT_CONTROL_UNIT = 'Unidad';
 
+/** P8: unidad de control que fija el backend según el tipo de porción. */
+export const PORTION_UNIT_LABELS = { PORTION: 'Porción', SHOT: 'Shot' } as const;
+/** Etiquetas en plural para columnas y vistas previas. */
+export const PORTION_PLURAL_LABELS = { PORTION: 'Porciones', SHOT: 'Shots' } as const;
+
 /**
  * Lleva el valor guardado (p. ej. `UNIDAD`, `botella`) a la opción canónica del selector, sin distinguir
  * mayúsculas ni espacios. Un valor desconocido existente (p. ej. «Copa») se conserva tal cual; vacío → «Unidad».

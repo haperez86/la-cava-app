@@ -134,6 +134,8 @@ describe('ProductForm', () => {
       sellable: true,
       tracksStock: true,
       controlUnit: 'Unidad',
+      portionKind: null,
+      portionsPerPresentation: null,
       description: 'Quesos madurados',
       seasonName: null,
       seasonUntil: null,
@@ -234,6 +236,8 @@ describe('ProductForm', () => {
       sellable: true,
       tracksStock: true,
       controlUnit: 'Unidad',
+      portionKind: null,
+      portionsPerPresentation: null,
       purchasePresentation: '',
       purchaseCost: null,
       supplier: '',
@@ -848,5 +852,119 @@ describe('ProductForm', () => {
     await flushRecipeEditor(7);
     expect(root.querySelector('[data-testid="recipe-editor"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="recipe-stock-note"]')).toBeNull();
+  });
+
+  describe('P8 portions and shots', () => {
+    function chooseMode(mode: string): void {
+      const select = root.querySelector<HTMLSelectElement>('#pf-control-mode')!;
+      select.value = mode;
+      select.dispatchEvent(new Event('input'));
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    }
+
+    it('P8 offers «Tipo de control» (Unidades, Porciones, Shots) only in Inventario with stock control', async () => {
+      await render(null, undefined, true);
+      const options = Array.from(root.querySelectorAll<HTMLOptionElement>('#pf-control-mode option')).map((o) =>
+        o.textContent?.trim(),
+      );
+      expect(options).toEqual(['Unidades', 'Porciones', 'Shots']);
+      expect(root.querySelector('#pf-control-unit')).not.toBeNull();
+      expect(root.querySelector('[data-testid="portions-field"]')).toBeNull();
+
+      await render(null, undefined, false);
+      expect(root.querySelector('#pf-control-mode')).toBeNull();
+    });
+
+    it('P8 Porciones asks for «Porciones por presentación» (required, integer > 0), hides the manual unit and sends portionKind', async () => {
+      await render(null, undefined, true);
+      fillRequired();
+      chooseMode('PORTION');
+      expect(root.querySelector('#pf-control-unit')).toBeNull();
+      expect(root.querySelector('label[for="pf-portions"]')!.textContent).toContain('Porciones por presentación');
+
+      await save();
+      expect(errorText('portionsPerPresentation')).toContain('porciones salen de cada presentación');
+      http.expectNone(PRODUCTS_URL);
+
+      type('pf-portions', '2.5');
+      await save();
+      expect(errorText('portionsPerPresentation')).not.toBe('');
+      http.expectNone(PRODUCTS_URL);
+
+      type('pf-portions', '32');
+      type('pf-purchase-presentation', '500 gr');
+      await save();
+      const req = http.expectOne(PRODUCTS_URL);
+      expect(req.request.body).toMatchObject({
+        controlUnit: 'Porción',
+        portionKind: 'PORTION',
+        portionsPerPresentation: 32,
+        purchasePresentation: '500 gr',
+      });
+      req.flush({ ...EXISTING, id: 9 }, { status: 201, statusText: 'Created' });
+      await settle();
+      expect(saved.length).toBe(1);
+    });
+
+    it('P8 Shots uses «Shots por presentación» and sends controlUnit «Shot»', async () => {
+      await render(null, undefined, true);
+      fillRequired();
+      chooseMode('SHOT');
+      expect(root.querySelector('label[for="pf-portions"]')!.textContent).toContain('Shots por presentación');
+      type('pf-portions', '25');
+      await save();
+      const req = http.expectOne(PRODUCTS_URL);
+      expect(req.request.body).toMatchObject({ controlUnit: 'Shot', portionKind: 'SHOT', portionsPerPresentation: 25 });
+      req.flush({ ...EXISTING, id: 9 }, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('P8 going back to Unidades clears the ratio and sends nulls', async () => {
+      await render(null, undefined, true);
+      fillRequired();
+      chooseMode('PORTION');
+      type('pf-portions', '4');
+      chooseMode('UNIT');
+      expect(root.querySelector('[data-testid="portions-field"]')).toBeNull();
+      await save();
+      const req = http.expectOne(PRODUCTS_URL);
+      expect(req.request.body).toMatchObject({ controlUnit: 'Unidad', portionKind: null, portionsPerPresentation: null });
+      req.flush({ ...EXISTING, id: 9 }, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('P8 editing a product that already uses portions loads the kind and resends it', async () => {
+      await render({ ...EXISTING, controlUnit: 'Porción', portionKind: 'PORTION', portionsPerPresentation: 32 }, undefined, true);
+      expect((root.querySelector('#pf-control-mode') as HTMLSelectElement).value).toBe('PORTION');
+      expect((root.querySelector('#pf-portions') as HTMLInputElement).value).toBe('32');
+      await save();
+      const req = http.expectOne(`${PRODUCTS_URL}/7`);
+      expect(req.request.body).toMatchObject({ portionKind: 'PORTION', portionsPerPresentation: 32, controlUnit: 'Porción' });
+      req.flush({ ...EXISTING });
+      await settle();
+    });
+
+    it('P8 a 422 from the backend is shown inside the form, which stays usable', async () => {
+      const toast = vi.spyOn(TestBed.inject(ToastService), 'error');
+      await render({ ...EXISTING, tracksStock: true }, undefined, true);
+      chooseMode('PORTION');
+      type('pf-portions', '10');
+      await save();
+      const message = 'No se puede cambiar el tipo de control: el producto tiene existencias o movimientos.';
+      http
+        .expectOne(`${PRODUCTS_URL}/7`)
+        .flush({ status: 422, detail: message }, { status: 422, statusText: 'Unprocessable Content' });
+      await settle();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(root.querySelector('[data-testid="server-error"]')!.textContent).toContain(message);
+      expect(toast).toHaveBeenCalledWith(message);
+      expect(saved).toEqual([]);
+      const button = root.querySelector<HTMLButtonElement>('[data-testid="save-product"]')!;
+      expect(button.disabled).toBe(false);
+      expect((root.querySelector('#pf-portions') as HTMLInputElement).value).toBe('10');
+    });
   });
 });

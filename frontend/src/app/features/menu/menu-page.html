@@ -95,6 +95,7 @@
                   @if (unitLabel(product); as unit) {
                     <small>{{ unit }}</small>
                   }
+                  <app-portion-figures [source]="product" />
                 </td>
                 <td data-label="Stock mínimo">
                   @if (product.minStock > 0) {

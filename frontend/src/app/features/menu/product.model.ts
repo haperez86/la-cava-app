@@ -1,3 +1,6 @@
+/** Tipo de control por porciones (P8): el stock se cuenta en porciones o shots enteros; null = unidades/otra unidad. */
+export type PortionKind = 'PORTION' | 'SHOT';
+
 /** Producto tal como lo devuelve GET /api/v1/products (docs/03-api.md, Menú). */
 export interface Product {
   readonly id: number;
@@ -18,6 +21,9 @@ export interface Product {
   readonly sellable?: boolean;
   /** Si Inventario controla su existencia; false = combo o producto que se vende sin stock (ausente = controla). */
   readonly tracksStock?: boolean;
+  /** P8: tipo de control por porciones; ambos campos de porciones vienen juntos o ninguno. */
+  readonly portionKind?: PortionKind | null;
+  readonly portionsPerPresentation?: number | null;
   readonly seasonName: string | null;
   /** 'YYYY-MM-DD' o null. */
   readonly seasonUntil: string | null;
@@ -62,6 +68,9 @@ export interface ProductRequest {
   readonly seasonUntil: string | null;
   readonly sellable?: boolean;
   readonly tracksStock?: boolean;
+  /** P8: con tipo informado el backend fija la unidad de control («Porción»/«Shot»). */
+  readonly portionKind?: PortionKind | null;
+  readonly portionsPerPresentation?: number | null;
 }
 
 /** Cuerpo de POST /api/v1/products: además puede traer el lote inicial (CA4). */

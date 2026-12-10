@@ -31,13 +31,13 @@ describe('RecipeEditor', () => {
 
   afterEach(() => http.verify());
 
-  async function render(recipeLines: unknown[] = []): Promise<void> {
+  async function render(recipeLines: unknown[] = [], ingredients: unknown[] = INGREDIENTS): Promise<void> {
     fixture = TestBed.createComponent(RecipeEditor);
     fixture.componentRef.setInput('productId', 9);
     fixture.detectChanges();
     const products = http.expectOne((r) => r.url === PRODUCTS_URL);
     expect(products.request.params.get('tracksStock')).toBe('true');
-    products.flush({ content: INGREDIENTS, page: 0, size: 100, totalElements: 3, totalPages: 1 });
+    products.flush({ content: ingredients, page: 0, size: 100, totalElements: ingredients.length, totalPages: 1 });
     http.expectOne(recipeUrl(9)).flush({ productId: 9, lines: recipeLines });
     await settle();
     await fixture.whenStable();
@@ -128,5 +128,17 @@ describe('RecipeEditor', () => {
     fixture.detectChanges();
     expect(q('recipe-server-error')!.textContent).toContain(detail);
     expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it('P8 shows «Porción» or «Shot» as the unit of the ingredient next to an integer quantity', async () => {
+    await render([], [
+      { id: 5, name: 'Queso costeño', controlUnit: 'Porción', portionKind: 'PORTION', portionsPerPresentation: 32 },
+      { id: 6, name: 'Aguardiente', controlUnit: 'Shot', portionKind: 'SHOT', portionsPerPresentation: 25 },
+    ]);
+    await addLine('5', '2');
+    expect(all('recipe-unit')[0].textContent).toContain('Porción');
+    await addLine('6', '1');
+    expect(all('recipe-unit')[1].textContent).toContain('Shot');
+    expect(all('recipe-quantity')[0].getAttribute('step')).toBe('1');
   });
 });

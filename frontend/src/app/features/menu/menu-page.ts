@@ -5,6 +5,7 @@ import { ToastService } from '../../core/notifications/toast.service';
 import { formatIsoDate } from '../../shared/dates/business-date';
 import { Pagination } from '../../shared/pagination/pagination';
 import { InventoryService } from '../inventory/inventory.service';
+import { PortionFigures } from '../inventory/portion-figures';
 import { CopCurrencyPipe } from '../../shared/pipes/cop-currency.pipe';
 import { Icon } from '../../shared/icons/icon';
 import { normalizeControlUnit } from './control-unit';
@@ -45,7 +46,7 @@ const EMPTY_INVENTORY_STATS: InventoryProductStats = { registered: 0, available:
 /** "Menú y productos" (LCV-HU-02): listado con búsqueda, categoría y paginación; alta, edición y retiro. */
 @Component({
   selector: 'app-menu-page',
-  imports: [Icon, CopCurrencyPipe, Pagination, ProductForm, CategoryDialog, CdkTrapFocus],
+  imports: [Icon, CopCurrencyPipe, Pagination, PortionFigures, ProductForm, CategoryDialog, CdkTrapFocus],
   templateUrl: './menu-page.html',
   styleUrl: './menu-page.scss',
   host: { '(document:keydown.escape)': 'closeEditor()' },

@@ -636,6 +636,32 @@ describe('MenuPage', () => {
       expect(row.querySelector('[data-label="Unidad"]')?.textContent?.trim()).toBe('Unidad');
     });
 
+    it('P8 a portion product shows the four distinct magnitudes in the table, without costs per portion', async () => {
+      await renderInventory(null, [
+        {
+          ...MALBEC,
+          controlUnit: 'Porción',
+          purchasePresentation: '500 gr',
+          portionKind: 'PORTION',
+          portionsPerPresentation: 32,
+          available: 70,
+        },
+      ]);
+      const cell = root.querySelector('[data-testid="inventory-product-row"] [data-label="Existencia"]')!;
+      const clean = (id: string) => cell.querySelector(`[data-testid="${id}"]`)?.textContent?.replace(/\s+/g, ' ').trim();
+      expect(clean('figure-presentation')).toBe('500 gr');
+      expect(clean('figure-ratio')).toBe('32');
+      expect(clean('figure-presentations')).toBe('2 + 6 sueltas');
+      expect(clean('figure-available')).toBe('70');
+      expect(cell.textContent?.toLowerCase()).not.toMatch(/costo|\$/);
+      expect(root.querySelectorAll('th').length).toBe(9);
+    });
+
+    it('P8 a product without portions keeps its row without portion figures', async () => {
+      await renderInventory(null, [{ ...MALBEC, portionKind: null, portionsPerPresentation: null }]);
+      expect(root.querySelector('[data-testid="portion-figures"]')).toBeNull();
+    });
+
     it('S17 with a minimum configured a product at or under it is LOW', async () => {
       await renderInventory(null, [{ ...MALBEC, minStock: 6, available: 6 }]);
       const row = root.querySelector('[data-testid="inventory-product-row"]')!;

@@ -1,0 +1,23 @@
+@if (figures(); as f) {
+  <dl class="portion-figures" data-testid="portion-figures">
+    <div>
+      <dt>Presentación de compra</dt>
+      <dd data-testid="figure-presentation">{{ f.purchasePresentation || 'Sin presentación definida' }}</dd>
+    </div>
+    <div>
+      <dt>{{ plural() }} por presentación</dt>
+      <dd data-testid="figure-ratio">{{ f.portionsPerPresentation }}</dd>
+    </div>
+    <div>
+      <dt>Presentaciones disponibles</dt>
+      <dd data-testid="figure-presentations">
+        {{ f.presentationsAvailable }}
+        <small data-testid="figure-loose">+ {{ f.looseQuantity }} sueltas</small>
+      </dd>
+    </div>
+    <div>
+      <dt>{{ plural() }} disponibles</dt>
+      <dd data-testid="figure-available"><strong>{{ f.available }}</strong></dd>
+    </div>
+  </dl>
+}
