@@ -191,9 +191,18 @@ public class ProductService {
         boolean tracksStock = data.tracksStock() == null ? product.isTracksStock() : data.tracksStock();
         requirePortionsAllowed(data, tracksStock);
         guardPortionChange(product, data, footprint);
+        boolean wasSellable = product.isSellable();
         apply(product, data, true);
         if (product.isTracksStock() && recipeLines.existsByProductId(id)) {
             throw BusinessException.rule(RecipeService.TRACKS_STOCK_WITH_RECIPE);
+        }
+        if (wasSellable && !product.isSellable()) {
+            if (combos.hasComposition(id)) {
+                throw BusinessException.rule(ComboService.NOT_SELLABLE_COMBO);
+            }
+            if (combos.isMember(id)) {
+                throw BusinessException.rule(ComboService.NOT_SELLABLE_MEMBER);
+            }
         }
         if (product.isTracksStock() && combos.hasComposition(id)) {
             throw BusinessException.rule(ComboService.TRACKS_STOCK_WITH_COMBO);

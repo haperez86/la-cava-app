@@ -8,7 +8,16 @@ import java.util.List;
  */
 public record NewOrder(Long tableId, Long waiterId, List<Item> items, String note, String tableCode) {
 
-    public record Item(Long productId, Integer quantity, String note) {
+    /** Opción elegida en un grupo de un combo (P7). */
+    public record Selection(Long groupId, Long productId) {
+    }
+
+    /** {@code selections} opcional: una opción por cada grupo del combo; la misma para todas las unidades de la línea. */
+    public record Item(Long productId, Integer quantity, String note, List<Selection> selections) {
+
+        public Item(Long productId, Integer quantity, String note) {
+            this(productId, quantity, note, null);
+        }
     }
 
     @Override

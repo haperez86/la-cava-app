@@ -14,6 +14,8 @@ public interface ComboOptionGroupRepository extends JpaRepository<ComboOptionGro
 
     List<ComboOptionGroup> findByComboIdOrderBySortOrderAscIdAsc(Long comboId);
 
+    List<ComboOptionGroup> findByComboIdInOrderBySortOrderAscIdAsc(Collection<Long> comboIds);
+
     boolean existsByComboId(Long comboId);
 
     @Query("select distinct g.comboId from ComboOptionGroup g where g.comboId in :ids")

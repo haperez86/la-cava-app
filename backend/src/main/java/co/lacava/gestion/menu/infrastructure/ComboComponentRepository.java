@@ -14,6 +14,8 @@ public interface ComboComponentRepository extends JpaRepository<ComboComponent, 
 
     List<ComboComponent> findByComboIdOrderBySortOrderAscIdAsc(Long comboId);
 
+    List<ComboComponent> findByComboIdInOrderBySortOrderAscIdAsc(Collection<Long> comboIds);
+
     boolean existsByComboId(Long comboId);
 
     boolean existsByComponentId(Long componentId);

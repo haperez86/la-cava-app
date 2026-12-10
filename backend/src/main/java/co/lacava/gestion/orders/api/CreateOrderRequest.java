@@ -11,13 +11,22 @@ import co.lacava.gestion.orders.application.NewOrder;
  */
 record CreateOrderRequest(Long tableId, Long waiterId, List<ItemRequest> items, String note, String tableCode) {
 
-    record ItemRequest(Long productId, Integer quantity, String note) {
+    record SelectionRequest(Long groupId, Long productId) {
+    }
+
+    record ItemRequest(Long productId, Integer quantity, String note, List<SelectionRequest> selections) {
     }
 
     NewOrder toNewOrder() {
         List<NewOrder.Item> lines = items == null ? null
                 : items.stream()
-                        .map(i -> i == null ? null : new NewOrder.Item(i.productId(), i.quantity(), i.note()))
+                        .map(i -> i == null ? null
+                                : new NewOrder.Item(i.productId(), i.quantity(), i.note(),
+                                        i.selections() == null ? null
+                                                : i.selections().stream()
+                                                        .map(s -> s == null ? null
+                                                                : new NewOrder.Selection(s.groupId(), s.productId()))
+                                                        .toList()))
                         .toList();
         return new NewOrder(tableId, waiterId, lines, note, tableCode);
     }

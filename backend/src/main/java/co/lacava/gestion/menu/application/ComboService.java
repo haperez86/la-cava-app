@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import co.lacava.gestion.inventory.application.InventoryService;
 import co.lacava.gestion.menu.domain.ComboComponent;
 import co.lacava.gestion.menu.domain.ComboOption;
 import co.lacava.gestion.menu.domain.ComboOptionGroup;
@@ -45,6 +46,10 @@ public class ComboService {
             + "quita primero la composición del combo.";
     public static final String TRACKS_STOCK_WITH_COMBO = "Un combo con componentes u opciones no puede controlar "
             + "existencias: quita primero la composición.";
+    public static final String NOT_SELLABLE_COMBO = "Un combo con componentes u opciones debe seguir siendo "
+            + "vendible: quita primero la composición.";
+    public static final String NOT_SELLABLE_MEMBER = "Este producto es componente u opción de un combo: "
+            + "quítalo de esos combos antes de dejar de venderlo.";
     public static final String SELF_COMPONENT = "Un combo no puede incluirse a sí mismo.";
     public static final String QUANTITY_POSITIVE = "La cantidad del componente debe ser un entero mayor que 0.";
     public static final String QUANTITY_TOO_LARGE = "La cantidad del componente es demasiado grande (máximo "
@@ -59,9 +64,12 @@ public class ComboService {
     private final ComboOptionRepository options;
     private final ProductRepository products;
     private final RecipeLineRepository recipeLines;
+    private final InventoryService inventory;
 
     public ComboService(ComboComponentRepository components, ComboOptionGroupRepository groups,
-            ComboOptionRepository options, ProductRepository products, RecipeLineRepository recipeLines) {
+            ComboOptionRepository options, ProductRepository products, RecipeLineRepository recipeLines,
+            InventoryService inventory) {
+        this.inventory = inventory;
         this.components = components;
         this.groups = groups;
         this.options = options;
@@ -118,6 +126,7 @@ public class ComboService {
     /** Reemplaza toda la composición; listas vacías la quitan. Cualquier regla violada → 422 y no cambia nada. */
     @Transactional
     public ComboView replace(long comboId, List<ComponentData> componentData, List<GroupData> groupData) {
+        lockProducts(comboId, componentData, groupData);
         Product combo = requireProduct(comboId);
         boolean empty = componentData.isEmpty() && groupData.isEmpty();
         if (!empty) {
@@ -160,12 +169,125 @@ public class ComboService {
         return result;
     }
 
-    /** Guarda de la receta: un combo con composición no admite receta (422). */
+    /** Si el producto es componente fijo u opción de algún combo. */
     @Transactional(readOnly = true)
+    public boolean isMember(long productId) {
+        return components.existsByComponentId(productId) || options.existsByProductId(productId);
+    }
+
+    /**
+     * Guarda de la receta: un combo con composición no admite receta (422). Bloquea la fila del producto antes de
+     * mirar la composición, así una edición de composición simultánea espera y la regla se evalúa sobre lo confirmado;
+     * debe llamarse dentro de la transacción que guarda la receta.
+     */
+    @Transactional
     public void assertNoComposition(long productId) {
+        products.lockAllByIdOrderById(List.of(productId));
         if (hasComposition(productId)) {
             throw BusinessException.rule(RECIPE_WITH_COMBO);
         }
+    }
+
+    /** Componente fijo para resolver un pedido. */
+    public record ComponentRef(Long productId, int quantity) {
+    }
+
+    /** Grupo de opciones para resolver un pedido: solo los ids de las opciones activas, en el orden configurado. */
+    public record GroupRef(Long id, String name, List<Long> activeOptionIds) {
+    }
+
+    /** Composición de un combo vista por el pedido. */
+    public record Composition(List<ComponentRef> components, List<GroupRef> groups) {
+    }
+
+    /** Opción de un grupo para tomar el pedido; {@code orderable} = se puede pedir hoy. */
+    public record OrderOptionView(Long productId, String name, boolean orderable) {
+    }
+
+    public record OrderGroupView(Long id, String name, List<OrderOptionView> options) {
+    }
+
+    public record OrderOptionsView(Long productId, String name, List<ComponentView> components,
+            List<OrderGroupView> groups) {
+    }
+
+    /**
+     * Composición de los productos dados (solo los que la tienen), con una consulta por tabla; para resolver las
+     * selecciones y el descuento de un pedido. Sin bloqueos.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, Composition> compositionsOf(Collection<Long> productIds) {
+        Map<Long, Composition> result = new java.util.HashMap<>();
+        if (productIds.isEmpty()) {
+            return result;
+        }
+        Map<Long, List<ComboComponent>> fixed = components.findByComboIdInOrderBySortOrderAscIdAsc(productIds).stream()
+                .collect(Collectors.groupingBy(ComboComponent::getComboId));
+        Map<Long, List<ComboOptionGroup>> groupsByCombo = groups.findByComboIdInOrderBySortOrderAscIdAsc(productIds)
+                .stream().collect(Collectors.groupingBy(ComboOptionGroup::getComboId));
+        List<Long> groupIds = groupsByCombo.values().stream().flatMap(List::stream).map(ComboOptionGroup::getId)
+                .toList();
+        Map<Long, List<ComboOption>> optionsByGroup = groupIds.isEmpty() ? Map.of()
+                : options.findByGroupIdInOrderBySortOrderAscIdAsc(groupIds).stream()
+                        .collect(Collectors.groupingBy(ComboOption::getGroupId));
+        Set<Long> comboIds = new HashSet<>(fixed.keySet());
+        comboIds.addAll(groupsByCombo.keySet());
+        for (Long comboId : comboIds) {
+            List<ComponentRef> componentRefs = fixed.getOrDefault(comboId, List.of()).stream()
+                    .map(c -> new ComponentRef(c.getComponentId(), c.getQuantity())).toList();
+            List<GroupRef> groupRefs = groupsByCombo.getOrDefault(comboId, List.of()).stream()
+                    .map(g -> new GroupRef(g.getId(), g.getName(), optionsByGroup.getOrDefault(g.getId(), List.of())
+                            .stream().filter(ComboOption::isActive).map(ComboOption::getProductId).toList()))
+                    .toList();
+            result.put(comboId, new Composition(componentRefs, groupRefs));
+        }
+        return result;
+    }
+
+    /**
+     * Lo que necesita la toma de pedido: componentes fijos y, por grupo, solo las opciones activas con
+     * {@code orderable} (la misma noción de «se puede pedir» del listado de productos: vendible, activo, en temporada
+     * y con existencia si controla stock). Producto sin composición: listas vacías; inexistente: 404.
+     */
+    @Transactional(readOnly = true)
+    public OrderOptionsView orderOptions(long comboId) {
+        Product combo = requireProduct(comboId);
+        Composition composition = compositionsOf(List.of(comboId)).get(comboId);
+        if (composition == null) {
+            return new OrderOptionsView(comboId, combo.getName(), List.of(), List.of());
+        }
+        List<Long> ids = new ArrayList<>(composition.components().stream().map(ComponentRef::productId).toList());
+        composition.groups().forEach(g -> ids.addAll(g.activeOptionIds()));
+        Map<Long, Product> byId = byId(ids);
+        Map<Long, Integer> available = inventory.availableByProduct(ids);
+        java.time.LocalDate today = inventory.today();
+        List<ComponentView> componentViews = composition.components().stream()
+                .map(c -> new ComponentView(c.productId(), byId.get(c.productId()).getName(), c.quantity())).toList();
+        List<OrderGroupView> groupViews = composition.groups().stream()
+                .map(g -> new OrderGroupView(g.id(), g.name(), g.activeOptionIds().stream().map(id -> {
+                    Product p = byId.get(id);
+                    ProductState state = p.isSellable()
+                            ? ProductState.of(p.isActive(), p.getSeasonUntil(), today,
+                                    p.isTracksStock() ? available.getOrDefault(id, 0) : 1)
+                            : ProductState.NOT_SOLD;
+                    return new OrderOptionView(id, p.getName(), state.orderable());
+                }).toList())).toList();
+        return new OrderOptionsView(comboId, combo.getName(), componentViews, groupViews);
+    }
+
+    private static void addIfPresent(Set<Long> ids, Long id) {
+        if (id != null) {
+            ids.add(id);
+        }
+    }
+
+    /** Bloquea el combo y los productos que se le asignan, en orden ascendente de id (D76). */
+    private void lockProducts(long comboId, List<ComponentData> componentData, List<GroupData> groupData) {
+        Set<Long> ids = new java.util.TreeSet<>();
+        ids.add(comboId);
+        componentData.forEach(c -> addIfPresent(ids, c.productId()));
+        groupData.forEach(g -> g.options().forEach(o -> addIfPresent(ids, o.productId())));
+        products.lockAllByIdOrderById(ids);
     }
 
     private void validate(Product combo, List<ComponentData> componentData, List<GroupData> groupData) {

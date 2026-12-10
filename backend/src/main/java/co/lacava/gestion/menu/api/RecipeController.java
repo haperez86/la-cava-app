@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import co.lacava.gestion.menu.application.ComboService;
+import co.lacava.gestion.menu.application.GuardedRecipeService;
 import co.lacava.gestion.menu.application.RecipeService;
 import co.lacava.gestion.menu.application.RecipeService.LineData;
 import co.lacava.gestion.menu.application.RecipeService.RecipeLineView;
@@ -32,11 +32,11 @@ class RecipeController {
     static final String QUANTITY_REQUIRED = "La cantidad es obligatoria.";
 
     private final RecipeService recipes;
-    private final ComboService combos;
+    private final GuardedRecipeService guardedRecipes;
 
-    RecipeController(RecipeService recipes, ComboService combos) {
+    RecipeController(RecipeService recipes, GuardedRecipeService guardedRecipes) {
         this.recipes = recipes;
-        this.combos = combos;
+        this.guardedRecipes = guardedRecipes;
     }
 
     record LineRequest(
@@ -67,11 +67,8 @@ class RecipeController {
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Reemplaza la receta del producto; lista vacía la quita")
     RecipeResponse replace(@PathVariable long id, @Valid @RequestBody ReplaceRecipeRequest request) {
-        if (!request.lines().isEmpty()) {
-            combos.assertNoComposition(id); // P7: un combo con composición no admite receta; quitarla sí se permite
-        }
         List<LineData> data = request.lines().stream().map(l -> new LineData(l.ingredientId(), l.quantity())).toList();
-        return response(id, recipes.replace(id, data));
+        return response(id, guardedRecipes.replace(id, data));
     }
 
     private static RecipeResponse response(long id, List<RecipeLineView> views) {

@@ -23,7 +23,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 /** Composición de un combo (P7): componentes fijos y grupos de opciones; solo el administrador. */
 @RestController
-@RequestMapping("/api/v1/products/{id}/combo")
+@RequestMapping("/api/v1")
 @Tag(name = "Menú")
 class ComboController {
 
@@ -81,14 +81,39 @@ class ComboController {
         }
     }
 
-    @GetMapping
+    record OrderComponentResponse(Long productId, String name, int quantity) {
+    }
+
+    record OrderOptionResponse(Long productId, String name, boolean orderable) {
+    }
+
+    record OrderGroupResponse(Long id, String name, List<OrderOptionResponse> options) {
+    }
+
+    record OrderOptionsResponse(Long productId, String name, List<OrderComponentResponse> components,
+            List<OrderGroupResponse> groups) {
+    }
+
+    @GetMapping("/combos/{productId}/options")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CASHIER', 'WAITER')")
+    @Operation(summary = "Componentes y opciones activas del combo para tomar el pedido, con orderable (listas vacías si no tiene composición)")
+    OrderOptionsResponse orderOptions(@PathVariable long productId) {
+        var view = combos.orderOptions(productId);
+        return new OrderOptionsResponse(view.productId(), view.name(),
+                view.components().stream()
+                        .map(c -> new OrderComponentResponse(c.productId(), c.productName(), c.quantity())).toList(),
+                view.groups().stream().map(g -> new OrderGroupResponse(g.id(), g.name(), g.options().stream()
+                        .map(o -> new OrderOptionResponse(o.productId(), o.name(), o.orderable())).toList())).toList());
+    }
+
+    @GetMapping("/products/{id}/combo")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Composición del combo: componentes fijos y grupos de opciones (listas vacías si no tiene)")
     ComboResponse get(@PathVariable long id) {
         return ComboResponse.from(combos.get(id));
     }
 
-    @PutMapping
+    @PutMapping("/products/{id}/combo")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Reemplaza la composición del combo; listas vacías la quitan")
     ComboResponse replace(@PathVariable long id, @Valid @RequestBody ReplaceComboRequest request) {
