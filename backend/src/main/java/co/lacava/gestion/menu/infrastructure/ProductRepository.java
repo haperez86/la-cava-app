@@ -44,6 +44,25 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     @Query("select p from Product p where p.id in :ids order by p.id")
     List<Product> lockAllByIdOrderById(@Param("ids") Collection<Long> ids);
 
+    /**
+     * Bloquea (PESSIMISTIC_WRITE) los productos de la categoría en orden ascendente de id, el mismo orden que
+     * {@link #lockAllByIdOrderById}: serializa el renombrado de la categoría con la edición de composiciones y de
+     * productos sin inversión de orden de bloqueo.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Product p where p.category.id = :categoryId order by p.id")
+    List<Product> lockAllByCategoryIdOrderById(@Param("categoryId") Long categoryId);
+
+    /** Nombres de los productos de la categoría que son componente fijo u opción de algún combo (una consulta). */
+    @Query("""
+            select distinct p.name from Product p
+            where p.category.id = :categoryId
+              and (p.id in (select c.componentId from ComboComponent c)
+                   or p.id in (select o.productId from ComboOption o))
+            order by p.name
+            """)
+    List<String> findComboMemberNamesByCategoryId(@Param("categoryId") Long categoryId);
+
     @Override
     @EntityGraph(attributePaths = "category")
     Page<Product> findAll(Specification<Product> spec, Pageable pageable);

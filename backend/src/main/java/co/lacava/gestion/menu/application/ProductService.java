@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import co.lacava.gestion.inventory.application.InventoryService;
 import co.lacava.gestion.menu.domain.Category;
+import co.lacava.gestion.menu.domain.ComboCategory;
 import co.lacava.gestion.menu.domain.Product;
 import co.lacava.gestion.menu.infrastructure.ProductRepository;
 import co.lacava.gestion.menu.infrastructure.RecipeLineRepository;
@@ -179,6 +180,12 @@ public class ProductService {
     public ProductView update(long id, ProductData data) {
         // Bloquea la fila del producto antes de leerla: el chequeo de historial y el cambio de porciones (P8) ven
         // el mismo estado que las entradas y ventas concurrentes, que toman el mismo bloqueo.
+        // Orden de bloqueo global: categoría destino primero, producto después. Siempre (sin mirar si cambia): un
+        // rename concurrente de esa categoría a «Combos» espera aquí y el chequeo de miembro ve el nombre vigente.
+        // Si no existe se ignora: requireForAssignment responde igual que antes.
+        if (data.categoryId() != null) {
+            categories.lockForUpdate(data.categoryId());
+        }
         InventoryService.StockFootprint footprint = inventory.lockFootprint(id);
         Product product = find(id);
         List<FieldError> errors = validate(data);
@@ -192,7 +199,13 @@ public class ProductService {
         requirePortionsAllowed(data, tracksStock);
         guardPortionChange(product, data, footprint);
         boolean wasSellable = product.isSellable();
+        boolean sameCategory = product.getCategory() != null
+                && product.getCategory().getId().equals(data.categoryId());
         apply(product, data, true);
+        // Solo bloquea el CAMBIO a Combos: un miembro que ya estaba en Combos (dato histórico) sigue editable.
+        if (!sameCategory && ComboCategory.isCombo(product) && combos.isMember(id)) {
+            throw BusinessException.rule(ComboService.MEMBER_CANNOT_BE_COMBO);
+        }
         if (product.isTracksStock() && recipeLines.existsByProductId(id)) {
             throw BusinessException.rule(RecipeService.TRACKS_STOCK_WITH_RECIPE);
         }

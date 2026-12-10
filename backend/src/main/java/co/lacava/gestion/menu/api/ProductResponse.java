@@ -35,7 +35,8 @@ public record ProductResponse(
         ProductState state,
         boolean orderable,
         String blockReason,
-        boolean comboConfigured) {
+        boolean comboConfigured,
+        boolean isCombo) {
 
     static ProductResponse from(ProductView view) {
         return new ProductResponse(view.id(), view.name(), view.categoryId(), view.categoryName(), view.price(),
@@ -43,6 +44,6 @@ public record ProductResponse(
                 view.purchaseCost(), view.supplier(), view.active(), view.sellable(), view.tracksStock(),
                 view.portionKind(), view.portionsPerPresentation(), view.seasonName(), view.seasonUntil(),
                 view.available(), view.state(), view.orderable(), view.blockReason(),
-                view.comboConfigured());
+                view.comboConfigured(), view.isCombo());
     }
 }

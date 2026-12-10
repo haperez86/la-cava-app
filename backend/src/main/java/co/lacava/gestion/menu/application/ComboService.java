@@ -50,6 +50,8 @@ public class ComboService {
             + "vendible: quita primero la composición.";
     public static final String NOT_SELLABLE_MEMBER = "Este producto es componente u opción de un combo: "
             + "quítalo de esos combos antes de dejar de venderlo.";
+    public static final String MEMBER_CANNOT_BE_COMBO = "Este producto es componente u opción de un combo: "
+            + "no puede pasar a la categoría de combos mientras tenga ese uso.";
     public static final String SELF_COMPONENT = "Un combo no puede incluirse a sí mismo.";
     public static final String QUANTITY_POSITIVE = "La cantidad del componente debe ser un entero mayor que 0.";
     public static final String QUANTITY_TOO_LARGE = "La cantidad del componente es demasiado grande (máximo "
@@ -354,7 +356,7 @@ public class ComboService {
             throw BusinessException.rule("«" + member.getName() + "» no es un producto vendible: "
                     + "un insumo suelto no puede ser componente ni opción de un combo.");
         }
-        if (hasComposition(member.getId())) {
+        if (co.lacava.gestion.menu.domain.ComboCategory.isCombo(member) || hasComposition(member.getId())) {
             throw BusinessException.rule("«" + member.getName()
                     + "» es un combo: no se admiten combos dentro de combos.");
         }
