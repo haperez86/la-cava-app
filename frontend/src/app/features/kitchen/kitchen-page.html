@@ -34,6 +34,9 @@
               @for (item of order.items; track item.id) {
                 <li data-testid="comanda-item">
                   <b>{{ item.quantity }} ×</b> {{ item.productName }}
+                  @for (selection of item.selections; track selection.productId) {
+                    <small class="item-selection" data-testid="comanda-item-selection">+ {{ selection.groupName }}: {{ selection.productName }}</small>
+                  }
                   @if (item.note) {
                     <small class="item-note" data-testid="comanda-item-note">» {{ item.note }}</small>
                   }

@@ -21,6 +21,13 @@ export const ORDER_STATUS_PILL: Readonly<Record<OrderStatus, string>> = {
   CLOSED: '',
 };
 
+/** Opción elegida en un grupo de un combo (P7), tal como la devuelve el pedido y el tablero de preparación. */
+export interface OrderItemSelection {
+  readonly groupName: string;
+  readonly productId: number;
+  readonly productName: string;
+}
+
 export interface OrderItem {
   readonly id: number;
   readonly productId: number;
@@ -29,6 +36,8 @@ export interface OrderItem {
   readonly quantity: number;
   readonly note: string | null;
   readonly subtotal: number;
+  /** P7: selecciones del combo; vacía o ausente si el ítem no es un combo con grupos. */
+  readonly selections?: readonly OrderItemSelection[];
 }
 
 /** Respuesta de POST /api/v1/orders (201) y pedidos de la cuenta de la mesa. */
@@ -103,6 +112,20 @@ export interface CreateOrderItem {
   readonly productId: number;
   readonly quantity: number;
   readonly note?: string;
+  /** P7: una opción por grupo del combo; se envía solo cuando existen. */
+  readonly selections?: readonly { readonly groupId: number; readonly productId: number }[];
+}
+
+/** Respuesta de GET /api/v1/combos/{productId}/options (P7): solo opciones activas. */
+export interface ComboOptions {
+  readonly productId: number;
+  readonly name: string;
+  readonly components: readonly { readonly productId: number; readonly name: string; readonly quantity: number }[];
+  readonly groups: readonly {
+    readonly id: number;
+    readonly name: string;
+    readonly options: readonly { readonly productId: number; readonly name: string; readonly orderable: boolean }[];
+  }[];
 }
 
 /**

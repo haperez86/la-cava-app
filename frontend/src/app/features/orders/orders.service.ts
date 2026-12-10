@@ -3,10 +3,11 @@ import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Page } from '../../shared/http/page';
 import { IDEMPOTENCY_HEADER } from './idempotency-key';
-import { CreateOrderRequest, Order, OrderDateRange, OrderQuery, OrderSummary, Waiter } from './order.model';
+import { ComboOptions, CreateOrderRequest, Order, OrderDateRange, OrderQuery, OrderSummary, Waiter } from './order.model';
 
 export const ORDERS_URL = '/api/v1/orders';
 export const WAITERS_URL = '/api/v1/users/waiters';
+export const comboOptionsUrl = (productId: number) => `/api/v1/combos/${productId}/options`;
 
 function withRange(params: HttpParams, range: OrderDateRange): HttpParams {
   let result = params;
@@ -71,6 +72,11 @@ export class OrdersService {
   /** HU-36 (D63): el mesero dueño marca su pedido listo (`PENDING → READY`; también `IN_PREPARATION → READY` en históricos). */
   ready(id: number): Promise<Order> {
     return firstValueFrom(this.#http.post<Order>(`${ORDERS_URL}/${id}/ready`, null));
+  }
+
+  /** P7: componentes fijos y grupos de opciones activas de un combo, para elegir al tomar el pedido. */
+  comboOptions(productId: number): Promise<ComboOptions> {
+    return firstValueFrom(this.#http.get<ComboOptions>(comboOptionsUrl(productId)));
   }
 
   /** CA4: meseros activos para asignar el pedido (A, C). */

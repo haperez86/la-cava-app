@@ -887,6 +887,53 @@ describe('ProductForm', () => {
       expect(root.querySelector('[data-testid="combo-create-note"]')).not.toBeNull();
     });
 
+    it('P7 combo editor stays disabled until the saved product has tracksStock=false', async () => {
+      await render({ ...EXISTING, tracksStock: true });
+      root.querySelector<HTMLInputElement>('[data-testid="tracks-stock-check"]')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      http.match((r) => r.url !== '').forEach((r) => {
+        if (r.request.url.endsWith('/recipe')) r.flush({ productId: 7, lines: [] });
+        else if (r.request.url.endsWith('/combo')) r.flush({ components: [], groups: [] });
+        else r.flush({ content: [], page: 0, size: 100, totalElements: 0, totalPages: 0 });
+      });
+      await settle();
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="combo-disabled"]')!.textContent).toContain(
+        'Guarda el producto sin control de existencias para configurar su composición.',
+      );
+      expect(root.querySelector('[data-testid="combo-save"]')).toBeNull();
+    });
+
+    it('P7 removing the composition (saving empty) enables the recipe editor again', async () => {
+      await render({ ...EXISTING, tracksStock: false, comboConfigured: true });
+      await flushRecipeEditor(7, [], { components: [{ productId: 3, productName: 'Tabla', quantity: 1 }], groups: [] });
+      expect(root.querySelector('[data-testid="recipe-disabled"]')).not.toBeNull();
+      root.querySelector<HTMLButtonElement>('[data-testid="combo-component-remove"]')!.click();
+      fixture.detectChanges();
+      root.querySelector<HTMLButtonElement>('[data-testid="combo-save"]')!.click();
+      http.expectOne((r) => r.url === `${PRODUCTS_URL}/7/combo` && r.method === 'PUT').flush({ components: [], groups: [] });
+      await settle();
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="recipe-disabled"]')).toBeNull();
+      expect(root.querySelector('[data-testid="recipe-save"]')).not.toBeNull();
+    });
+
+    it('P7 removing the recipe (saving empty) enables the combo editor again', async () => {
+      await render({ ...EXISTING, tracksStock: false });
+      await flushRecipeEditor(7, [RECIPE_LINE]);
+      expect(root.querySelector('[data-testid="combo-disabled"]')).not.toBeNull();
+      root.querySelector<HTMLButtonElement>('[data-testid="recipe-remove"]')!.click();
+      fixture.detectChanges();
+      root.querySelector<HTMLButtonElement>('[data-testid="recipe-save"]')!.click();
+      http.expectOne((r) => r.url === `${PRODUCTS_URL}/7/recipe` && r.method === 'PUT').flush({ productId: 7, lines: [] });
+      await settle();
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="combo-disabled"]')).toBeNull();
+      expect(root.querySelector('[data-testid="combo-save"]')).not.toBeNull();
+    });
+
     it('P7 a product with its own recipe disables the combo editor with the exclusion message', async () => {
       await render({ ...EXISTING, tracksStock: false });
       await flushRecipeEditor(7, [RECIPE_LINE]);

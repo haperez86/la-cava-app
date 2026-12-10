@@ -19,7 +19,7 @@ import { ProductsService } from '../menu/products.service';
 import { CustomerTab } from '../tables/tables.model';
 import { ticketText } from '../tables/open-tab-dialog';
 import { TablesService } from '../tables/tables.service';
-import { CreateOrderItem, CreateOrderRequest, Order, Waiter } from './order.model';
+import { ComboOptions, CreateOrderItem, CreateOrderRequest, Order, Waiter } from './order.model';
 import { IdempotencyKeys } from './idempotency-key';
 import { OrdersService } from './orders.service';
 
@@ -68,10 +68,39 @@ export interface OrderTable {
   readonly label?: string;
 }
 
+/** Opción elegida para un grupo de un combo (P7); `groupName`/`productName` solo se usan para mostrar la línea. */
+interface LineSelection {
+  groupId: number;
+  groupName: string;
+  productId: number;
+  productName: string;
+}
+
+/** Una línea del pedido se identifica por producto + selecciones: otra selección del mismo combo es otra línea. */
 interface OrderLine {
   productId: number;
   quantity: number;
   note: string;
+  selections: LineSelection[];
+}
+
+/** Clave de una línea: producto y selecciones ordenadas por grupo (vacías = línea sin selección). */
+export function lineKey(productId: number, selections: readonly { groupId: number; productId: number }[]): string {
+  return `${productId}:${[...selections]
+    .sort((a, b) => a.groupId - b.groupId)
+    .map((s) => `${s.groupId}-${s.productId}`)
+    .join(',')}`;
+}
+
+/** Texto de las selecciones de una línea: «Cerveza: Club Colombia · Tapa: Nachos». */
+export function selectionsText(selections: readonly { groupName: string; productName: string }[]): string {
+  return selections.map((s) => `${s.groupName}: ${s.productName}`).join(' · ');
+}
+
+/** Combo con grupos abierto en el selector: opciones y elección parcial. */
+interface ComboPicker {
+  readonly product: Product;
+  readonly options: ComboOptions;
 }
 
 interface OrderModel {
@@ -157,8 +186,15 @@ export class OrderDialog implements OnInit {
   protected readonly search = signal('');
   /** Pestaña de categoría; `null` = "Todas". */
   protected readonly categoryId = signal<number | null>(null);
-  /** Ítems con la observación abierta. */
-  protected readonly openNotes = signal<ReadonlySet<number>>(new Set());
+  /** Líneas (por `lineKey`) con la observación abierta. */
+  protected readonly openNotes = signal<ReadonlySet<string>>(new Set());
+  /** P7: combo con grupos cuyo selector está abierto (uno a la vez). */
+  protected readonly picker = signal<ComboPicker | null>(null);
+  /** P7: opción elegida por grupo (groupId → productId) en el selector abierto. */
+  protected readonly chosen = signal<ReadonlyMap<number, number>>(new Map());
+  /** Producto cuyas opciones se están consultando. */
+  protected readonly loadingOptions = signal<number | null>(null);
+  readonly #comboCache = new Map<number, ComboOptions>();
   /** CA5: productos que no alcanzaron (422) con el mensaje a mostrar en su fila. */
   protected readonly conflicts = signal<ReadonlyMap<number, string>>(new Map());
 
@@ -172,10 +208,31 @@ export class OrderDialog implements OnInit {
     });
   });
 
-  /** Cantidad pedida por producto. */
-  protected readonly quantities = computed(
-    () => new Map(this.model().items.map((line) => [line.productId, line.quantity] as const)),
-  );
+  /** Cantidad pedida por producto (suma de sus líneas). */
+  protected readonly quantities = computed(() => {
+    const totals = new Map<number, number>();
+    for (const line of this.model().items) {
+      totals.set(line.productId, (totals.get(line.productId) ?? 0) + line.quantity);
+    }
+    return totals;
+  });
+  /** Líneas con selecciones de cada producto, con su posición en el formulario. */
+  protected readonly selectionLines = computed(() => {
+    const byProduct = new Map<number, { line: OrderLine; index: number; key: string }[]>();
+    this.model().items.forEach((line, index) => {
+      if (line.selections.length) {
+        const list = byProduct.get(line.productId) ?? [];
+        list.push({ line, index, key: lineKey(line.productId, line.selections) });
+        byProduct.set(line.productId, list);
+      }
+    });
+    return byProduct;
+  });
+  /** El selector puede confirmarse cuando hay una opción elegida por cada grupo. */
+  protected readonly pickerComplete = computed(() => {
+    const picker = this.picker();
+    return !!picker && picker.options.groups.every((g) => this.chosen().has(g.id));
+  });
   readonly #productById = computed(() => new Map(this.products().map((p) => [p.id, p] as const)));
 
   /** CA1: la búsqueda (nombre, descripción o categoría) y la pestaña filtran; los no disponibles van al final. */
@@ -197,9 +254,9 @@ export class OrderDialog implements OnInit {
   /** Alguna línea pide más de lo disponible o un producto que ya no se puede pedir: no se puede enviar. */
   protected readonly exceedsStock = computed(() => {
     const byId = this.#productById();
-    return this.model().items.some((line) => {
-      const product = byId.get(line.productId);
-      return !product || !product.orderable || (product.tracksStock !== false && line.quantity > product.available);
+    return [...this.quantities()].some(([productId, quantity]) => {
+      const product = byId.get(productId);
+      return !product || !product.orderable || (product.tracksStock !== false && quantity > product.available);
     });
   });
 
@@ -230,56 +287,169 @@ export class OrderDialog implements OnInit {
     return product.orderable && (product.tracksStock === false || this.qtyOf(product.id) < product.available);
   }
 
-  protected increment(product: Product): void {
-    if (!this.canAdd(product)) {
+  /** Cantidad de la línea sin selecciones del producto (la que mueven el − y el + de su fila). */
+  protected plainQtyOf(productId: number): number {
+    return this.model().items.find((l) => l.productId === productId && !l.selections.length)?.quantity ?? 0;
+  }
+
+  /** Clave de la línea sin selecciones de un producto (para su nota). */
+  protected plainKey(productId: number): string {
+    return lineKey(productId, []);
+  }
+
+  /**
+   * "+" de la fila. Un combo configurado consulta sus opciones (una vez por combo): con grupos abre el selector,
+   * sin grupos (solo componentes fijos) se agrega igual que cualquier producto.
+   */
+  protected async increment(product: Product): Promise<void> {
+    if (!this.canAdd(product) || this.loadingOptions() !== null) {
       return;
     }
-    this.#clearConflict(product.id);
-    this.model.update((m) => {
-      const exists = m.items.some((line) => line.productId === product.id);
-      const items = exists
-        ? m.items.map((line) => (line.productId === product.id ? { ...line, quantity: line.quantity + 1 } : line))
-        : [...m.items, { productId: product.id, quantity: 1, note: '' }];
-      return { ...m, items };
-    });
+    if (product.comboConfigured) {
+      const options = await this.#optionsOf(product);
+      if (!options || this.#destroyed) {
+        return;
+      }
+      if (options.groups.length) {
+        this.chosen.set(new Map());
+        this.picker.set({ product, options });
+        return;
+      }
+    }
+    this.#addLine(product, []);
   }
 
   protected decrement(product: Product): void {
-    const qty = this.qtyOf(product.id);
-    if (qty <= 0) {
-      return;
-    }
-    this.#clearConflict(product.id);
-    if (qty === 1) {
-      this.openNotes.update((set) => {
-        const next = new Set(set);
-        next.delete(product.id);
-        return next;
-      });
-    }
-    this.model.update((m) => ({
-      ...m,
-      items: m.items
-        .map((line) => (line.productId === product.id ? { ...line, quantity: line.quantity - 1 } : line))
-        .filter((line) => line.quantity > 0),
-    }));
+    this.#changeLine(product.id, [], -1);
   }
 
-  /** CA3: la observación del ítem se abre al tocar "Nota". */
-  protected toggleNote(productId: number): void {
+  /** "+" de una línea con selecciones: mismo combo y misma selección acumulan cantidad. */
+  protected incrementLine(line: OrderLine): void {
+    const product = this.#productById().get(line.productId);
+    if (product && this.canAdd(product)) {
+      this.#addLine(product, line.selections);
+    }
+  }
+
+  protected decrementLine(line: OrderLine): void {
+    this.#changeLine(line.productId, line.selections, -1);
+  }
+
+  protected canAddLine(line: OrderLine): boolean {
+    const product = this.#productById().get(line.productId);
+    return !!product && this.canAdd(product);
+  }
+
+  protected selectionsText = selectionsText;
+
+  protected choose(groupId: number, productId: number): void {
+    this.chosen.update((map) => new Map(map).set(groupId, productId));
+  }
+
+  protected cancelPicker(): void {
+    this.picker.set(null);
+    this.chosen.set(new Map());
+  }
+
+  /** Confirma el selector: agrega (o acumula) la línea del combo con la selección elegida. */
+  protected confirmPicker(): void {
+    const picker = this.picker();
+    if (!picker || !this.pickerComplete()) {
+      return;
+    }
+    const selections: LineSelection[] = picker.options.groups.map((group) => {
+      const productId = this.chosen().get(group.id)!;
+      const option = group.options.find((o) => o.productId === productId)!;
+      return { groupId: group.id, groupName: group.name, productId, productName: option.name };
+    });
+    if (this.canAdd(picker.product)) {
+      this.#addLine(picker.product, selections);
+    }
+    this.cancelPicker();
+  }
+
+  /** CA3: la observación de la línea se abre al tocar "Nota". */
+  protected toggleNote(key: string): void {
     this.openNotes.update((set) => {
       const next = new Set(set);
-      if (!next.delete(productId)) {
-        next.add(productId);
+      if (!next.delete(key)) {
+        next.add(key);
       }
       return next;
     });
   }
 
-  /** Campo de la observación del ítem del producto, si está en el pedido. */
+  /** Campo de la observación de una línea del formulario. */
+  protected noteFieldAt(index: number): FieldTree<string> | undefined {
+    return index >= 0 && index < this.model().items.length ? this.orderForm.items[index].note : undefined;
+  }
+
+  /** Campo de la observación de la línea sin selecciones del producto, si está en el pedido. */
   protected noteField(productId: number): FieldTree<string> | undefined {
-    const index = this.model().items.findIndex((line) => line.productId === productId);
-    return index >= 0 ? this.orderForm.items[index].note : undefined;
+    const index = this.model().items.findIndex((line) => line.productId === productId && !line.selections.length);
+    return this.noteFieldAt(index);
+  }
+
+  async #optionsOf(product: Product): Promise<ComboOptions | null> {
+    const cached = this.#comboCache.get(product.id);
+    if (cached) {
+      return cached;
+    }
+    this.loadingOptions.set(product.id);
+    try {
+      const options = await this.#orders.comboOptions(product.id);
+      this.#comboCache.set(product.id, options);
+      return options;
+    } catch (e) {
+      this.#toast.error(problemMessage(e));
+      return null;
+    } finally {
+      this.loadingOptions.set(null);
+    }
+  }
+
+  #addLine(product: Product, selections: readonly LineSelection[]): void {
+    this.#clearConflict(product.id);
+    const key = lineKey(product.id, selections);
+    this.model.update((m) => {
+      const exists = m.items.some((line) => lineKey(line.productId, line.selections) === key);
+      const items = exists
+        ? m.items.map((line) =>
+            lineKey(line.productId, line.selections) === key ? { ...line, quantity: line.quantity + 1 } : line,
+          )
+        : [
+            ...m.items,
+            {
+              productId: product.id,
+              quantity: 1,
+              note: '',
+              selections: [...selections].sort((a, b) => a.groupId - b.groupId),
+            },
+          ];
+      return { ...m, items };
+    });
+  }
+
+  #changeLine(productId: number, selections: readonly LineSelection[], delta: number): void {
+    const key = lineKey(productId, selections);
+    const current = this.model().items.find((l) => lineKey(l.productId, l.selections) === key);
+    if (!current || current.quantity + delta < 0) {
+      return;
+    }
+    this.#clearConflict(productId);
+    this.model.update((m) => ({
+      ...m,
+      items: m.items
+        .map((line) => (lineKey(line.productId, line.selections) === key ? { ...line, quantity: line.quantity + delta } : line))
+        .filter((line) => line.quantity > 0),
+    }));
+    this.#pruneNotes();
+  }
+
+  /** Cierra las notas abiertas de líneas que ya no existen. */
+  #pruneNotes(): void {
+    const keys = new Set(this.model().items.map((l) => lineKey(l.productId, l.selections)));
+    this.openNotes.update((set) => new Set([...set].filter((k) => keys.has(k))));
   }
 
   protected setSearch(value: string): void {
@@ -326,9 +496,14 @@ export class OrderDialog implements OnInit {
       .filter((line) => line.quantity > 0)
       .map((line) => {
         const note = line.note.trim();
-        return note
-          ? { productId: line.productId, quantity: line.quantity, note }
-          : { productId: line.productId, quantity: line.quantity };
+        return {
+          productId: line.productId,
+          quantity: line.quantity,
+          ...(note ? { note } : {}),
+          ...(line.selections.length
+            ? { selections: line.selections.map((s) => ({ groupId: s.groupId, productId: s.productId })) }
+            : {}),
+        };
       });
     const note = m.note.trim();
     return {
@@ -401,19 +576,21 @@ export class OrderDialog implements OnInit {
       }),
     );
     const limit = reason ? 0 : available;
+    let remaining = limit;
     this.model.update((m) => ({
       ...m,
       items: m.items
-        .map((line) => (line.productId === productId ? { ...line, quantity: Math.min(line.quantity, limit) } : line))
+        .map((line) => {
+          if (line.productId !== productId) {
+            return line;
+          }
+          const quantity = Math.min(line.quantity, remaining);
+          remaining -= quantity;
+          return { ...line, quantity };
+        })
         .filter((line) => line.quantity > 0),
     }));
-    if (limit === 0) {
-      this.openNotes.update((set) => {
-        const next = new Set(set);
-        next.delete(productId);
-        return next;
-      });
-    }
+    this.#pruneNotes();
     this.conflicts.update((map) => new Map(map).set(productId, reason ? notOrderable(reason) : onlyAvailable(available)));
   }
 

@@ -53,7 +53,9 @@
           }
         </div>
 
-        <button type="button" class="btn small" data-testid="combo-component-remove" (click)="removeComponent(i)">
+        <button type="button" class="btn small" data-testid="combo-component-remove"
+          [attr.aria-label]="'Quitar componente ' + productLabel(line.productId().value(), '' + (i + 1))"
+          (click)="removeComponent(i)">
           Quitar componente
         </button>
       </div>
@@ -108,7 +110,9 @@
                 Disponible
               </label>
             </div>
-            <button type="button" class="btn small" data-testid="combo-option-remove" (click)="removeOption(gi, oi)">
+            <button type="button" class="btn small" data-testid="combo-option-remove"
+              [attr.aria-label]="'Quitar opción ' + productLabel(option.productId().value(), '' + (oi + 1)) + ' del grupo ' + (group.name().value().trim() || gi + 1)"
+              (click)="removeOption(gi, oi)">
               Quitar opción
             </button>
           </div>
@@ -118,7 +122,9 @@
         }
         <div class="combo-group-actions">
           <button type="button" class="btn small" data-testid="combo-option-add" (click)="addOption(gi)">Agregar opción</button>
-          <button type="button" class="btn small" data-testid="combo-group-remove" (click)="removeGroup(gi)">Quitar grupo</button>
+          <button type="button" class="btn small" data-testid="combo-group-remove"
+            [attr.aria-label]="'Quitar grupo ' + (group.name().value().trim() || gi + 1)"
+            (click)="removeGroup(gi)">Quitar grupo</button>
         </div>
       </fieldset>
     }

@@ -296,4 +296,16 @@ describe('ComboEditor', () => {
     expect(q('combo-save')).toBeNull();
     expect(q('combo-component-add')).toBeNull();
   });
+
+  it('P7 remove buttons carry an aria-label with the product, group and index', async () => {
+    await render({
+      components: [{ productId: 3, productName: 'Tabla de quesos', quantity: 1 }],
+      groups: [{ id: 1, name: 'Bebida', options: [{ productId: 4, productName: 'Cerveza', active: true }] }],
+    });
+    expect(q('combo-component-remove')!.getAttribute('aria-label')).toBe('Quitar componente Tabla de quesos');
+    expect(q('combo-option-remove')!.getAttribute('aria-label')).toBe('Quitar opción Cerveza del grupo Bebida');
+    expect(q('combo-group-remove')!.getAttribute('aria-label')).toBe('Quitar grupo Bebida');
+    click('combo-group-add');
+    expect(all('combo-group-remove')[1].getAttribute('aria-label')).toBe('Quitar grupo 2');
+  });
 });

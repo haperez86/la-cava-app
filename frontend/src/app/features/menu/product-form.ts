@@ -26,6 +26,7 @@ export const LOT_QUANTITY_INTEGER = 'La cantidad debe ser un número entero.';
 export const DUPLICATE_NAME_DETAIL = 'Ya existe un producto con ese nombre.';
 export const LOT_EXPIRY_PAST = 'El vencimiento no puede ser anterior a hoy.';
 export const PORTIONS_REQUIRED = 'Indica cuántas porciones salen de cada presentación (entero mayor que cero).';
+export const COMBO_NEEDS_SAVED_NO_STOCK = 'Guarda el producto sin control de existencias para configurar su composición.';
 export const RECIPE_BLOCKS_COMBO = 'Este producto tiene receta propia; quítala para configurarlo como combo.';
 export const COMBO_BLOCKS_RECIPE = 'Este producto es un combo con componentes; quita la composición para darle receta.';
 export const SHOTS_REQUIRED = 'Indica cuántos shots salen de cada presentación (entero mayor que cero).';
@@ -124,7 +125,11 @@ export class ProductForm implements OnInit {
   /** P7: receta y composición de combo son excluyentes; cada editor informa su estado. */
   protected readonly hasRecipe = signal(false);
   protected readonly comboConfigured = signal(false);
-  protected readonly comboDisabledReason = computed(() => (this.hasRecipe() ? RECIPE_BLOCKS_COMBO : ''));
+  protected readonly comboDisabledReason = computed(() => {
+    // El combo solo se configura si el producto GUARDADO ya no controla existencias.
+    if (this.product()?.tracksStock !== false) return COMBO_NEEDS_SAVED_NO_STOCK;
+    return this.hasRecipe() ? RECIPE_BLOCKS_COMBO : '';
+  });
   protected readonly recipeDisabledReason = computed(() => (this.comboConfigured() ? COMBO_BLOCKS_RECIPE : ''));
 
   /** Error de negocio (422) del backend, mostrado dentro del formulario sin cerrarlo. */

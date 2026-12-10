@@ -1,0 +1,95 @@
+// Selector de opciones de combos y líneas con selecciones del modal «Nuevo pedido» (P7).
+// Global para no exceder el presupuesto de estilos del componente.
+.combo-picker {
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px dashed var(--gold);
+  border-radius: 8px;
+  background: var(--cream);
+}
+
+.combo-includes {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.combo-group {
+  border: 0;
+  margin: 0 0 8px;
+  padding: 0;
+  min-width: 0;
+
+  legend {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 0 0 4px;
+  }
+}
+
+.combo-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+
+  input {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    accent-color: var(--green);
+  }
+
+  &.off {
+    color: var(--muted);
+  }
+}
+
+.combo-actions {
+  display: flex;
+  gap: 8px;
+
+  .btn {
+    flex: 1;
+    min-height: 44px;
+  }
+}
+
+.line-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.sel-line {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  min-width: 0;
+}
+
+.sel-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sel-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+// Selecciones de combo bajo un ítem en las vistas de pedidos del mesero y del detalle.
+.item-selection {
+  display: block;
+  padding-left: 10px;
+  color: var(--ink);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

@@ -89,6 +89,9 @@
             <td data-label="Productos">
               @for (item of order.items; track item.id) {
                 <small class="item">{{ item.quantity }} × {{ item.productName }}</small>
+                @for (selection of item.selections; track selection.productId) {
+                  <small class="item selection" data-testid="item-selection">{{ selection.groupName }}: {{ selection.productName }}</small>
+                }
               }
             </td>
             <td data-label="Total"><strong>{{ formatMoney(order.total) }}</strong></td>

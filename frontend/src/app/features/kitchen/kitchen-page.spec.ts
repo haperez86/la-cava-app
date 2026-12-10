@@ -229,3 +229,40 @@ describe('comandaHtml (LCV-HU-12)', () => {
     expect(html).toContain('Obs.: &lt;b&gt;sin hielo&lt;/b&gt;');
   });
 });
+
+const WITH_SELECTIONS: Order = order(8, 'PENDING', {
+  items: [
+    {
+      id: 80,
+      productId: 30,
+      productName: 'Combo Cerveza y Tapa',
+      unitPrice: 25000,
+      quantity: 2,
+      note: null,
+      subtotal: 50000,
+      selections: [{ groupName: 'Cerveza', productId: 41, productName: 'Club <Colombia>' }],
+    },
+  ],
+});
+
+describe('Selecciones de combos en preparación (P7)', () => {
+  it('CA4 the printed comanda lists each selection under its item, escaped, and the invoice ticket is untouched', () => {
+    const html = comandaHtml(WITH_SELECTIONS);
+    expect(html).toContain('Combo Cerveza y Tapa<br>+ Cerveza: <b>Club &lt;Colombia&gt;</b>');
+    // Sin selecciones la comanda queda como antes.
+    expect(comandaHtml(order(9, 'PENDING'))).not.toContain('<br>+ ');
+  });
+
+  it('CA4 the board shows the selections of each item in the comanda card', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(KitchenPage);
+    http.expectOne(KITCHEN_BOARD_URL).flush([WITH_SELECTIONS, order(3, 'READY')]);
+    await settle();
+    fixture.detectChanges();
+    const selections = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="comanda-item-selection"]'),
+    ).map((e) => e.textContent?.trim());
+    expect(selections).toEqual(['+ Cerveza: Club <Colombia>']);
+  });
+});

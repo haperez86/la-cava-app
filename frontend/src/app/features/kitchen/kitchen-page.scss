@@ -125,6 +125,14 @@
   }
 }
 
+.item-selection {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  padding-left: 12px;
+  overflow-wrap: anywhere;
+}
+
 .item-note {
   color: var(--busy);
   font-size: 12px;

@@ -175,6 +175,12 @@ tbody {
   font-size: 11px;
 }
 
+.item.selection {
+  display: block;
+  padding-left: 10px;
+  color: var(--ink);
+}
+
 @media (max-width: bp.$bp-mobile-max) {
   .empty-row,
   .empty-row .empty {

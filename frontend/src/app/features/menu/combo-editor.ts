@@ -142,6 +142,11 @@ export class ComboEditor implements OnInit {
     }
   }
 
+  /** Nombre del producto elegido (o su posición si aún no se elige), para etiquetas accesibles. */
+  protected productLabel(productId: string, fallback: string): string {
+    return this.options().find((o) => String(o.id) === productId)?.name ?? fallback;
+  }
+
   protected addComponent(): void {
     this.model.update((m) => ({ ...m, components: [...m.components, { productId: '', quantity: 1 }] }));
   }

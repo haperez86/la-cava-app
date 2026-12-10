@@ -79,6 +79,9 @@
               <div class="order-row">
                 <span>
                   <b>{{ item.quantity }} ×</b> {{ item.productName }}
+                  @for (selection of item.selections; track selection.productId) {
+                    <small class="item-selection" data-testid="item-selection">{{ selection.groupName }}: {{ selection.productName }}</small>
+                  }
                   @if (item.note) {
                     <small class="muted">Obs.: {{ item.note }}</small>
                   }

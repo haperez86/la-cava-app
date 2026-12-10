@@ -7,7 +7,9 @@ export function comandaHtml(order: Order): string {
   const lines = order.items
     .map(
       (item) =>
-        `<tr><td><b>${escapeHtml(item.quantity)}</b></td><td>${escapeHtml(item.productName)}${
+        `<tr><td><b>${escapeHtml(item.quantity)}</b></td><td>${escapeHtml(item.productName)}${(item.selections ?? [])
+          .map((s) => `<br>+ ${escapeHtml(s.groupName)}: <b>${escapeHtml(s.productName)}</b>`)
+          .join('')}${
           item.note ? `<br><span class="sm">» ${escapeHtml(item.note)}</span>` : ''
         }</td></tr>`,
     )

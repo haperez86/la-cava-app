@@ -289,3 +289,34 @@ describe('OrdersPage (LCV-HU-11)', () => {
     expect(root.querySelector('[data-testid="cancel-order"]')).toBeNull();
   });
 });
+
+describe('OrdersPage selections (P7)', () => {
+  it('CA4 the order detail shows the selections under each item', async () => {
+    TestBed.configureTestingModule({ imports: [OrdersPage], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(OrdersPage);
+    const withSelection = order(6, 'PENDING', {
+      items: [
+        {
+          id: 60,
+          productId: 30,
+          productName: 'Combo Cerveza y Tapa',
+          unitPrice: 25000,
+          quantity: 1,
+          note: null,
+          subtotal: 25000,
+          selections: [{ groupName: 'Cerveza', productId: 41, productName: 'Club Colombia' }],
+        },
+      ],
+    });
+    http.expectOne((r) => r.url === ORDERS_URL).flush(pageOf([withSelection]));
+    http.expectOne((r) => r.url === SUMMARY_URL).flush(SUMMARY);
+    await settle();
+    await fixture.whenStable();
+    const found = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="item-selection"]'),
+    ).map((e) => e.textContent?.trim());
+    expect(found).toEqual(['Cerveza: Club Colombia']);
+    http.verify();
+  });
+});
