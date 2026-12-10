@@ -35,7 +35,33 @@
       (input)="onSearch($any($event.target).value)"
     />
   </div>
+  <div class="field">
+    <label for="orders-from">Desde</label>
+    <input
+      id="orders-from"
+      type="date"
+      data-testid="orders-from"
+      [value]="from()"
+      [attr.aria-invalid]="rangeError() ? 'true' : null"
+      (change)="onFrom($any($event.target).value)"
+    />
+  </div>
+  <div class="field">
+    <label for="orders-to">Hasta</label>
+    <input
+      id="orders-to"
+      type="date"
+      data-testid="orders-to"
+      [value]="to()"
+      [attr.aria-invalid]="rangeError() ? 'true' : null"
+      (change)="onTo($any($event.target).value)"
+    />
+  </div>
+  <button type="button" class="btn" data-testid="orders-today" (click)="resetToToday()">Hoy</button>
 </div>
+@if (rangeError()) {
+  <p class="field-error range-error" role="alert" data-testid="orders-range-error">{{ rangeError() }}</p>
+}
 
 @if (loaded() && totalElements() === 0 && !q().trim() && status() === null) {
   <div class="card empty" data-testid="orders-empty">{{ emptyText }}</div>

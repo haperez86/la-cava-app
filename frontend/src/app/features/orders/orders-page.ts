@@ -1,8 +1,9 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { problemMessage } from '../../core/http/problem';
 import { refreshOnOrderChange, refreshOnReconnect } from '../../core/notifications/sse-client';
 import { ToastService } from '../../core/notifications/toast.service';
-import { formatBusinessDateTime } from '../../shared/dates/business-date';
+import { businessToday, formatBusinessDateTime } from '../../shared/dates/business-date';
+import { dateRangeError } from '../../shared/dates/date-range';
 import { DEFAULT_PAGE_SIZE, Pagination } from '../../shared/pagination/pagination';
 import { formatCop } from '../../shared/pipes/cop-currency.pipe';
 import { CancelOrderDialog } from './cancel-order-dialog';
@@ -17,7 +18,7 @@ import {
 } from './order.model';
 import { OrdersService } from './orders.service';
 
-export const ORDERS_EMPTY = 'Los pedidos creados aparecerán aquí.';
+export const ORDERS_EMPTY = 'No hay pedidos en el periodo seleccionado.';
 export const ORDERS_NO_MATCH = 'No hay pedidos con ese filtro.';
 export const ORDERS_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 /** Espera de la búsqueda por texto antes de pedir la lista (CA1). */
@@ -57,6 +58,10 @@ export class OrdersPage {
 
   protected readonly q = signal('');
   protected readonly status = signal<OrderStatusFilter>(null);
+  /** Rango Desde/Hasta ('AAAA-MM-DD', hora de Bogotá): al entrar muestra solo el día actual. */
+  protected readonly from = signal(businessToday());
+  protected readonly to = signal(businessToday());
+  protected readonly rangeError = computed(() => dateRangeError(this.from(), this.to()));
   protected readonly page = signal(0);
   protected readonly rows = signal<readonly Order[]>([]);
   protected readonly totalElements = signal(0);
@@ -98,6 +103,28 @@ export class OrdersPage {
     }, SEARCH_DEBOUNCE_MS);
   }
 
+  /** Cambiar Desde/Hasta vuelve a la primera página y recarga lista y contadores; un rango inválido no consulta. */
+  protected onFrom(value: string): void {
+    this.from.set(value);
+    this.#onRangeChange();
+  }
+
+  protected onTo(value: string): void {
+    this.to.set(value);
+    this.#onRangeChange();
+  }
+
+  protected resetToToday(): void {
+    this.from.set(businessToday());
+    this.to.set(businessToday());
+    this.#onRangeChange();
+  }
+
+  #onRangeChange(): void {
+    this.page.set(0);
+    void this.reload();
+  }
+
   protected onPage(page: number): void {
     this.page.set(page);
     void this.load();
@@ -133,6 +160,9 @@ export class OrdersPage {
   }
 
   protected async load(): Promise<void> {
+    if (this.rangeError()) {
+      return;
+    }
     const requestId = ++this.#requestId;
     this.loading.set(true);
     try {
@@ -141,6 +171,8 @@ export class OrdersPage {
         q: this.q(),
         page: this.page(),
         size: ORDERS_PAGE_SIZE,
+        from: this.from(),
+        to: this.to(),
       });
       if (requestId !== this.#requestId) {
         return;
@@ -166,8 +198,11 @@ export class OrdersPage {
   }
 
   protected async loadSummary(): Promise<void> {
+    if (this.rangeError()) {
+      return;
+    }
     try {
-      this.summary.set(await this.#orders.summary(this.q()));
+      this.summary.set(await this.#orders.summary(this.q(), { from: this.from(), to: this.to() }));
     } catch {
       // La lista ya informa el error de carga; los contadores conservan el último valor conocido.
     }

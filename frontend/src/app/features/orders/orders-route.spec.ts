@@ -34,7 +34,7 @@ describe('/pedidos route', () => {
     await harness.navigateByUrl('/pedidos');
     harness.detectChanges();
     http.expectOne((r) => r.url === ORDERS_URL).flush({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 });
-    http.expectOne(`${ORDERS_URL}/summary`).flush({ all: 0, PENDING: 0, IN_PREPARATION: 0, READY: 0, DELIVERED: 0, CLOSED: 0, CANCELLED: 0 });
+    http.expectOne((r) => r.url === `${ORDERS_URL}/summary`).flush({ all: 0, PENDING: 0, IN_PREPARATION: 0, READY: 0, DELIVERED: 0, CLOSED: 0, CANCELLED: 0 });
     await harness.fixture.whenStable();
     harness.detectChanges();
 

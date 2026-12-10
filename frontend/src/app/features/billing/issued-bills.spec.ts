@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { fakeSseClient } from '../../core/notifications/testing';
 import { ToastService } from '../../core/notifications/toast.service';
+import { businessToday, formatIsoDate } from '../../shared/dates/business-date';
 import { HtmlPrinter } from '../../core/print/print-html';
 import { NOT_ELECTRONIC_LEGEND, billHtml } from './bill-ticket';
 import { Bill, BillSummary } from './billing.model';
@@ -180,7 +181,17 @@ describe('IssuedBills (LCV-HU-18 CA3)', () => {
     fixture = TestBed.createComponent(IssuedBills);
     root = fixture.nativeElement as HTMLElement;
     await flush();
-    http.expectOne(BILLS_URL).flush(bills);
+    const request = http.expectOne((r) => r.url === BILLS_URL);
+    expect(request.request.params.get('from')).toBe(businessToday());
+    expect(request.request.params.get('to')).toBe(businessToday());
+    request.flush(bills);
+    await flush();
+  }
+
+  async function setDate(testId: string, value: string): Promise<void> {
+    const input = $(`[data-testid="${testId}"]`) as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('change'));
     await flush();
   }
 
@@ -245,6 +256,66 @@ describe('IssuedBills (LCV-HU-18 CA3)', () => {
     expect(rows[0].textContent).toContain('Mesa 3');
     expect(rows[1].textContent).toContain('Ana · Ticket 12');
     expect(rows[1].textContent).not.toContain('Mesa 0');
+  });
+
+  it('F1 2.2 on entry asks for from=to=today and the inputs show today', async () => {
+    await create([SUMMARY]);
+
+    expect(($('[data-testid="bills-from"]') as HTMLInputElement).value).toBe(businessToday());
+    expect(($('[data-testid="bills-to"]') as HTMLInputElement).value).toBe(businessToday());
+  });
+
+  it('F1 2.2 changing the range reloads with from/to, retitles the list and keeps the cards on today', async () => {
+    const emitted: number[] = [];
+    await create([SUMMARY]);
+    fixture.componentInstance.billsChange.subscribe((b) => emitted.push(b.length));
+
+    await setDate('bills-from', '2026-11-01');
+    const ranged = http.expectOne((r) => r.url === BILLS_URL);
+    expect(ranged.request.params.get('from')).toBe('2026-11-01');
+    expect(ranged.request.params.get('to')).toBe(businessToday());
+    ranged.flush([SUMMARY, { ...SUMMARY, number: 'LC-2026-00009' }]);
+    await flush();
+    expect(text('#issued-bills-title')).toBe(
+      `Facturas emitidas del 01/11/2026 al ${formatIsoDate(businessToday())}`,
+    );
+    expect(root.querySelectorAll('[data-testid="bill-row"]')).toHaveLength(2);
+
+    // El rango no es hoy: las tarjetas reciben las facturas de hoy (petición sin parámetros), no las del rango.
+    const todays = http.expectOne((r) => r.url === BILLS_URL);
+    expect(todays.request.params.keys()).toEqual([]);
+    todays.flush([SUMMARY]);
+    await flush();
+    expect(emitted).toEqual([1]);
+
+    await setDate('bills-to', '2026-11-01');
+    http.expectOne((r) => r.url === BILLS_URL && r.params.get('to') === '2026-11-01').flush([SUMMARY]);
+    await flush();
+    expect(text('#issued-bills-title')).toBe('Facturas emitidas el 01/11/2026');
+    http.expectOne((r) => r.url === BILLS_URL && !r.params.has('from')).flush([SUMMARY, SUMMARY]);
+    await flush();
+    expect(emitted).toEqual([1, 2]);
+  });
+
+  it('F1 2.2 an inverted or incomplete range shows the error and does not query; "Hoy" restores today', async () => {
+    await create([SUMMARY]);
+
+    await setDate('bills-from', '2999-01-01');
+    http.expectNone((r) => r.url === BILLS_URL);
+    expect(text('[data-testid="bills-range-error"]')).toBe('La fecha inicial no puede ser posterior a la final.');
+
+    await setDate('bills-to', '');
+    http.expectNone((r) => r.url === BILLS_URL);
+    expect(text('[data-testid="bills-range-error"]')).toBe('Indica la fecha inicial y la final.');
+
+    ($('[data-testid="bills-today"]') as HTMLButtonElement).click();
+    await flush();
+    const request = http.expectOne((r) => r.url === BILLS_URL);
+    expect(request.request.params.get('from')).toBe(businessToday());
+    request.flush([SUMMARY]);
+    await flush();
+    expect($('[data-testid="bills-range-error"]')).toBeNull();
+    expect(text('#issued-bills-title')).toBe('Facturas emitidas hoy');
   });
 
   it('CA3 shows the empty message when there are no bills today', async () => {

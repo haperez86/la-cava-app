@@ -1,8 +1,8 @@
 <div class="page-head">
   <div>
     <div class="eyebrow">Análisis</div>
-    <h2>Informes y cuentas del mes</h2>
-    <p class="muted">Ventas, productos más vendidos, cobros y saldos pendientes por periodo.</p>
+    <h2>Informes y cuentas</h2>
+    <p class="muted">Ventas, productos más vendidos, cobros y saldos pendientes. Por defecto, el día de hoy.</p>
   </div>
   <button
     type="button"
@@ -32,24 +32,33 @@
 <section class="card filters" aria-label="Periodo del informe">
   <div class="field">
     <label for="report-month">Mes del informe</label>
-    <input id="report-month" type="month" data-testid="report-month" [formField]="filterForm.month" />
+    <input
+      id="report-month"
+      type="month"
+      data-testid="report-month"
+      [formField]="filterForm.month"
+      (input)="clearRange()"
+    />
     @for (error of filterForm.month().errors(); track error.kind) {
       <span class="field-error" data-testid="month-error">{{ error.message }}</span>
     }
   </div>
   <div class="field">
-    <label for="report-from">Desde (opcional)</label>
+    <label for="report-from">Desde</label>
     <input id="report-from" type="date" data-testid="report-from" [formField]="filterForm.from" />
   </div>
   <div class="field">
-    <label for="report-to">Hasta (opcional)</label>
+    <label for="report-to">Hasta</label>
     <input id="report-to" type="date" data-testid="report-to" [formField]="filterForm.to" />
     @for (error of filterForm.to().errors(); track error.kind) {
       <span class="field-error" data-testid="range-error">{{ error.message }}</span>
     }
   </div>
+  @if (!isToday()) {
+    <button type="button" class="btn" data-testid="report-today" (click)="resetToToday()">Hoy</button>
+  }
   @if (hasRange()) {
-    <button type="button" class="btn" data-testid="clear-range" (click)="clearRange()">Quitar rango</button>
+    <button type="button" class="btn" data-testid="clear-range" (click)="clearRange()">Ver mes completo</button>
   }
 </section>
 

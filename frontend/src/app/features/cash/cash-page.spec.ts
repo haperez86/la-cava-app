@@ -80,7 +80,7 @@ describe('CashPage "Caja" (LCV-HU-33)', () => {
     http.expectOne(OPEN_ACCOUNTS_URL).flush(accounts);
     await settle();
     await fixture.whenStable();
-    http.expectOne(BILLS_URL).flush(bills);
+    http.expectOne((r) => r.url === BILLS_URL).flush(bills);
     await settle();
     await fixture.whenStable();
   }
@@ -120,6 +120,28 @@ describe('CashPage "Caja" (LCV-HU-33)', () => {
     expect(text('[data-testid="stat-receivable"]')).toContain('162.000');
     expect(text('[data-testid="stat-bills"]')).toBe('3');
     expect(text('[data-testid="stat-collected"]')).toContain('60.000');
+  });
+
+  it('F1 2.2 the cards Facturas hoy / Cobrado hoy keep showing today when another range is queried', async () => {
+    await create('CASHIER', SESSION, [], [bill('LC-2026-00001', 30000), bill('LC-2026-00002', 20000)]);
+    expect(text('[data-testid="stat-bills"]')).toBe('2');
+
+    const from = $('[data-testid="bills-from"]') as HTMLInputElement;
+    from.value = '2026-01-01';
+    from.dispatchEvent(new Event('change'));
+    await settle();
+    await fixture.whenStable();
+    const ranged = http.expectOne((r) => r.url === BILLS_URL && r.params.get('from') === '2026-01-01');
+    ranged.flush([bill('LC-OLD-1', 1000), bill('LC-OLD-2', 2000), bill('LC-OLD-3', 3000), bill('LC-OLD-4', 4000)]);
+    await settle();
+    await fixture.whenStable();
+    http.expectOne((r) => r.url === BILLS_URL && !r.params.has('from')).flush([bill('LC-2026-00001', 30000), bill('LC-2026-00002', 20000)]);
+    await settle();
+    await fixture.whenStable();
+
+    expect(root.querySelectorAll('app-issued-bills [data-testid="bill-row"]')).toHaveLength(4);
+    expect(text('[data-testid="stat-bills"]')).toBe('2');
+    expect(text('[data-testid="stat-collected"]')).toContain('50.000');
   });
 
   it('LCV-HU-37 CA4 lists customer tabs as "Nombre · Ticket N" and fixed tables as "Mesa N"', async () => {

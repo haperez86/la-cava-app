@@ -88,6 +88,15 @@ export interface OrderQuery {
   readonly q: string;
   readonly page: number;
   readonly size: number;
+  /** Rango inclusivo 'AAAA-MM-DD' en hora de Bogotá (el backend lo aplica); vacío o ausente = sin ese límite. */
+  readonly from?: string;
+  readonly to?: string;
+}
+
+/** Rango de fechas del listado y de los contadores de pedidos. */
+export interface OrderDateRange {
+  readonly from?: string;
+  readonly to?: string;
 }
 
 export interface CreateOrderItem {

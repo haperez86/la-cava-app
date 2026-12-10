@@ -3,10 +3,21 @@ import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Page } from '../../shared/http/page';
 import { IDEMPOTENCY_HEADER } from './idempotency-key';
-import { CreateOrderRequest, Order, OrderQuery, OrderSummary, Waiter } from './order.model';
+import { CreateOrderRequest, Order, OrderDateRange, OrderQuery, OrderSummary, Waiter } from './order.model';
 
 export const ORDERS_URL = '/api/v1/orders';
 export const WAITERS_URL = '/api/v1/users/waiters';
+
+function withRange(params: HttpParams, range: OrderDateRange): HttpParams {
+  let result = params;
+  if (range.from) {
+    result = result.set('from', range.from);
+  }
+  if (range.to) {
+    result = result.set('to', range.to);
+  }
+  return result;
+}
 
 /** Acceso a la API de pedidos (LCV-HU-10). */
 @Service()
@@ -28,15 +39,17 @@ export class OrdersService {
     if (query.q.trim()) {
       params = params.set('q', query.q.trim());
     }
+    params = withRange(params, query);
     return firstValueFrom(this.#http.get<Page<Order>>(ORDERS_URL, { params }));
   }
 
-  /** HU-11 CA1: contadores por estado con la misma búsqueda (ignoran el estado). */
-  summary(q: string): Promise<OrderSummary> {
+  /** HU-11 CA1: contadores por estado con la misma búsqueda y el mismo rango de fechas (ignoran el estado). */
+  summary(q: string, range: OrderDateRange = {}): Promise<OrderSummary> {
     let params = new HttpParams();
     if (q.trim()) {
       params = params.set('q', q.trim());
     }
+    params = withRange(params, range);
     return firstValueFrom(this.#http.get<OrderSummary>(`${ORDERS_URL}/summary`, { params }));
   }
 
