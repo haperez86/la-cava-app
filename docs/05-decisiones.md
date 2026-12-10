@@ -94,7 +94,7 @@ _(El agente registra aquí los cambios que sugiera, con su motivo. No se aplican
 | P4 | Además de `@PreAuthorize`, declarar en `SecurityConfig` las reglas por rol de las rutas de escritura (p. ej. `POST/PUT/PATCH /api/v1/products/**` → A), para que el 403 salga antes de validar el cuerpo. | Revisión de HU-02: hoy un rol sin permiso con un cuerpo inválido recibe 400 antes que 403 (Spring valida `@RequestBody` antes de `@PreAuthorize`). No filtra datos; es defensa en profundidad. |
 | P5 | **Diferido, fuera de esta entrega:** (a) vencimiento opcional de lotes con fecha centinela `9999-12-31` (sin migración; FEFO al final, nunca vencido ni por vencer, «Sin vencimiento» en API/UI/CSV) y (b) precio opcional en insumos con relajación de `ck_product_price` (`price >= 0 AND (price > 0 OR NOT sellable)`). Ambos están implementados y probados en la rama `backup/pre-simplificacion` (commit `51aece7`), sin publicar. | Pedido del dueño, 2026-12-03: limitar esta fase al alcance mínimo (insumos fuera del Menú y combos sin stock). (b) es lo único de V17 que tocaría una restricción de datos; (a) no requiere migración. |
 | P6 | **Recetas con descuento de ingredientes al crear el pedido.** Propuesta completa en la sección «P6» de abajo. **Estado: decisiones 1 a 6 resueltas; pendiente la aprobación final del dueño; no hay código, migración ni dato escrito.** | Pedido del dueño, 2026-12-05: al vender una preparación con receta, descontar sus ingredientes del inventario. Hoy lo impiden D10, D66, D70, D80 y D82 (solo en las cláusulas que dicen «sin recetas»). |
-| P7 | **Preparaciones reutilizables dentro de combos (anidamiento).** Propuesta completa en la sección «P7» de abajo. **Estado: propuesta revisada el 2026-12-10, pendiente de aprobación expresa del dueño; no hay código, migración ni dato escrito. Las decisiones vigentes (P6 punto 5, D82, `CLAUDE.md`) no se modifican.** | `docs/plan-ajustes-funcionales.md` §2.6 y §2.4 (Fase 2): la tabla mini de quesos debe venderse sola y asociarse a varios combos sin duplicar su definición. |
+| P7 | **Preparaciones reutilizables dentro de combos (anidamiento).** Propuesta completa en la sección «P7» de abajo. **Estado: aprobada por el dueño el 2026-12-10 (alternativa A); en implementación (Fase 2). `RecipeService` no cambia.** | `docs/plan-ajustes-funcionales.md` §2.6 y §2.4 (Fase 2): la tabla mini de quesos debe venderse sola y asociarse a varios combos sin duplicar su definición. |
 | P8 | **Inventario por porciones y shots (Fase 3 del plan).** Propuesta completa en la sección «P8» de abajo. **Estado: aprobada por el dueño el 2026-12-10 e implementada (V20); Fase 3 cerrada por el dueño el 2026-12-10 (commits `b09f7a2`, `c77cb8d`, `f8ee591`). Pendientes antes de producción en `docs/13`.** Salvaguarda adicional aprobada: la equivalencia (`portions_per_presentation`) y el tipo no pueden cambiarse con movimientos o existencias (422), también para shots. Conserva D71 y la alternativa A de P6. | `docs/plan-ajustes-funcionales.md` §2.7, §2.8 y §2.9. |
 
 ### P6 · Recetas con descuento de ingredientes al crear el pedido
@@ -186,7 +186,7 @@ Lo que el PDF deja sin resolver y bloquea una receta operativa:
 2. **Unidad y equivalencias:** alternativa A. El dueño define la unidad base de cada insumo; no se inventan unidades ni equivalencias. La plantilla con la columna «Unidad base» vacía está en `docs/12-insumos-recetario.md`.
 3. **Recetas de los productos:** alternativa B. Se implementa el mecanismo y las recetas se cargan de a una desde el editor, después de probarlas. Un producto sin receta configurada se sigue vendiendo como hoy, sin descontar. Solo descuentan las recetas configuradas por el dueño; no hay estado «validada» aparte: una receta existe cuando el dueño la guarda en el editor, y quitarla (lista vacía) la desactiva.
 4. **Stock insuficiente:** alternativa A. Se rechaza el pedido completo si falta stock de cualquier insumo configurado en la receta.
-5. **Sub-recetas:** alternativa A. Diferidas. Guacamole, chimichurri y melao de panela se manejan como insumos planos, con control manual de su preparación.
+5. **Sub-recetas:** alternativa A. Diferidas. Guacamole, chimichurri y melao de panela se manejan como insumos planos, con control manual de su preparación. _(Aclaración 2026-12-10, P7: las sub-recetas dentro de recetas siguen diferidas; la composición de combos con productos vendibles sí se admite, sin tocar `RecipeService`.)_
 6. **Roadmap:** alternativa A. Se registra como una fase nueva, **«Fase de Recetas y Descuento de Insumos»**, sin reutilizar numeraciones no documentadas.
 
 **12. Si se aprueba (trabajo posterior, no iniciado)**
@@ -196,7 +196,7 @@ Lo que el PDF deja sin resolver y bloquea una receta operativa:
 
 ### P7 · Preparaciones reutilizables y componentes de combos
 
-**Estado:** propuesta revisada (2026-12-10), pendiente de aprobación expresa del dueño. No hay código, migración ni dato escrito, y las decisiones vigentes (D82, P6, D33, D76, `CLAUDE.md`) no se modifican. Fuente de requisito: `docs/plan-ajustes-funcionales.md`, Fase 2, §2.4, §2.5 y §2.6. Se apoya en la Fase 3 ya cerrada (P8): los insumos de una tabla de quesos se cuentan en porciones enteras.
+**Estado:** **aprobada por el dueño el 2026-12-10 (alternativa A y las cinco decisiones del §12)**; en implementación en la rama `feat/lcv-ajustes-f2-combos`. `RecipeService` no se modifica y no se implementa un sistema general de sub-recetas. Aclaraciones registradas por la aprobación: P6.5 (sub-recetas en recetas siguen diferidas) y la nota de `CLAUDE.md` «Fuera de alcance». Fuente de requisito: `docs/plan-ajustes-funcionales.md`, Fase 2, §2.4, §2.5 y §2.6. Se apoya en la Fase 3 ya cerrada (P8): los insumos de una tabla de quesos se cuentan en porciones enteras.
 
 **1. Lo que ya se puede hacer hoy (sin cambiar nada)**
 - **La tabla mini de quesos como producto independiente:** un producto vendible con `tracks_stock = false` y receta plana (P6). Sus insumos (quesos, frutas, charcutería, frutos secos) son productos con `tracks_stock = true`, `sellable = false` y, tras P8, contados en porciones (ej. «Queso brie», 1 porción). Se carga desde el editor de recetas que ya existe.
@@ -265,7 +265,7 @@ Una preparación vendida sola y dentro de dos combos; selección de cerveza desc
 - D82 (exclusión combo/receta), D33 y D76 (el aplanado incluye componentes): ampliaciones, sin cambiar lo vigente.
 - `docs/01`, `02`, `03` y `04`: modelo de componentes, API de selecciones y backlog.
 
-**12. Decisiones que pido al dueño**
+**12. Decisiones del dueño (aprobadas el 2026-12-10: 1 = alternativa A; 2 a 5 = sí, tal como se formularon; además, la impresión de la selección en la factura queda fuera de esta fase y la validación de la exclusión se hace en backend con HTTP 422)**
 1. ¿Alternativa A, B o C?
 2. ¿Un combo con componentes u opciones no puede tener receta propia (y viceversa)?
 3. ¿Los componentes y opciones pueden ser solo productos vendibles (preparaciones y bebidas), sin insumos sueltos?

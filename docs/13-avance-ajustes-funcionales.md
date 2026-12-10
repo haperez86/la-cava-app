@@ -6,7 +6,7 @@ Referencia de alcance: `docs/plan-ajustes-funcionales.md`. Orden aprobado por el
 |---|---|
 | 1. Filtros por fechas | **Aprobada por el dueño (2026-12-10).** Requisitos 2.1, 2.2 y 2.3 cumplidos; referencia: commit `de0bb01` |
 | 3. Inventario por unidades, porciones y shots | **Aprobada por el dueño (2026-12-10).** §2.7 y §2.8 cerrados; §2.9 parcial hasta la Fase 2 (descuento de componentes de combos). Implementada y verificada. Commits `b09f7a2`, `c77cb8d`, `f8ee591` |
-| 2. Combos y componentes seleccionables | No iniciada. Depende de aprobar P7 en `docs/05-decisiones.md` |
+| 2. Combos y componentes seleccionables | P7 aprobada (2026-12-10, alternativa A). En implementación en `feat/lcv-ajustes-f2-combos`, en dos olas: (1) configuración de combos, (2) selección en el pedido, descuento y comanda |
 | 4. Carta de combos | No iniciada |
 | 5. Pruebas integrales | No iniciada |
 
