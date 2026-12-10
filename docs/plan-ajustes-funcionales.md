@@ -263,7 +263,7 @@ Este registro no modifica el alcance de las secciones anteriores. El detalle de 
 |---|---|---|---|
 | 1. Filtros por fechas | Aprobada (2026-12-10) | 2.1, 2.2, 2.3 y criterios comunes cumplidos | `de0bb01` |
 | 3. Inventario por unidades, porciones y shots | Aprobada (2026-12-10) | 2.7 y 2.8 cumplidos; 2.9 **parcial** (el descuento de componentes de combos depende de la Fase 2) | `b09f7a2`, `c77cb8d`, `f8ee591` |
-| 2. Combos | Pendiente; propuesta P7 en revisión | 2.4, 2.5, 2.6 | — |
+| 2. Combos | Aprobada (2026-12-10); validación manual local pendiente antes de la Fase 4 | 2.4, 2.5, 2.6 cumplidos; 2.9 cerrado | `752a421`, `9520219`, `1ab64de`, `b38dbaa`, `fd00570` |
 | 4. Carta de combos | Pendiente | — | — |
 | 5. Pruebas integrales | Pendiente | 2.10 a 2.13 | — |
 

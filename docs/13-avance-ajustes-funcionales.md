@@ -6,7 +6,7 @@ Referencia de alcance: `docs/plan-ajustes-funcionales.md`. Orden aprobado por el
 |---|---|
 | 1. Filtros por fechas | **Aprobada por el dueño (2026-12-10).** Requisitos 2.1, 2.2 y 2.3 cumplidos; referencia: commit `de0bb01` |
 | 3. Inventario por unidades, porciones y shots | **Aprobada por el dueño (2026-12-10).** §2.7 y §2.8 cerrados; §2.9 parcial hasta la Fase 2 (descuento de componentes de combos). Implementada y verificada. Commits `b09f7a2`, `c77cb8d`, `f8ee591` |
-| 2. Combos y componentes seleccionables | P7 aprobada (2026-12-10, alternativa A). Implementada y verificada en `feat/lcv-ajustes-f2-combos` (ola 1: configuración; ola 2: selección en el pedido, descuento y comanda); pendiente de revisión del dueño. Completa el §2.9 |
+| 2. Combos y componentes seleccionables | P7 aprobada (2026-12-10, alternativa A). Implementada y verificada en `feat/lcv-ajustes-f2-combos` (ola 1: configuración; ola 2: selección en el pedido, descuento y comanda); **aprobada por el dueño (2026-12-10)**; validación manual local pendiente antes de la Fase 4. Completa el §2.9 |
 | 4. Carta de combos | No iniciada |
 | 5. Pruebas integrales | No iniciada |
 
@@ -105,7 +105,7 @@ Creación y edición de combos, componentes fijos, grupos de opciones, selecció
 - Revisión adversarial de la ola 1 y de la ola 2 (puntos de alto riesgo: formato persistido y concurrencia): sin bloqueantes de código. El único bloqueante, la documentación (`02`, `03`, `05`), quedó resuelto.
 - **Corrección de cifras:** los agentes informaron 658 y 685 pruebas de backend sumando cifras a mano; el total leído de los informes de surefire es el de arriba. El 635 que se informó en la Fase 3 también pudo estar inflado por informes antiguos acumulados en `target/`. No hay pruebas eliminadas ni desactivadas (`@Disabled` = 0; ningún `@Test` quitado respecto de `HEAD`).
 
-### Decisiones tomadas durante la implementación (por confirmar por el dueño)
+### Decisiones tomadas durante la implementación (2a y 2b confirmadas por el dueño el 2026-12-10)
 - (2a) Pasar `sellable=false` a un producto que es componente u opción de un combo, o a un combo con composición, da 422. Desactivarlo (`setActive(false)`) sigue permitido.
 - (2b) Un componente fijo u opción elegida no pedible (inactivo, no vendible o fuera de temporada) rechaza el pedido completo con 422, sin pedido parcial. Mientras un componente esté retirado, el combo no se puede pedir.
 - Las escrituras de composición y de receta toman bloqueo pesimista de las filas de producto, ordenadas por id (carrera entre dos PUT cruzados cerrada y probada).
