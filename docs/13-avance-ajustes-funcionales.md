@@ -203,3 +203,15 @@ Devolución de existencias (cantidades por lote; los movimientos `ORDER_CANCEL_R
 | Poker | 4 | 8 | +1 | 9 | #13 |
 
 Los lotes 5 a 8 (misma cantidad inicial, sin uso) no cambiaron: la devolución fue a los lotes originales de la distribución FEFO, no a otros. La captura automática de «antes» falló por un nombre de campo equivocado en el script de verificación (`quantityAvailable`); por eso el «antes» es reconstruido y no medido.
+
+### Marca «requiere receta» (D83, V23)
+
+**Qué.** `product.requires_recipe` (boolean, default `false`, migración aditiva V23) con `CHECK` `NOT (requires_recipe AND tracks_stock)`. Se expone como `requiresRecipe` en alta, edición y respuesta de producto.
+
+**Por qué.** Evitar que se venda una preparación a la que el dueño aún no le configuró receta (el pedido no descontaría insumos), sin bloquear los productos sin control de existencias que legítimamente no tienen receta (D82). La marca la decide el dueño; no se infiere por `tracks_stock`, categoría, nombre ni existencia de receta.
+
+**Reglas.** Solo con `tracksStock=false` y nunca en un combo (422). Con la marca y sin líneas de receta, `POST /orders` responde 422 sin guardar ni consumir nada, para línea directa, componente fijo y opción elegida (las no elegidas no bloquean). `GET /combos/{id}/options` marca `orderable=false` la opción marcada sin receta. Borrar la receta sigue permitido; el producto deja de venderse hasta que tenga una de nuevo.
+
+**Pruebas.** `OrderRequiresRecipeIntegrationTest` (venta con receta, sin receta, receta eliminada, sin marca, opción elegida y no elegida, componente fijo, histórico con cancelación a los mismos lotes, `orderable`) y `ProductRequiresRecipeIntegrationTest` (V23 con default y CHECK, productos existentes en `false`, reglas de marcado, conservar el valor al editar, la receta no cambia la marca).
+
+**Límites.** No se marcó ningún producto existente ni se tocaron recetas, precios o composiciones. Marcar es una acción explícita del dueño (la pantalla de edición va en un encargo de frontend aparte). Configurar una composición sobre un producto ya marcado no está bloqueado por esta mejora: si ese producto se vende como línea y no tiene receta propia, no se vendería.

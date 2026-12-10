@@ -39,6 +39,7 @@ erDiagram
 | description | varchar(120) | |
 | icon | varchar(16) | emoji |
 | tracks_stock | boolean | `true` por defecto (V18). `false` = se vende sin lotes ni existencias y no aparece en Inventario (D82). |
+| requires_recipe | boolean NOT NULL | `false` por defecto (V23, D83). Marca explícita: el producto no se vende si no tiene al menos una línea de receta. `CHECK ck_product_requires_recipe_untracked`: `NOT (requires_recipe AND tracks_stock)` (solo con `tracks_stock = false`). No la fija ninguna regla: la decide el dueño |
 | sellable | boolean | `true` por defecto (V17). `false` = insumo solo de Inventario; no sale en Menú ni se puede pedir (D80) |
 | min_stock | integer NOT NULL, default 0 | `>= 0`. `0` = sin mínimo (sin alerta ni `LOW`); opcional y solo editable desde Inventario (D79) |
 | control_unit | varchar(30) | `UNIDAD` por defecto para productos existentes |
