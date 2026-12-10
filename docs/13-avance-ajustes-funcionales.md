@@ -5,7 +5,7 @@ Referencia de alcance: `docs/plan-ajustes-funcionales.md`. Orden aprobado por el
 | Fase | Estado |
 |---|---|
 | 1. Filtros por fechas | **Aprobada por el dueño (2026-12-10).** Requisitos 2.1, 2.2 y 2.3 cumplidos; referencia: commit `de0bb01` |
-| 3. Inventario por unidades, porciones y shots | Diseño P8 aprobado (2026-12-10). Implementada y verificada; pendiente de revisión del dueño. §2.9 queda parcial hasta la Fase 2 (selección en combos) |
+| 3. Inventario por unidades, porciones y shots | **Aprobada por el dueño (2026-12-10).** §2.7 y §2.8 cerrados; §2.9 parcial hasta la Fase 2 (descuento de componentes de combos). Implementada y verificada. Commits `b09f7a2`, `c77cb8d`, `f8ee591` |
 | 2. Combos y componentes seleccionables | No iniciada. Depende de aprobar P7 en `docs/05-decisiones.md` |
 | 4. Carta de combos | No iniciada |
 | 5. Pruebas integrales | No iniciada |
@@ -64,10 +64,19 @@ Entrada por presentaciones y por cantidad directa sin mezclar, consumo por porci
 - `ReceiveLotRequest.quantity` deja de ser `@NotNull`; el servicio valida que venga uno de los dos.
 - El componente `portion-figures` se conectó en `menu-page` porque la tabla de Inventario es `menu-page` en modo inventario y se alimenta de `/products`, no de `/inventory`.
 
-### Pendientes y observaciones (seguimiento)
+### Cierre y pendientes antes de producción
+Fase 3 aprobada por el dueño el 2026-12-10, con los resultados anteriores como satisfactorios. **Esta aprobación no autoriza ningún despliegue.**
+
+Pendientes antes de producción:
+- [ ] Probar la migración V20 sobre una copia de la base de datos de producción (D75).
+- [ ] Validación manual de la interfaz: listado de inventario, entrada de lotes y detalle de existencias.
+- [ ] Limitación documentada: el CSV de inventario (módulo `reports`) no incluye porciones ni presentaciones; no estaba en la superficie autorizada.
+- [ ] Pendientes menores de pruebas de la Fase 1 (ver su sección).
+
+Restricción vigente: con movimientos o existencias, la equivalencia y el tipo no pueden modificarse (422). Un procedimiento controlado y auditable para cambiarlos queda como trabajo futuro.
+
+### Otros pendientes y observaciones (seguimiento)
 - [ ] Combos con componentes fijos y seleccionables, y preparaciones reutilizables (Fase 2). Depende de aprobar P7.
-- [ ] El CSV de inventario (módulo `reports`) no incluye porciones ni presentaciones; no estaba en la superficie autorizada.
 - [ ] Procedimiento controlado y auditable para cambiar la equivalencia de un producto con historial (hoy se bloquea con 422).
 - [ ] Datos de ejemplo del perfil `local` sin insumos de porciones o shots (Definition of Done de `CLAUDE.md`); se propone cargarlos al preparar la Fase 4.
-- [ ] Los pendientes menores de la Fase 1 siguen abiertos.
 - Sin despliegue. La migración V20 no se ha ejecutado en producción; se prueba primero sobre una copia de la base (D75).

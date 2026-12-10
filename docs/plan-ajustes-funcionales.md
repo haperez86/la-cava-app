@@ -254,3 +254,17 @@ Una vez revisado y aprobado el diagnóstico, iniciar la implementación por fase
 El trabajo se considerará terminado cuando los tres filtros operativos funcionen con el día actual como vista inicial, los combos permitan seleccionar únicamente sus opciones configuradas, las preparaciones puedan reutilizarse individualmente y en combos, y el inventario descuente correctamente unidades, porciones y shots según lo vendido.
 
 El control de inventario de este alcance **no incluye costo por porción ni costo por shot**.
+
+## 7. Registro de avance
+
+Este registro no modifica el alcance de las secciones anteriores. El detalle de trazabilidad está en `docs/13-avance-ajustes-funcionales.md`.
+
+| Fase | Estado | Requisitos | Referencia |
+|---|---|---|---|
+| 1. Filtros por fechas | Aprobada (2026-12-10) | 2.1, 2.2, 2.3 y criterios comunes cumplidos | `de0bb01` |
+| 3. Inventario por unidades, porciones y shots | Aprobada (2026-12-10) | 2.7 y 2.8 cumplidos; 2.9 **parcial** (el descuento de componentes de combos depende de la Fase 2) | `b09f7a2`, `c77cb8d`, `f8ee591` |
+| 2. Combos | Pendiente; propuesta P7 en revisión | 2.4, 2.5, 2.6 | — |
+| 4. Carta de combos | Pendiente | — | — |
+| 5. Pruebas integrales | Pendiente | 2.10 a 2.13 | — |
+
+El orden de ejecución aprobado por el dueño es 1 → 3 → 2 → 4 → 5 (invierte las fases 2 y 3 de la tabla del §3, sin cambiar el alcance). Ningún despliegue está autorizado.
