@@ -89,12 +89,20 @@ describe('ProductForm', () => {
     fixture.detectChanges();
   }
 
-  /** The recipe editor (product without stock control) loads the ingredients and the recipe on init. */
-  async function flushRecipeEditor(productId: number): Promise<void> {
+  /** The recipe and combo editors (product without stock control) load their data on init. */
+  async function flushRecipeEditor(
+    productId: number,
+    recipeLines: unknown[] = [],
+    combo: { components: unknown[]; groups: unknown[] } = { components: [], groups: [] },
+  ): Promise<void> {
     http
       .expectOne((r) => r.url === PRODUCTS_URL && r.params.get('tracksStock') === 'true')
       .flush({ content: [], page: 0, size: 100, totalElements: 0, totalPages: 0 });
-    http.expectOne(`${PRODUCTS_URL}/${productId}/recipe`).flush({ productId, lines: [] });
+    http.expectOne(`${PRODUCTS_URL}/${productId}/recipe`).flush({ productId, lines: recipeLines });
+    http
+      .expectOne((r) => r.url === PRODUCTS_URL && r.params.get('sellable') === 'true')
+      .flush({ content: [], page: 0, size: 100, totalElements: 0, totalPages: 0 });
+    http.expectOne(`${PRODUCTS_URL}/${productId}/combo`).flush(combo);
     await settle();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -852,6 +860,55 @@ describe('ProductForm', () => {
     await flushRecipeEditor(7);
     expect(root.querySelector('[data-testid="recipe-editor"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="recipe-stock-note"]')).toBeNull();
+  });
+
+  describe('P7 combo composition', () => {
+    const RECIPE_LINE = { ingredientId: 3, ingredientName: 'Ron', unit: 'Ml', quantity: 60 };
+
+    it('P7 a product without stock control that exists shows both the recipe and the combo editor', async () => {
+      await render({ ...EXISTING, tracksStock: false });
+      await flushRecipeEditor(7);
+      expect(root.querySelector('[data-testid="recipe-editor"]')).not.toBeNull();
+      expect(root.querySelector('[data-testid="combo-editor"]')).not.toBeNull();
+      expect(root.querySelector('[data-testid="combo-disabled"]')).toBeNull();
+      expect(root.querySelector('[data-testid="recipe-disabled"]')).toBeNull();
+    });
+
+    it('P7 a product that controls stock shows no combo editor', async () => {
+      await render({ ...EXISTING, tracksStock: true });
+      expect(root.querySelector('[data-testid="combo-editor"]')).toBeNull();
+    });
+
+    it('P7 creating a product without stock control shows a note instead of the combo editor', async () => {
+      await render(null, undefined, true);
+      root.querySelector<HTMLInputElement>('[data-testid="tracks-stock-check"]')!.click();
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="combo-editor"]')).toBeNull();
+      expect(root.querySelector('[data-testid="combo-create-note"]')).not.toBeNull();
+    });
+
+    it('P7 a product with its own recipe disables the combo editor with the exclusion message', async () => {
+      await render({ ...EXISTING, tracksStock: false });
+      await flushRecipeEditor(7, [RECIPE_LINE]);
+      expect(root.querySelector('[data-testid="combo-disabled"]')!.textContent).toContain(
+        'Este producto tiene receta propia; quítala para configurarlo como combo.',
+      );
+      expect(root.querySelector('[data-testid="combo-save"]')).toBeNull();
+      expect(root.querySelector('[data-testid="recipe-disabled"]')).toBeNull();
+    });
+
+    it('P7 a configured combo (comboConfigured) disables the recipe editor with the exclusion message', async () => {
+      await render({ ...EXISTING, tracksStock: false, comboConfigured: true });
+      await flushRecipeEditor(7, [], {
+        components: [{ productId: 3, productName: 'Tabla', quantity: 1 }],
+        groups: [],
+      });
+      expect(root.querySelector('[data-testid="recipe-disabled"]')!.textContent).toContain(
+        'Este producto es un combo con componentes; quita la composición para darle receta.',
+      );
+      expect(root.querySelector('[data-testid="recipe-save"]')).toBeNull();
+      expect(root.querySelector('[data-testid="combo-disabled"]')).toBeNull();
+    });
   });
 
   describe('P8 portions and shots', () => {

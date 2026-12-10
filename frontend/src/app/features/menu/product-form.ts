@@ -17,6 +17,7 @@ import { businessToday } from '../../shared/dates/business-date';
 import { CONTROL_UNITS, DEFAULT_CONTROL_UNIT, PORTION_UNIT_LABELS, normalizeControlUnit } from './control-unit';
 import { Category, CreateProductRequest, PortionKind, Product, ProductRequest } from './product.model';
 import { ProductsService } from './products.service';
+import { ComboEditor } from './combo-editor';
 import { RecipeEditor } from './recipe-editor';
 
 export const SEASON_UNTIL_REQUIRED = 'Indica hasta qué fecha está disponible la temporada.';
@@ -25,6 +26,8 @@ export const LOT_QUANTITY_INTEGER = 'La cantidad debe ser un número entero.';
 export const DUPLICATE_NAME_DETAIL = 'Ya existe un producto con ese nombre.';
 export const LOT_EXPIRY_PAST = 'El vencimiento no puede ser anterior a hoy.';
 export const PORTIONS_REQUIRED = 'Indica cuántas porciones salen de cada presentación (entero mayor que cero).';
+export const RECIPE_BLOCKS_COMBO = 'Este producto tiene receta propia; quítala para configurarlo como combo.';
+export const COMBO_BLOCKS_RECIPE = 'Este producto es un combo con componentes; quita la composición para darle receta.';
 export const SHOTS_REQUIRED = 'Indica cuántos shots salen de cada presentación (entero mayor que cero).';
 
 /** Tipo de control del stock: unidades (como siempre), porciones o shots enteros (P8). */
@@ -92,7 +95,7 @@ const maxLengthMessage = (max: number) => `Máximo ${max} caracteres.`;
  */
 @Component({
   selector: 'app-product-form',
-  imports: [FormField, RecipeEditor],
+  imports: [FormField, RecipeEditor, ComboEditor],
   templateUrl: './product-form.html',
   styleUrl: './product-form.scss',
 })
@@ -117,6 +120,12 @@ export class ProductForm implements OnInit {
   protected readonly lotOpen = signal(false);
   /** Opciones canónicas más, si el producto trae una unidad desconocida (p. ej. «Copa»), esa misma para no perderla. */
   protected readonly controlUnits = signal<readonly string[]>(CONTROL_UNITS);
+
+  /** P7: receta y composición de combo son excluyentes; cada editor informa su estado. */
+  protected readonly hasRecipe = signal(false);
+  protected readonly comboConfigured = signal(false);
+  protected readonly comboDisabledReason = computed(() => (this.hasRecipe() ? RECIPE_BLOCKS_COMBO : ''));
+  protected readonly recipeDisabledReason = computed(() => (this.comboConfigured() ? COMBO_BLOCKS_RECIPE : ''));
 
   /** Error de negocio (422) del backend, mostrado dentro del formulario sin cerrarlo. */
   protected readonly serverError = signal('');
@@ -228,6 +237,7 @@ export class ProductForm implements OnInit {
         seasonUntil: product.seasonUntil ?? '',
       });
       this.seasonOpen.set(!!product.seasonName);
+      this.comboConfigured.set(product.comboConfigured === true);
     }
   }
 

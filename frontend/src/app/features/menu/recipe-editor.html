@@ -4,7 +4,9 @@
     Los ingredientes se descuentan del inventario al crear el pedido. Solo se usan insumos que controlan existencias.
   </p>
 
-  @if (loading()) {
+  @if (disabledReason(); as reason) {
+    <p class="recipe-empty" role="note" data-testid="recipe-disabled">{{ reason }}</p>
+  } @else if (loading()) {
     <p class="muted" data-testid="recipe-loading">Cargando receta…</p>
   } @else if (loadError()) {
     <p class="form-error" role="alert" data-testid="recipe-load-error">{{ loadError() }}</p>

@@ -24,6 +24,8 @@ export interface Product {
   /** P8: tipo de control por porciones; ambos campos de porciones vienen juntos o ninguno. */
   readonly portionKind?: PortionKind | null;
   readonly portionsPerPresentation?: number | null;
+  /** P7: el combo tiene componentes o grupos de opciones configurados (ausente = no). */
+  readonly comboConfigured?: boolean;
   readonly seasonName: string | null;
   /** 'YYYY-MM-DD' o null. */
   readonly seasonUntil: string | null;

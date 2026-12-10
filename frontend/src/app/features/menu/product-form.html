@@ -225,9 +225,19 @@
 
   @if (!model().tracksStock) {
     @if (editing()) {
-      <app-recipe-editor [productId]="product()!.id" />
+      <app-recipe-editor
+        [productId]="product()!.id"
+        [disabledReason]="recipeDisabledReason()"
+        (hasRecipe)="hasRecipe.set($event)"
+      />
+      <app-combo-editor
+        [productId]="product()!.id"
+        [disabledReason]="comboDisabledReason()"
+        (configured)="comboConfigured.set($event)"
+      />
     } @else {
       <p class="muted" data-testid="recipe-create-note">Guarda el producto para configurar su receta.</p>
+      <p class="muted" data-testid="combo-create-note">Guarda el producto para configurarlo como combo.</p>
     }
   } @else {
     <p class="muted" data-testid="recipe-stock-note">

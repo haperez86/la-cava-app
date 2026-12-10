@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormField, ValidationError, applyEach, form, submit, validate } from '@angular/forms/signals';
 import { problemMessage, problemOf } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
@@ -47,6 +47,10 @@ export class RecipeEditor implements OnInit {
   readonly #toast = inject(ToastService);
 
   readonly productId = input.required<number>();
+  /** Si no está vacío, el editor se muestra deshabilitado con este mensaje (p. ej. el producto es un combo). */
+  readonly disabledReason = input('');
+  /** Emite si el producto tiene receta tras cargar o guardar. */
+  readonly hasRecipe = output<boolean>();
 
   protected readonly loading = signal(true);
   protected readonly loadError = signal('');
@@ -87,6 +91,7 @@ export class RecipeEditor implements OnInit {
     try {
       const [recipe] = await Promise.all([this.#recipes.get(this.productId()), this.#loadIngredients()]);
       this.#apply(recipe);
+      this.hasRecipe.emit(!this.isEmpty());
     } catch (e) {
       this.loadError.set(problemMessage(e));
     } finally {
@@ -115,6 +120,7 @@ export class RecipeEditor implements OnInit {
       try {
         const lines = this.model().lines.map((l) => ({ ingredientId: Number(l.ingredientId), quantity: l.quantity }));
         this.#apply(await this.#recipes.save(this.productId(), lines));
+        this.hasRecipe.emit(!this.isEmpty());
         this.#toast.success(RECIPE_SAVED);
         return undefined;
       } catch (e) {
