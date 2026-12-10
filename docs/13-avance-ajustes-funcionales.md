@@ -124,3 +124,24 @@ Creación y edición de combos, componentes fijos, grupos de opciones, selecció
 - [ ] El diálogo de pedido cachea las opciones de un combo mientras está abierto; si el administrador las cambia, el backend responde 422 con mensaje claro.
 - [ ] La factura no muestra selecciones (fuera de alcance de esta fase).
 - Sin despliegue. Ninguna migración se ha ejecutado en producción.
+
+### Validación manual local de la Fase 2 (2026-12-10) – parte por API
+
+Entorno: base local `lacava` recreada (respaldo previo en `~/lacava-backup-antes-f2.dump`, no versionado), Flyway V1 a V22, backend en 8081, seeder del perfil `local`. Recorrido scriptado contra la API real (sin mocks); la parte visual queda para el dueño.
+
+| Paso del dueño | Resultado |
+|---|---|
+| 1-4 Configurar un combo con componente fijo y grupo «Cerveza» con dos cervezas | OK (`PUT /products/{id}/combo`; `GET /combos/{id}/options` devuelve componente y 2 opciones) |
+| 5 Pedido eligiendo opciones (Club ×2, Poker ×1 en líneas separadas) | OK (201) |
+| 6 Detalle del pedido | OK: cada línea trae su selección («Cerveza: Club Colombia») |
+| 7 Tablero de preparación | OK: las selecciones llegan en los datos de cocina |
+| 8 Descuentos | OK: 3 tapas → queso −6, jamón −3; Club −2, Poker −1 |
+| 9 Preparación que también se vende sola | OK: tapa sola → queso −2, jamón −1; combo con tabla + tapa ×2 (insumo compartido) → queso −10, jamón −2 |
+| 10 Cancelación | OK: devolución exacta (queso +6, jamón +3, Club +2, Poker +1); segunda cancelación 409; cancelar el combo de insumo compartido devuelve 10 de queso |
+| Extra | Idempotencia con la misma clave: un solo descuento. Sin selección o con opción de otro grupo: 422 en español. 2a: `sellable=false` en opción, componente o combo con composición: 422. 2b: componente desactivado rechaza el pedido sin descontar nada; al reactivarlo el combo vuelve a venderse |
+
+**No cubierto (requiere ojos humanos):** el selector del diálogo de pedido en el celular (390 px), la impresión de la comanda de 80 mm y la presentación visual del editor de combos.
+
+Observaciones:
+- El seeder `local` no crea mesas fijas (solo cuentas de cliente) y `docs/02-modelo-datos.md` (§ datos de ejemplo) cita cifras antiguas (11 productos, 12 mesas, 3 facturas; real: 8 productos, 9 cuentas, 5 facturas). Pendiente de corregir en la Fase 4, que ajusta los datos de ejemplo.
+- La base local quedó con datos de prueba: insumos «Queso manchego» y «Jamon serrano», «Tapa espanola», «Tabla mini de quesos», cervezas «Club Colombia» y «Poker», mesa 91, y los combos «Cerveza + Tapa española» y «Copa de vino + Tabla mini…» con composición de prueba. No es la configuración real de la carta (Fase 4).
