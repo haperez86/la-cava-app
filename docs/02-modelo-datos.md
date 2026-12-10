@@ -42,7 +42,9 @@ erDiagram
 | sellable | boolean | `true` por defecto (V17). `false` = insumo solo de Inventario; no sale en Menú ni se puede pedir (D80) |
 | min_stock | integer NOT NULL, default 0 | `>= 0`. `0` = sin mínimo (sin alerta ni `LOW`); opcional y solo editable desde Inventario (D79) |
 | control_unit | varchar(30) | `UNIDAD` por defecto para productos existentes |
-| purchase_presentation | varchar(80) | presentación comercial de compra |
+| purchase_presentation | varchar(80) | presentación comercial de compra; texto informativo (p. ej. «500 gr»), sin cálculos |
+| portion_kind | varchar(10) | nullable (V20, P8). `PORTION` o `SHOT`: el stock del producto se cuenta en porciones o shots enteros (D71). `NULL` = comportamiento de siempre. Al informarlo, `control_unit` pasa a «Porción» o «Shot». Solo con `tracks_stock = true` |
+| portions_per_presentation | integer | nullable (V20, P8). `> 0`: cuántas porciones o shots salen de una presentación, configurado a mano por el dueño. Ambos campos (`portion_kind` y este) vienen juntos o ninguno (CHECK). Las «presentaciones disponibles» se derivan (`floor(disponible / razón)`), no se guardan; no hay costo por porción ni por shot. Con movimientos o existencias no puede cambiarse ni quitarse (422) |
 | purchase_cost | numeric(14,2) | nullable; si se informa, `> 0` |
 | supplier | varchar(80) | nullable |
 | active | boolean | |
