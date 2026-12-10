@@ -49,6 +49,8 @@ export class RecipeEditor implements OnInit {
   readonly productId = input.required<number>();
   /** Si no está vacío, el editor se muestra deshabilitado con este mensaje (p. ej. el producto es un combo). */
   readonly disabledReason = input('');
+  /** El producto está marcado «Requiere receta»: cambia el aviso de receta vacía. */
+  readonly requiresRecipe = input(false);
   /** Emite si el producto tiene receta tras cargar o guardar. */
   readonly hasRecipe = output<boolean>();
 

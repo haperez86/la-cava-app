@@ -86,6 +86,23 @@ describe('RecipeEditor', () => {
     expect(all('recipe-line')).toHaveLength(0);
   });
 
+  it('S3 with requiresRecipe=true the empty notice says the product cannot be sold until configured', async () => {
+    fixture = TestBed.createComponent(RecipeEditor);
+    fixture.componentRef.setInput('productId', 9);
+    fixture.componentRef.setInput('requiresRecipe', true);
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === PRODUCTS_URL).flush({ content: [], page: 0, size: 100, totalElements: 0, totalPages: 1 });
+    http.expectOne(recipeUrl(9)).flush({ productId: 9, lines: [] });
+    await settle();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    root = fixture.nativeElement as HTMLElement;
+    expect(q('recipe-empty-required')!.textContent).toContain(
+      'Sin receta: este producto requiere receta y no se podrá vender hasta que la configures.',
+    );
+    expect(q('recipe-empty')).toBeNull();
+  });
+
   it('S3 adds a line, shows its read-only unit and saves with PUT { lines }', async () => {
     await render([]);
     await addLine('3', '60');

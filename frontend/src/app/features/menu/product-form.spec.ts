@@ -141,6 +141,7 @@ describe('ProductForm', () => {
       price: 38000,
       sellable: true,
       tracksStock: true,
+      requiresRecipe: false,
       controlUnit: 'Unidad',
       portionKind: null,
       portionsPerPresentation: null,
@@ -243,6 +244,7 @@ describe('ProductForm', () => {
       price: 24000,
       sellable: true,
       tracksStock: true,
+      requiresRecipe: false,
       controlUnit: 'Unidad',
       portionKind: null,
       portionsPerPresentation: null,
@@ -1069,6 +1071,122 @@ describe('ProductForm', () => {
       const button = root.querySelector<HTMLButtonElement>('[data-testid="save-product"]')!;
       expect(button.disabled).toBe(false);
       expect((root.querySelector('#pf-portions') as HTMLInputElement).value).toBe('10');
+    });
+  });
+
+  describe('requiresRecipe (marca «Requiere receta»)', () => {
+    const check = () => root.querySelector<HTMLInputElement>('[data-testid="requires-recipe-check"]');
+    const tracksStock = () => root.querySelector<HTMLInputElement>('[data-testid="tracks-stock-check"]')!;
+
+    it('S2 the checkbox is shown only when the product does not track stock and is not a combo', async () => {
+      await render({ ...EXISTING, tracksStock: false });
+      await flushRecipeEditor(7);
+      expect(check()).not.toBeNull();
+      expect(root.textContent).toContain(
+        'Si está marcada, el producto no se puede vender mientras no tenga una receta configurada.',
+      );
+      expect(root.textContent).toContain('Requiere receta (preparación)');
+    });
+
+    it('S2 the checkbox is hidden while the product tracks stock', async () => {
+      await render({ ...EXISTING, tracksStock: true });
+      expect(check()).toBeNull();
+    });
+
+    it('S2 the checkbox is hidden for a combo (isCombo)', async () => {
+      await render({ ...EXISTING, tracksStock: false, isCombo: true });
+      await flushRecipeEditor(7);
+      expect(check()).toBeNull();
+      await save();
+      const req = http.expectOne(`${PRODUCTS_URL}/7`);
+      expect(req.request.body.requiresRecipe).toBe(false);
+      req.flush({ ...EXISTING, tracksStock: false });
+      await settle();
+    });
+
+    it('S2 the checkbox is hidden for a combo (comboConfigured)', async () => {
+      await render({ ...EXISTING, tracksStock: false, comboConfigured: true });
+      await flushRecipeEditor(7, [], {
+        components: [{ productId: 3, productName: 'Tabla', quantity: 1 }],
+        groups: [],
+      });
+      expect(check()).toBeNull();
+    });
+
+    it('S2 creating: unchecked by default and the POST carries requiresRecipe=false; checking it sends true', async () => {
+      await render();
+      expect(check()).toBeNull(); // tracksStock=true por defecto
+      fillRequired();
+      tracksStock().click();
+      fixture.detectChanges();
+      expect(check()!.checked).toBe(false);
+      await save();
+      let req = http.expectOne(PRODUCTS_URL);
+      expect(req.request.body.requiresRecipe).toBe(false);
+      req.flush({ ...EXISTING, id: 9, tracksStock: false }, { status: 201, statusText: 'Created' });
+      await settle();
+
+      fixture.destroy();
+      await render();
+      fillRequired();
+      tracksStock().click();
+      fixture.detectChanges();
+      check()!.click();
+      fixture.detectChanges();
+      await save();
+      req = http.expectOne(PRODUCTS_URL);
+      expect(req.request.body).toMatchObject({ tracksStock: false, requiresRecipe: true });
+      req.flush({ ...EXISTING, id: 9, tracksStock: false, requiresRecipe: true }, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('S2 editing: loads the product value and resends it', async () => {
+      await render({ ...EXISTING, tracksStock: false, requiresRecipe: true });
+      await flushRecipeEditor(7);
+      expect(check()!.checked).toBe(true);
+      await save();
+      const req = http.expectOne(`${PRODUCTS_URL}/7`);
+      expect(req.request.body.requiresRecipe).toBe(true);
+      req.flush({ ...EXISTING, tracksStock: false, requiresRecipe: true });
+      await settle();
+    });
+
+    it('S2 editing: turning stock control on unchecks the mark and sends requiresRecipe=false', async () => {
+      await render({ ...EXISTING, tracksStock: false, requiresRecipe: true });
+      await flushRecipeEditor(7);
+      tracksStock().click();
+      fixture.detectChanges();
+      expect(check()).toBeNull();
+      tracksStock().click();
+      fixture.detectChanges();
+      await flushRecipeEditor(7); // the editors are created again
+      expect(check()!.checked).toBe(false);
+      tracksStock().click();
+      fixture.detectChanges();
+      await save();
+      const req = http.expectOne(`${PRODUCTS_URL}/7`);
+      expect(req.request.body).toMatchObject({ tracksStock: true, requiresRecipe: false });
+      req.flush({ ...EXISTING, tracksStock: true });
+      await settle();
+    });
+
+    it('S2 it is never checked automatically (name, category or an existing recipe)', async () => {
+      await render({ ...EXISTING, name: 'Hamburguesa', categoryName: 'Comidas', tracksStock: false });
+      await flushRecipeEditor(7, [{ ingredientId: 3, ingredientName: 'Pan', unit: 'Unidad', quantity: 1 }]);
+      expect(check()!.checked).toBe(false);
+      await save();
+      const req = http.expectOne(`${PRODUCTS_URL}/7`);
+      expect(req.request.body.requiresRecipe).toBe(false);
+      req.flush({ ...EXISTING, tracksStock: false });
+      await settle();
+    });
+
+    it('S3 the recipe editor receives the mark and shows the «requires recipe» notice', async () => {
+      await render({ ...EXISTING, tracksStock: false, requiresRecipe: true });
+      await flushRecipeEditor(7);
+      expect(root.querySelector('[data-testid="recipe-empty-required"]')!.textContent).toContain(
+        'Sin receta: este producto requiere receta y no se podrá vender hasta que la configures.',
+      );
     });
   });
 });

@@ -28,6 +28,8 @@ export interface Product {
   readonly comboConfigured?: boolean;
   /** La categoría del producto es «Combos» (ausente = no). */
   readonly isCombo?: boolean;
+  /** No se puede vender mientras no tenga receta; solo con tracksStock=false (ausente = false). */
+  readonly requiresRecipe?: boolean;
   readonly seasonName: string | null;
   /** 'YYYY-MM-DD' o null. */
   readonly seasonUntil: string | null;
@@ -72,6 +74,8 @@ export interface ProductRequest {
   readonly seasonUntil: string | null;
   readonly sellable?: boolean;
   readonly tracksStock?: boolean;
+  /** Ausente/null = el backend conserva el valor guardado. */
+  readonly requiresRecipe?: boolean;
   /** P8: con tipo informado el backend fija la unidad de control («Porción»/«Shot»). */
   readonly portionKind?: PortionKind | null;
   readonly portionsPerPresentation?: number | null;

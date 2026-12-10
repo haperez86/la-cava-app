@@ -29,9 +29,12 @@
           >
             <option value="">Selecciona un producto</option>
             @for (option of options(); track option.id) {
-              <option [value]="option.id">{{ option.name }}</option>
+              <option [value]="option.id">{{ optionText(option) }}</option>
             }
           </select>
+          @if (unavailableLabel(line.productId().value()); as stateLabel) {
+            <span class="combo-member-state" data-testid="combo-member-state">{{ stateLabel }}</span>
+          }
           @if (line.productId().touched() && line.productId().errors().length) {
             <p class="field-error" data-testid="combo-error-component-product">{{ line.productId().errors()[0].message }}</p>
           }
@@ -92,9 +95,12 @@
               >
                 <option value="">Selecciona un producto</option>
                 @for (candidate of options(); track candidate.id) {
-                  <option [value]="candidate.id">{{ candidate.name }}</option>
+                  <option [value]="candidate.id">{{ optionText(candidate) }}</option>
                 }
               </select>
+              @if (unavailableLabel(option.productId().value()); as stateLabel) {
+                <span class="combo-member-state" data-testid="combo-member-state">{{ stateLabel }}</span>
+              }
               @if (option.productId().touched() && option.productId().errors().length) {
                 <p class="field-error" data-testid="combo-error-option-product">{{ option.productId().errors()[0].message }}</p>
               }

@@ -320,6 +320,85 @@ describe('ComboEditor', () => {
     click('combo-group-add');
     expect(all('combo-group-remove')[1].getAttribute('aria-label')).toBe('Quitar grupo 2');
   });
+
+  describe('S1 marca de productos no disponibles hoy', () => {
+    const STATES = [
+      { id: 3, name: 'Tabla de quesos', sellable: true, state: 'INACTIVE' },
+      { id: 4, name: 'Cerveza', sellable: true, state: 'OUT_OF_SEASON' },
+      { id: 5, name: 'Vino', sellable: true, state: 'ON_MENU' },
+      { id: 7, name: 'Ron', sellable: true, state: 'OUT_OF_STOCK' },
+      { id: 10, name: 'Antiguo', sellable: true, state: 'INACTIVE', isCombo: true },
+    ];
+    const optionTexts = (select: HTMLSelectElement) => Array.from(select.options).map((o) => o.textContent!.trim());
+
+    it('S2-1 an inactive product shows «Inactivo» in its option and in its chosen row', async () => {
+      await render({ components: [{ productId: 3, productName: 'Tabla de quesos', quantity: 1 }], groups: [] }, STATES);
+      expect(optionTexts(q<HTMLSelectElement>('combo-component-product')!)).toContain('Tabla de quesos · Inactivo');
+      expect(q('combo-member-state')!.textContent!.trim()).toBe('Inactivo');
+    });
+
+    it('S2-2 an out-of-season product shows «Fuera de temporada» in option and row (also for group options)', async () => {
+      await render(
+        { components: [], groups: [{ id: 1, name: 'Bebida', options: [{ productId: 4, productName: 'Cerveza', active: true }] }] },
+        STATES,
+      );
+      expect(optionTexts(q<HTMLSelectElement>('combo-option-product')!)).toContain('Cerveza · Fuera de temporada');
+      expect(q('combo-member-state')!.textContent!.trim()).toBe('Fuera de temporada');
+    });
+
+    it('S2-3 ON_MENU and OUT_OF_STOCK products carry no mark', async () => {
+      await render(
+        {
+          components: [
+            { productId: 5, productName: 'Vino', quantity: 1 },
+            { productId: 7, productName: 'Ron', quantity: 1 },
+          ],
+          groups: [],
+        },
+        STATES,
+      );
+      expect(all('combo-member-state')).toHaveLength(0);
+      const texts = optionTexts(q<HTMLSelectElement>('combo-component-product')!);
+      expect(texts).toContain('Vino');
+      expect(texts).toContain('Ron');
+    });
+
+    it('S2-4 a configured member that is not a candidate keeps its mark; an id outside the list has none', async () => {
+      await render(
+        {
+          components: [
+            { productId: 10, productName: 'Antiguo', quantity: 1 },
+            { productId: 99, productName: 'Desconocido', quantity: 1 },
+          ],
+          groups: [],
+        },
+        STATES,
+      );
+      const lines = all('combo-component');
+      expect(lines[0].querySelector('[data-testid="combo-member-state"]')!.textContent!.trim()).toBe('Inactivo');
+      expect(lines[1].querySelector('[data-testid="combo-member-state"]')).toBeNull();
+    });
+
+    it('S2-5 a composition with an inactive member can still be saved with the same payload', async () => {
+      await render({ components: [{ productId: 3, productName: 'Tabla de quesos', quantity: 2 }], groups: [] }, STATES);
+      const put = save()!;
+      expect(put.request.body).toEqual({ components: [{ productId: 3, quantity: 2 }], groups: [] });
+    });
+
+    it('S2-6 the option «Disponible» checkbox keeps its meaning and is not affected by the mark', async () => {
+      await render(
+        {
+          components: [],
+          groups: [{ id: 1, name: 'Bebida', options: [{ productId: 3, productName: 'Tabla de quesos', active: false }] }],
+        },
+        STATES,
+      );
+      expect(q('combo-member-state')!.textContent!.trim()).toBe('Inactivo');
+      const check = q<HTMLInputElement>('combo-option-active')!;
+      expect(check.checked).toBe(false);
+      expect(check.closest('label')!.textContent).toContain('Disponible');
+    });
+  });
 });
 
 describe('Candidatos del editor de combos (F2-UI)', () => {

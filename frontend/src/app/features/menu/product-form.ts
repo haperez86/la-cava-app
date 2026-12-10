@@ -43,6 +43,8 @@ interface ProductFormModel {
   sellable: boolean;
   /** Inventario controla su existencia; desmarcado = combo que se vende sin stock. */
   tracksStock: boolean;
+  /** Sin receta configurada el producto no se puede vender; solo con tracksStock=false y sin ser combo. */
+  requiresRecipe: boolean;
   controlUnit: string;
   /** 'UNIT' = unidad de control libre; 'PORTION'/'SHOT' = stock en porciones o shots enteros. */
   controlMode: ControlMode;
@@ -66,6 +68,7 @@ const EMPTY_MODEL: ProductFormModel = {
   price: 0,
   sellable: true,
   tracksStock: true,
+  requiresRecipe: false,
   controlUnit: DEFAULT_CONTROL_UNIT,
   controlMode: 'UNIT',
   portionsPerPresentation: null,
@@ -131,6 +134,10 @@ export class ProductForm implements OnInit {
     return this.hasRecipe() ? RECIPE_BLOCKS_COMBO : '';
   });
   protected readonly recipeDisabledReason = computed(() => (this.comboConfigured() ? COMBO_BLOCKS_RECIPE : ''));
+  /** «Requiere receta» solo aplica a productos simples que no controlan existencias (no combos). */
+  protected readonly canRequireRecipe = computed(
+    () => !this.model().tracksStock && !this.product()?.isCombo && !this.comboConfigured(),
+  );
 
   /** Error de negocio (422) del backend, mostrado dentro del formulario sin cerrarlo. */
   protected readonly serverError = signal('');
@@ -229,6 +236,7 @@ export class ProductForm implements OnInit {
         price: product.price,
         sellable: product.sellable !== false,
         tracksStock: product.tracksStock !== false,
+        requiresRecipe: product.requiresRecipe === true,
         controlUnit,
         controlMode: product.portionKind ?? 'UNIT',
         portionsPerPresentation: product.portionKind ? (product.portionsPerPresentation ?? null) : null,
@@ -244,6 +252,11 @@ export class ProductForm implements OnInit {
       this.seasonOpen.set(!!product.seasonName);
       this.comboConfigured.set(product.comboConfigured === true);
     }
+  }
+
+  /** Al activar el control de existencias, «Requiere receta» deja de aplicar y se desmarca. */
+  protected onTracksStockChange(checked: boolean): void {
+    if (checked) this.model.update((m) => ({ ...m, requiresRecipe: false }));
   }
 
   /** Al elegir porciones/shots la unidad la fija el backend; al volver a unidades se restablece la predeterminada. */
@@ -310,6 +323,7 @@ export class ProductForm implements OnInit {
       price: m.price,
       sellable: m.sellable,
       tracksStock: m.tracksStock,
+      requiresRecipe: this.canRequireRecipe() && m.requiresRecipe,
       controlUnit: portionKind ? PORTION_UNIT_LABELS[portionKind] : normalizeControlUnit(m.controlUnit),
       portionKind,
       portionsPerPresentation: portionKind ? m.portionsPerPresentation : null,
@@ -374,6 +388,7 @@ export class ProductForm implements OnInit {
       price: f.price,
       sellable: f.sellable,
       tracksStock: f.tracksStock,
+      requiresRecipe: f.requiresRecipe,
       controlUnit: f.controlUnit,
       portionKind: f.controlMode,
       portionsPerPresentation: f.portionsPerPresentation,

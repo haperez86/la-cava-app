@@ -135,11 +135,35 @@
 
     <div class="field full field-check">
       <label for="pf-tracks-stock">
-        <input id="pf-tracks-stock" type="checkbox" data-testid="tracks-stock-check" [formField]="productForm.tracksStock" />
+        <input
+          id="pf-tracks-stock"
+          type="checkbox"
+          data-testid="tracks-stock-check"
+          [formField]="productForm.tracksStock"
+          (change)="onTracksStockChange($any($event.target).checked)"
+        />
         Controla existencias en Inventario
       </label>
       <p class="muted">Desmárcala para combos y productos que se venden sin stock.</p>
     </div>
+
+    @if (canRequireRecipe()) {
+      <div class="field full field-check">
+        <label for="pf-requires-recipe">
+          <input
+            id="pf-requires-recipe"
+            type="checkbox"
+            data-testid="requires-recipe-check"
+            aria-describedby="pf-requires-recipe-help"
+            [formField]="productForm.requiresRecipe"
+          />
+          Requiere receta (preparación)
+        </label>
+        <p class="muted" id="pf-requires-recipe-help">
+          Si está marcada, el producto no se puede vender mientras no tenga una receta configurada.
+        </p>
+      </div>
+    }
 
     <div class="field">
       <label for="pf-price">Precio (COP) *</label>
@@ -228,6 +252,7 @@
       <app-recipe-editor
         [productId]="product()!.id"
         [disabledReason]="recipeDisabledReason()"
+        [requiresRecipe]="model().requiresRecipe"
         (hasRecipe)="hasRecipe.set($event)"
       />
       <app-combo-editor

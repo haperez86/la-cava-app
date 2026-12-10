@@ -12,7 +12,13 @@
     <p class="form-error" role="alert" data-testid="recipe-load-error">{{ loadError() }}</p>
   } @else {
     @if (isEmpty()) {
-      <p class="recipe-empty" data-testid="recipe-empty">Sin receta: este producto se vende sin descontar ingredientes.</p>
+      @if (requiresRecipe()) {
+        <p class="recipe-empty" data-testid="recipe-empty-required">
+          Sin receta: este producto requiere receta y no se podrá vender hasta que la configures.
+        </p>
+      } @else {
+        <p class="recipe-empty" data-testid="recipe-empty">Sin receta: este producto se vende sin descontar ingredientes.</p>
+      }
     }
 
     @for (line of recipeForm.lines; track $index; let i = $index) {

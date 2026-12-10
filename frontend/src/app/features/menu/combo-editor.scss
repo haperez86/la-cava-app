@@ -51,6 +51,20 @@
   }
 }
 
+// Marca de producto configurado que hoy no está disponible (texto + tokens de la pill «cancelado/vencido»).
+.combo-member-state {
+  justify-self: start;
+  display: inline-flex;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 10px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
 // «Disponible»: casilla y etiqueta en línea (igual que .field-check de los demás formularios).
 .field-check {
   label {

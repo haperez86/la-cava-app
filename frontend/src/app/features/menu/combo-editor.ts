@@ -5,7 +5,7 @@ import { problemMessage, problemOf } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { Combo } from './combo.model';
 import { ComboService } from './combo.service';
-import { Product } from './product.model';
+import { Product, ProductState } from './product.model';
 import { ProductsService } from './products.service';
 
 export const COMBO_EMPTY_NOTICE = 'Sin composición: este producto no es un combo.';
@@ -45,6 +45,12 @@ interface ProductOption {
 }
 
 const PAGE_SIZE = 100;
+
+/** Estados que se marcan como «no disponible hoy»; los demás no llevan marca. */
+const UNAVAILABLE_LABELS: Partial<Record<ProductState, string>> = {
+  INACTIVE: 'Inactivo',
+  OUT_OF_SEASON: 'Fuera de temporada',
+};
 
 /**
  * Producto elegible como componente u opción: vendible, distinto del combo que se edita y que no sea un combo.
@@ -137,6 +143,8 @@ export class ComboEditor implements OnInit {
     for (const option of [...this.#extraOptions(), ...this.candidates()]) known.set(option.id, option);
     return [...known.values()].filter((option) => option.id !== this.productId());
   });
+  /** Estado (calculado por el servidor) de TODOS los productos del listado, no solo de los candidatos. */
+  readonly #states = signal<ReadonlyMap<number, ProductState>>(new Map());
   protected readonly isEmpty = computed(() => {
     const m = this.model();
     return m.components.length === 0 && m.groups.length === 0;
@@ -157,6 +165,18 @@ export class ComboEditor implements OnInit {
   /** Nombre del producto elegido (o su posición si aún no se elige), para etiquetas accesibles. */
   protected productLabel(productId: string, fallback: string): string {
     return this.options().find((o) => String(o.id) === productId)?.name ?? fallback;
+  }
+
+  /** Texto de «no disponible hoy» del producto (valor del <select>), o '' si no lleva marca. */
+  protected unavailableLabel(productId: string | number): string {
+    const state = this.#states().get(Number(productId));
+    return state ? (UNAVAILABLE_LABELS[state] ?? '') : '';
+  }
+
+  /** Texto de una opción del selector, con el sufijo de estado si aplica. */
+  protected optionText(option: ProductOption): string {
+    const label = this.unavailableLabel(option.id);
+    return label ? `${option.name} · ${label}` : option.name;
   }
 
   protected addComponent(): void {
@@ -224,16 +244,19 @@ export class ComboEditor implements OnInit {
 
   async #loadCandidates(): Promise<void> {
     const all: ProductOption[] = [];
+    const states = new Map<number, ProductState>();
     let page = 0;
     let totalPages = 1;
     while (page < totalPages) {
       const result = await this.#products.list({ q: '', categoryId: null, sellable: true, page, size: PAGE_SIZE });
       for (const p of result.content) {
+        if (p.state) states.set(p.id, p.state);
         if (isComboMemberCandidate(p, this.productId())) all.push({ id: p.id, name: p.name });
       }
       totalPages = result.totalPages;
       page += 1;
     }
+    this.#states.set(states);
     this.candidates.set(all);
   }
 
