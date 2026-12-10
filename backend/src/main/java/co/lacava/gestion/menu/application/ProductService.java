@@ -5,7 +5,9 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -43,6 +45,21 @@ public class ProductService {
     public static final String INGREDIENT_IN_RECIPE = "Este producto es insumo de una receta: quítalo de las recetas "
             + "antes de desactivar el control de existencias.";
     public static final String PURCHASE_COST_INVALID = "El costo de compra debe ser mayor que 0.";
+    public static final String PORTION = "PORTION";
+    public static final String SHOT = "SHOT";
+    public static final String PORTION_UNIT = "Porción";
+    public static final String SHOT_UNIT = "Shot";
+    public static final String PORTION_KIND_INVALID = "El tipo debe ser PORTION (porción) o SHOT (shot).";
+    public static final String PORTIONS_INVALID = "Las porciones por presentación deben ser un entero mayor que 0.";
+    public static final String PORTIONS_BOTH_OR_NONE =
+            "Indica el tipo (porción o shot) y las porciones por presentación, o ninguno de los dos.";
+    public static final String PORTIONS_NEED_STOCK =
+            "Las porciones y los shots solo aplican a productos que controlan existencias.";
+    public static final String PORTIONS_CONVERT_BLOCKED = "Este producto ya tiene existencias, movimientos o recetas "
+            + "asociadas: no se puede convertir directamente a porciones o shots. Crea un producto nuevo o deja el "
+            + "actual sin existencias, movimientos ni recetas.";
+    public static final String PORTIONS_CHANGE_BLOCKED = "Este producto ya tiene existencias o movimientos: no se "
+            + "puede cambiar ni quitar el tipo (porción o shot) ni las porciones por presentación.";
 
     /** Campos por los que se puede ordenar el listado; se desempata siempre por id. */
     private static final Set<String> SORTABLE = Set.of("name", "price", "minStock", "createdAt");
@@ -144,6 +161,7 @@ public class ProductService {
         if (products.existsByNameIgnoreCase(name)) {
             throw BusinessException.conflict(DUPLICATE_NAME);
         }
+        requirePortionsAllowed(data, data.tracksStock() == null || data.tracksStock());
         Product product = new Product(clock.instant());
         apply(product, data, false);
         product = products.save(product);
@@ -155,6 +173,9 @@ public class ProductService {
 
     @Transactional
     public ProductView update(long id, ProductData data) {
+        // Bloquea la fila del producto antes de leerla: el chequeo de historial y el cambio de porciones (P8) ven
+        // el mismo estado que las entradas y ventas concurrentes, que toman el mismo bloqueo.
+        InventoryService.StockFootprint footprint = inventory.lockFootprint(id);
         Product product = find(id);
         List<FieldError> errors = validate(data);
         if (!errors.isEmpty()) {
@@ -163,6 +184,9 @@ public class ProductService {
         if (products.existsByNameIgnoreCaseAndIdNot(data.name().trim(), id)) {
             throw BusinessException.conflict(DUPLICATE_NAME);
         }
+        boolean tracksStock = data.tracksStock() == null ? product.isTracksStock() : data.tracksStock();
+        requirePortionsAllowed(data, tracksStock);
+        guardPortionChange(product, data, footprint);
         apply(product, data, true);
         if (product.isTracksStock() && recipeLines.existsByProductId(id)) {
             throw BusinessException.rule(RecipeService.TRACKS_STOCK_WITH_RECIPE);
@@ -198,7 +222,53 @@ public class ProductService {
         if (data.purchaseCost() != null && data.purchaseCost().signum() <= 0) {
             errors.add(new FieldError("purchaseCost", PURCHASE_COST_INVALID));
         }
+        String kind = portionKind(data);
+        if (kind != null && !PORTION.equals(kind) && !SHOT.equals(kind)) {
+            errors.add(new FieldError("portionKind", PORTION_KIND_INVALID));
+        }
+        if (data.portionsPerPresentation() != null && data.portionsPerPresentation() <= 0) {
+            errors.add(new FieldError("portionsPerPresentation", PORTIONS_INVALID));
+        }
+        if ((kind == null) != (data.portionsPerPresentation() == null)) {
+            errors.add(new FieldError(kind == null ? "portionKind" : "portionsPerPresentation", PORTIONS_BOTH_OR_NONE));
+        }
         return errors;
+    }
+
+    /** Porciones y shots solo existen en productos que controlan existencias (422). */
+    private static void requirePortionsAllowed(ProductData data, boolean tracksStock) {
+        if (portionKind(data) != null && !tracksStock) {
+            throw BusinessException.rule(PORTIONS_NEED_STOCK);
+        }
+    }
+
+    /**
+     * Protege la interpretación del stock (P8): convertir a porciones/shots un producto con stock, movimientos o
+     * recetas, o cambiar/quitar el tipo o la razón de uno que ya tiene historial, es 422. Reenviar los mismos valores
+     * no es un cambio.
+     */
+    private void guardPortionChange(Product product, ProductData data, InventoryService.StockFootprint footprint) {
+        String oldKind = product.getPortionKind();
+        Integer oldPerPresentation = product.getPortionsPerPresentation();
+        boolean unchanged = Objects.equals(oldKind, portionKind(data))
+                && Objects.equals(oldPerPresentation, data.portionsPerPresentation());
+        if (unchanged) {
+            return;
+        }
+        if (oldKind == null) {
+            long id = product.getId();
+            if (footprint.hasStockOnHand() || footprint.hasMovements() || recipeLines.existsByProductId(id)
+                    || recipeLines.existsByIngredientId(id)) {
+                throw BusinessException.rule(PORTIONS_CONVERT_BLOCKED);
+            }
+        } else if (footprint.hasStockOnHand() || footprint.hasMovements()) {
+            throw BusinessException.rule(PORTIONS_CHANGE_BLOCKED);
+        }
+    }
+
+    private static String portionKind(ProductData data) {
+        String kind = trimToNull(data.portionKind());
+        return kind == null ? null : kind.toUpperCase(Locale.ROOT);
     }
 
     private void apply(Product product, ProductData data, boolean existing) {
@@ -217,11 +287,17 @@ public class ProductService {
         boolean tracksStock = data.tracksStock() == null ? !existing || product.isTracksStock() : data.tracksStock();
         int minStock = data.minStock() != null ? data.minStock() : existing ? product.getMinStock() : 0;
         boolean sellable = data.sellable() == null ? !existing || product.isSellable() : data.sellable();
+        String kind = portionKind(data);
+        if (kind != null) {
+            controlUnit = PORTION.equals(kind) ? PORTION_UNIT : SHOT_UNIT;
+        } else if (controlUnit == null && existing && isPortionUnit(product.getControlUnit())) {
+            controlUnit = "UNIDAD"; // se quitaron las porciones: la unidad ya no es «Porción» ni «Shot»
+        }
         product.update(data.name().trim(), category, data.price().setScale(2, RoundingMode.UNNECESSARY),
                 trimToNull(data.description()), trimToNull(data.icon()), minStock,
                 controlUnit == null ? existing ? product.getControlUnit() : "UNIDAD" : controlUnit, presentation,
                 purchaseCost, supplier, seasonName, seasonName == null ? null : data.seasonUntil(), sellable, tracksStock,
-                clock.instant());
+                kind, kind == null ? null : data.portionsPerPresentation(), clock.instant());
     }
 
     private static Pageable withSafeSort(Pageable pageable) {
@@ -238,6 +314,10 @@ public class ProductService {
         }
         orders.add(Sort.Order.asc("id"));
         return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(orders));
+    }
+
+    private static boolean isPortionUnit(String unit) {
+        return PORTION_UNIT.equals(unit) || SHOT_UNIT.equals(unit);
     }
 
     private static String trimToNull(String value) {

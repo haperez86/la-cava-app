@@ -9,4 +9,6 @@ public interface StockMovementRepository
         extends JpaRepository<StockMovement, Long>, JpaSpecificationExecutor<StockMovement> {
 
     boolean existsByOutputTypeId(Long outputTypeId);
+
+    boolean existsByProductId(Long productId);
 }

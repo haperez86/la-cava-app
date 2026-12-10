@@ -27,6 +27,8 @@ public record ProductResponse(
         boolean active,
         boolean sellable,
         boolean tracksStock,
+        String portionKind,
+        Integer portionsPerPresentation,
         String seasonName,
         LocalDate seasonUntil,
         int available,
@@ -38,7 +40,7 @@ public record ProductResponse(
         return new ProductResponse(view.id(), view.name(), view.categoryId(), view.categoryName(), view.price(),
                 view.description(), view.icon(), view.minStock(), view.controlUnit(), view.purchasePresentation(),
                 view.purchaseCost(), view.supplier(), view.active(), view.sellable(), view.tracksStock(),
-                view.seasonName(), view.seasonUntil(),
+                view.portionKind(), view.portionsPerPresentation(), view.seasonName(), view.seasonUntil(),
                 view.available(), view.state(), view.orderable(), view.blockReason());
     }
 }

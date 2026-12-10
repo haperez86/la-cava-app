@@ -65,6 +65,14 @@ public class Product {
     @Column(name = "tracks_stock", nullable = false)
     private boolean tracksStock = true;
 
+    /** PORTION o SHOT: el stock se cuenta en porciones o shots enteros (P8); nulo = comportamiento habitual. */
+    @Column(name = "portion_kind", length = 10)
+    private String portionKind;
+
+    /** Porciones o shots que salen de cada presentación de compra; presente si y solo si hay {@code portionKind}. */
+    @Column(name = "portions_per_presentation")
+    private Integer portionsPerPresentation;
+
     @Column(name = "season_name", length = 40)
     private String seasonName;
 
@@ -89,7 +97,9 @@ public class Product {
     public void update(String name, Category category, BigDecimal price, String description, String icon,
             int minStock, String controlUnit, String purchasePresentation, BigDecimal purchaseCost, String supplier,
             String seasonName, LocalDate seasonUntil, boolean sellable, boolean tracksStock,
-            Instant now) {
+            String portionKind, Integer portionsPerPresentation, Instant now) {
+        this.portionKind = portionKind;
+        this.portionsPerPresentation = portionsPerPresentation;
         this.sellable = sellable;
         this.tracksStock = tracksStock;
         this.name = name;
@@ -166,6 +176,14 @@ public class Product {
 
     public boolean isTracksStock() {
         return tracksStock;
+    }
+
+    public String getPortionKind() {
+        return portionKind;
+    }
+
+    public Integer getPortionsPerPresentation() {
+        return portionsPerPresentation;
     }
 
     public String getSeasonName() {

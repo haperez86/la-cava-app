@@ -22,6 +22,8 @@ public record ProductView(
         boolean active,
         boolean sellable,
         boolean tracksStock,
+        String portionKind,
+        Integer portionsPerPresentation,
         String seasonName,
         LocalDate seasonUntil,
         int available,
@@ -39,7 +41,8 @@ public record ProductView(
                 product.getCategory().getName(), product.getPrice(), product.getDescription(), product.getIcon(),
                 product.getMinStock(), product.getControlUnit(), product.getPurchasePresentation(),
                 product.getPurchaseCost(), product.getSupplier(), product.isActive(), product.isSellable(),
-                product.isTracksStock(), product.getSeasonName(),
+                product.isTracksStock(), product.getPortionKind(), product.getPortionsPerPresentation(),
+                product.getSeasonName(),
                 product.getSeasonUntil(), product.isTracksStock() ? available : 0, state, state.orderable(), state.blockReason());
     }
 
@@ -48,6 +51,6 @@ public record ProductView(
             String description, String icon, int minStock, boolean active, String seasonName,
             LocalDate seasonUntil, int available, ProductState state, boolean orderable, String blockReason) {
         this(id, name, categoryId, categoryName, price, description, icon, minStock, "UNIDAD", null, null, null,
-                active, true, true, seasonName, seasonUntil, available, state, orderable, blockReason);
+                active, true, true, null, null, seasonName, seasonUntil, available, state, orderable, blockReason);
     }
 }

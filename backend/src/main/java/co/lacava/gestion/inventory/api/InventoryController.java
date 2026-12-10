@@ -95,10 +95,12 @@ class InventoryController {
     @PostMapping("/inventory/lots")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Registra la entrada de un lote y su movimiento LOT_IN; sin temporada toma la del producto")
+    @Operation(summary = "Registra la entrada de un lote y su movimiento LOT_IN; sin temporada toma la del producto; "
+            + "indica quantity (porciones, shots o unidades) o presentations (× porciones por presentación), no ambas")
     LotResponse receiveLot(@Valid @RequestBody ReceiveLotRequest request, @AuthenticationPrincipal Jwt jwt) {
-        return LotResponse.from(inventory.receiveLot(request.productId(), request.quantity(), request.expiresOn(),
-                request.seasonName(), request.reason(), CurrentUser.id(jwt)));
+        return LotResponse.from(inventory.receiveLot(request.productId(), request.quantity(),
+                request.presentations(), request.expiresOn(), request.seasonName(), request.reason(),
+                CurrentUser.id(jwt)));
     }
 
     @PostMapping("/inventory/adjustments")
