@@ -34,13 +34,15 @@ public record ProductResponse(
         int available,
         ProductState state,
         boolean orderable,
-        String blockReason) {
+        String blockReason,
+        boolean comboConfigured) {
 
     static ProductResponse from(ProductView view) {
         return new ProductResponse(view.id(), view.name(), view.categoryId(), view.categoryName(), view.price(),
                 view.description(), view.icon(), view.minStock(), view.controlUnit(), view.purchasePresentation(),
                 view.purchaseCost(), view.supplier(), view.active(), view.sellable(), view.tracksStock(),
                 view.portionKind(), view.portionsPerPresentation(), view.seasonName(), view.seasonUntil(),
-                view.available(), view.state(), view.orderable(), view.blockReason());
+                view.available(), view.state(), view.orderable(), view.blockReason(),
+                view.comboConfigured());
     }
 }

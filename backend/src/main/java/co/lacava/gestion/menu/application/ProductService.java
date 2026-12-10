@@ -66,12 +66,14 @@ public class ProductService {
 
     private final ProductRepository products;
     private final RecipeLineRepository recipeLines;
+    private final ComboService combos;
     private final CategoryService categories;
     private final InventoryService inventory;
     private final Clock clock;
 
     public ProductService(ProductRepository products, CategoryService categories, InventoryService inventory,
-            Clock clock, RecipeLineRepository recipeLines) {
+            Clock clock, RecipeLineRepository recipeLines, ComboService combos) {
+        this.combos = combos;
         this.products = products;
         this.recipeLines = recipeLines;
         this.categories = categories;
@@ -117,7 +119,9 @@ public class ProductService {
         }
         Page<Product> page = products.findAll(spec, withSafeSort(pageable));
         Map<Long, Integer> available = inventory.availableByProduct(page.map(Product::getId).getContent());
-        return page.map(p -> ProductView.of(p, available.getOrDefault(p.getId(), 0), today));
+        Set<Long> configured = combos.configuredAmong(page.map(Product::getId).getContent());
+        return page.map(p -> ProductView.of(p, available.getOrDefault(p.getId(), 0), today,
+                configured.contains(p.getId())));
     }
 
     @Transactional(readOnly = true)
@@ -191,6 +195,9 @@ public class ProductService {
         if (product.isTracksStock() && recipeLines.existsByProductId(id)) {
             throw BusinessException.rule(RecipeService.TRACKS_STOCK_WITH_RECIPE);
         }
+        if (product.isTracksStock() && combos.hasComposition(id)) {
+            throw BusinessException.rule(ComboService.TRACKS_STOCK_WITH_COMBO);
+        }
         if (!product.isTracksStock() && recipeLines.existsByIngredientId(id)) {
             throw BusinessException.rule(INGREDIENT_IN_RECIPE);
         }
@@ -210,7 +217,8 @@ public class ProductService {
     }
 
     private ProductView view(Product product) {
-        return ProductView.of(product, inventory.available(product.getId()), inventory.today());
+        return ProductView.of(product, inventory.available(product.getId()), inventory.today(),
+                combos.hasComposition(product.getId()));
     }
 
     /** Reglas entre campos que Bean Validation no expresa (CA2). */
