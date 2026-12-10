@@ -31,7 +31,8 @@ public record ProductView(
         boolean orderable,
         String blockReason,
         boolean comboConfigured,
-        boolean isCombo) {
+        boolean isCombo,
+        boolean requiresRecipe) {
 
     static ProductView of(Product product, int available, LocalDate today) {
         return of(product, available, today, false);
@@ -50,7 +51,7 @@ public record ProductView(
                 product.isTracksStock(), product.getPortionKind(), product.getPortionsPerPresentation(),
                 product.getSeasonName(),
                 product.getSeasonUntil(), product.isTracksStock() ? available : 0, state, state.orderable(), state.blockReason(),
-                comboConfigured, co.lacava.gestion.menu.domain.ComboCategory.isCombo(product));
+                comboConfigured, co.lacava.gestion.menu.domain.ComboCategory.isCombo(product), product.isRequiresRecipe());
     }
 
     /** Compatibility constructor for existing internal tests and seed fixtures. */
@@ -59,6 +60,6 @@ public record ProductView(
             LocalDate seasonUntil, int available, ProductState state, boolean orderable, String blockReason) {
         this(id, name, categoryId, categoryName, price, description, icon, minStock, "UNIDAD", null, null, null,
                 active, true, true, null, null, seasonName, seasonUntil, available, state, orderable, blockReason, false,
-                co.lacava.gestion.menu.domain.ComboCategory.matches(categoryName));
+                co.lacava.gestion.menu.domain.ComboCategory.matches(categoryName), false);
     }
 }

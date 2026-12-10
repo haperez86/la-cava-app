@@ -73,6 +73,10 @@ public class Product {
     @Column(name = "portions_per_presentation")
     private Integer portionsPerPresentation;
 
+    /** Marca explícita (D83): no se vende sin al menos una línea de receta. Solo con {@code tracksStock = false}. */
+    @Column(name = "requires_recipe", nullable = false)
+    private boolean requiresRecipe;
+
     @Column(name = "season_name", length = 40)
     private String seasonName;
 
@@ -97,7 +101,8 @@ public class Product {
     public void update(String name, Category category, BigDecimal price, String description, String icon,
             int minStock, String controlUnit, String purchasePresentation, BigDecimal purchaseCost, String supplier,
             String seasonName, LocalDate seasonUntil, boolean sellable, boolean tracksStock,
-            String portionKind, Integer portionsPerPresentation, Instant now) {
+            String portionKind, Integer portionsPerPresentation, boolean requiresRecipe, Instant now) {
+        this.requiresRecipe = requiresRecipe;
         this.portionKind = portionKind;
         this.portionsPerPresentation = portionsPerPresentation;
         this.sellable = sellable;
@@ -176,6 +181,10 @@ public class Product {
 
     public boolean isTracksStock() {
         return tracksStock;
+    }
+
+    public boolean isRequiresRecipe() {
+        return requiresRecipe;
     }
 
     public String getPortionKind() {

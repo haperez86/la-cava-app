@@ -59,12 +59,13 @@ final class ProductRequests {
             Boolean tracksStock,
             @Size(max = 10, message = PORTION_KIND_SIZE) String portionKind,
             @Positive(message = PORTIONS_POSITIVE) Integer portionsPerPresentation,
-            @Valid InitialLotRequest initialLot) {
+            @Valid InitialLotRequest initialLot,
+            Boolean requiresRecipe) {
 
         ProductData data() {
             return new ProductData(name, categoryId, price, description, icon, minStock, controlUnit,
                     purchasePresentation, purchaseCost, supplier, seasonName, seasonUntil, sellable, tracksStock,
-                    portionKind, portionsPerPresentation);
+                    portionKind, portionsPerPresentation, requiresRecipe);
         }
 
         InitialLot lot() {
@@ -91,12 +92,13 @@ final class ProductRequests {
             Boolean sellable,
             Boolean tracksStock,
             @Size(max = 10, message = PORTION_KIND_SIZE) String portionKind,
-            @Positive(message = PORTIONS_POSITIVE) Integer portionsPerPresentation) {
+            @Positive(message = PORTIONS_POSITIVE) Integer portionsPerPresentation,
+            Boolean requiresRecipe) {
 
         ProductData data() {
             return new ProductData(name, categoryId, price, description, icon, minStock, controlUnit,
                     purchasePresentation, purchaseCost, supplier, seasonName, seasonUntil, sellable, tracksStock,
-                    portionKind, portionsPerPresentation);
+                    portionKind, portionsPerPresentation, requiresRecipe);
         }
     }
 

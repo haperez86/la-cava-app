@@ -263,6 +263,9 @@ public class ComboService {
         Map<Long, Product> byId = byId(ids);
         Map<Long, Integer> available = inventory.availableByProduct(ids);
         java.time.LocalDate today = inventory.today();
+        // D83: una opción marcada «requiere receta» y sin líneas de receta no se puede pedir.
+        Set<Long> withRecipe = new HashSet<>();
+        recipeLines.findByProductIdInOrderByIdAsc(ids).forEach(l -> withRecipe.add(l.getProductId()));
         List<ComponentView> componentViews = composition.components().stream()
                 .map(c -> new ComponentView(c.productId(), byId.get(c.productId()).getName(), c.quantity())).toList();
         List<OrderGroupView> groupViews = composition.groups().stream()
@@ -272,7 +275,8 @@ public class ComboService {
                             ? ProductState.of(p.isActive(), p.getSeasonUntil(), today,
                                     p.isTracksStock() ? available.getOrDefault(id, 0) : 1)
                             : ProductState.NOT_SOLD;
-                    return new OrderOptionView(id, p.getName(), state.orderable());
+                    return new OrderOptionView(id, p.getName(),
+                            state.orderable() && !(p.isRequiresRecipe() && !withRecipe.contains(id)));
                 }).toList())).toList();
         return new OrderOptionsView(comboId, combo.getName(), componentViews, groupViews);
     }

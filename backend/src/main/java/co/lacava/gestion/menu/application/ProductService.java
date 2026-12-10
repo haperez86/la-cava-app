@@ -62,6 +62,11 @@ public class ProductService {
     public static final String PORTIONS_CHANGE_BLOCKED = "Este producto ya tiene existencias o movimientos: no se "
             + "puede cambiar ni quitar el tipo (porción o shot) ni las porciones por presentación.";
 
+    public static final String REQUIRES_RECIPE_TRACKS_STOCK = "La marca «requiere receta» solo aplica a productos "
+            + "sin control de existencias: quita el control de existencias o la marca.";
+    public static final String REQUIRES_RECIPE_COMBO = "Un combo no puede marcarse como «requiere receta»: se vende "
+            + "por sus componentes.";
+
     /** Campos por los que se puede ordenar el listado; se desempata siempre por id. */
     private static final Set<String> SORTABLE = Set.of("name", "price", "minStock", "createdAt");
 
@@ -169,6 +174,7 @@ public class ProductService {
         requirePortionsAllowed(data, data.tracksStock() == null || data.tracksStock());
         Product product = new Product(clock.instant());
         apply(product, data, false);
+        requireRecipeMarkAllowed(product, false);
         product = products.save(product);
         if (withLot) {
             inventory.receiveInitialLot(product.getId(), initialLot.quantity(), initialLot.expiresOn(), userId);
@@ -206,6 +212,7 @@ public class ProductService {
         if (!sameCategory && ComboCategory.isCombo(product) && combos.isMember(id)) {
             throw BusinessException.rule(ComboService.MEMBER_CANNOT_BE_COMBO);
         }
+        requireRecipeMarkAllowed(product, true);
         if (product.isTracksStock() && recipeLines.existsByProductId(id)) {
             throw BusinessException.rule(RecipeService.TRACKS_STOCK_WITH_RECIPE);
         }
@@ -296,6 +303,19 @@ public class ProductService {
         }
     }
 
+    /** D83: la marca «requiere receta» solo en productos sin control de existencias y que no sean combos (422). */
+    private void requireRecipeMarkAllowed(Product product, boolean existing) {
+        if (!product.isRequiresRecipe()) {
+            return;
+        }
+        if (product.isTracksStock()) {
+            throw BusinessException.rule(REQUIRES_RECIPE_TRACKS_STOCK);
+        }
+        if (ComboCategory.isCombo(product) || existing && combos.hasComposition(product.getId())) {
+            throw BusinessException.rule(REQUIRES_RECIPE_COMBO);
+        }
+    }
+
     private static String portionKind(ProductData data) {
         String kind = trimToNull(data.portionKind());
         return kind == null ? null : kind.toUpperCase(Locale.ROOT);
@@ -317,6 +337,8 @@ public class ProductService {
         boolean tracksStock = data.tracksStock() == null ? !existing || product.isTracksStock() : data.tracksStock();
         int minStock = data.minStock() != null ? data.minStock() : existing ? product.getMinStock() : 0;
         boolean sellable = data.sellable() == null ? !existing || product.isSellable() : data.sellable();
+        boolean requiresRecipe = data.requiresRecipe() == null ? existing && product.isRequiresRecipe()
+                : data.requiresRecipe();
         String kind = portionKind(data);
         if (kind != null) {
             controlUnit = PORTION.equals(kind) ? PORTION_UNIT : SHOT_UNIT;
@@ -327,7 +349,7 @@ public class ProductService {
                 trimToNull(data.description()), trimToNull(data.icon()), minStock,
                 controlUnit == null ? existing ? product.getControlUnit() : "UNIDAD" : controlUnit, presentation,
                 purchaseCost, supplier, seasonName, seasonName == null ? null : data.seasonUntil(), sellable, tracksStock,
-                kind, kind == null ? null : data.portionsPerPresentation(), clock.instant());
+                kind, kind == null ? null : data.portionsPerPresentation(), requiresRecipe, clock.instant());
     }
 
     private static Pageable withSafeSort(Pageable pageable) {

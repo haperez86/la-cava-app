@@ -229,6 +229,22 @@ public class OrderService {
         Map<Long, List<IngredientNeed>> recipeOf = recipes.recipesOf(productById.keySet());
         Map<Long, Product> ingredientById = recipeOf.isEmpty() ? Map.of() : ingredientsOf(recipeOf);
 
+        // D83: un producto marcado «requiere receta» sin líneas de receta no se vende (directo, componente u opción
+        // elegida); nada se guarda ni se consume porque se valida antes de crear el pedido.
+        for (int i = 0; i < data.lines.size(); i++) {
+            Product combo = productById.get(data.lines.get(i).productId);
+            requireRecipeConfigured(null, combo, recipeOf);
+            Composition composition = compositions.get(combo.getId());
+            if (composition != null) {
+                for (ComboService.ComponentRef component : composition.components()) {
+                    requireRecipeConfigured(combo, productById.get(component.productId()), recipeOf);
+                }
+            }
+            for (Chosen choice : chosenByLine.get(i)) {
+                requireRecipeConfigured(combo, productById.get(choice.productId()), recipeOf);
+            }
+        }
+
         // Demanda aplanada: por ítem, una sola entrada por producto consumido (suma de todo lo que lo usa), para no
         // repartir dos veces el mismo lote al mismo ítem (PK de order_item_lot) y consumir una vez por producto.
         Flattened flat = new Flattened();
@@ -597,6 +613,23 @@ public class OrderService {
                 throw notEnough(product, stock);
             }
         }
+    }
+
+    /** D83: 422 si {@code part} exige receta y no tiene ninguna línea; {@code combo} (si hay) se nombra en el mensaje. */
+    private static void requireRecipeConfigured(Product combo, Product part,
+            Map<Long, List<IngredientNeed>> recipeOf) {
+        if (!part.isRequiresRecipe() || !recipeOf.getOrDefault(part.getId(), List.of()).isEmpty()) {
+            return;
+        }
+        Map<String, Object> properties = problemProperties(part, 0, "Requiere receta");
+        String message = "«" + part.getName() + "» requiere receta y no tiene una configurada: no se puede vender.";
+        if (combo != null) {
+            properties.put("comboId", combo.getId());
+            properties.put("comboName", combo.getName());
+            message = "No se puede pedir «" + combo.getName() + "»: «" + part.getName()
+                    + "» requiere receta y no tiene una configurada.";
+        }
+        throw new BusinessException(HttpStatus.UNPROCESSABLE_CONTENT, message, properties);
     }
 
     private static BusinessException partNotSellable(Product combo, Product part) {
