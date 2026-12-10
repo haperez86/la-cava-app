@@ -62,6 +62,18 @@ Receta de una preparación (V19, P6): sin cabecera, la receta de un producto son
 | quantity | integer | `> 0`, en la `control_unit` del insumo (sin conversiones, D71) |
 | | | `UNIQUE (product_id, ingredient_id)` |
 
+### combo_component, combo_option_group y combo_option (V21, P7)
+
+Composición de un combo (producto con `tracks_stock = false`). Las recetas siguen planas (P6); el combo referencia productos vendibles.
+
+| Tabla | Campos clave |
+|---|---|
+| combo_component | `combo_id` y `component_id` (FK `product`, distintos, únicos juntos), `quantity > 0`, `sort_order`. Componente fijo |
+| combo_option_group | `combo_id` (FK `product`), `name` (varchar(60), único por combo), `sort_order`. Grupo de elección: el cliente escoge una opción al pedir |
+| combo_option | `group_id` (FK `combo_option_group`, `ON DELETE CASCADE`), `product_id` (FK `product`, único por grupo), `active`, `sort_order` |
+
+Reglas (en backend, 422): componentes y opciones son productos vendibles (no insumos sueltos) y no pueden ser a su vez combos; un combo con composición no puede tener receta propia ni controlar stock, y viceversa (evita descontar dos veces).
+
 ### stock_lot
 | Columna | Tipo | Reglas |
 |---|---|---|
@@ -104,7 +116,10 @@ Receta de una preparación (V19, P6): sin cabecera, la receta de un producto son
 `id`, `order_id`, `product_id`, `product_name` (copia), `unit_price` (copia), `quantity` integer `> 0`, `note` varchar(80).
 
 ### order_item_lot
-`order_item_id`, `lot_id`, `quantity` integer `> 0`. PK `(order_item_id, lot_id)`. Permite devolver al lote exacto si se cancela el pedido.
+`order_item_id`, `lot_id`, `quantity` integer `> 0`. PK `(order_item_id, lot_id)`. Permite devolver al lote exacto si se cancela el pedido. Con combos (P7), la demanda se **suma por (ítem, producto consumido)** antes de repartir lotes, de modo que un ítem nunca aporte dos registros al mismo lote.
+
+### order_item_selection (V22, P7)
+`id`, `order_item_id` (FK `order_item`), `group_name` varchar(60) (copia), `option_product_id` (FK `product`), `option_name` varchar(120) (copia), `sort_order`. Único `(order_item_id, group_name)`. Guarda la opción elegida por grupo de un combo; los nombres se copian para conservarlos aunque el catálogo cambie. Sin FK a los grupos (la configuración puede editarse). Una línea con cantidad N aplica la misma selección a las N unidades; selecciones distintas van en líneas distintas. La factura no muestra selecciones (fuera de alcance).
 
 ### notification
 `id`, `user_id` (destinatario), `type` (`ORDER_READY`, `ORDER_CREATED`), `order_id`, `table_number`, `message` varchar(160), `created_at`, `read_at` nullable. Índice `(user_id) WHERE read_at IS NULL`.

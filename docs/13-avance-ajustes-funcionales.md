@@ -6,7 +6,7 @@ Referencia de alcance: `docs/plan-ajustes-funcionales.md`. Orden aprobado por el
 |---|---|
 | 1. Filtros por fechas | **Aprobada por el dueño (2026-12-10).** Requisitos 2.1, 2.2 y 2.3 cumplidos; referencia: commit `de0bb01` |
 | 3. Inventario por unidades, porciones y shots | **Aprobada por el dueño (2026-12-10).** §2.7 y §2.8 cerrados; §2.9 parcial hasta la Fase 2 (descuento de componentes de combos). Implementada y verificada. Commits `b09f7a2`, `c77cb8d`, `f8ee591` |
-| 2. Combos y componentes seleccionables | P7 aprobada (2026-12-10, alternativa A). En implementación en `feat/lcv-ajustes-f2-combos`, en dos olas: (1) configuración de combos, (2) selección en el pedido, descuento y comanda |
+| 2. Combos y componentes seleccionables | P7 aprobada (2026-12-10, alternativa A). Implementada y verificada en `feat/lcv-ajustes-f2-combos` (ola 1: configuración; ola 2: selección en el pedido, descuento y comanda); pendiente de revisión del dueño. Completa el §2.9 |
 | 4. Carta de combos | No iniciada |
 | 5. Pruebas integrales | No iniciada |
 
@@ -80,3 +80,47 @@ Restricción vigente: con movimientos o existencias, la equivalencia y el tipo n
 - [ ] Procedimiento controlado y auditable para cambiar la equivalencia de un producto con historial (hoy se bloquea con 422).
 - [ ] Datos de ejemplo del perfil `local` sin insumos de porciones o shots (Definition of Done de `CLAUDE.md`); se propone cargarlos al preparar la Fase 4.
 - Sin despliegue. La migración V20 no se ha ejecutado en producción; se prueba primero sobre una copia de la base (D75).
+
+## Fase 2 – Combos y componentes seleccionables
+
+Diseño aprobado: P7 (alternativa A) en `docs/05-decisiones.md`. `RecipeService` no se modificó y no hay sistema general de sub-recetas.
+
+### Trazabilidad
+
+| Requisito del plan | Cambio | Pruebas |
+|---|---|---|
+| §2.4 Componentes fijos y seleccionables; opciones configuradas por combo, nunca derivadas del inventario | V21 (`combo_component`, `combo_option_group`, `combo_option`); `ComboService`, `ComboController` (`GET/PUT /products/{id}/combo`, solo ADMIN); editor `combo-editor` en el formulario de producto | `ComboIntegrationTest`, `ComboMigrationTest`, `combo-editor.spec.ts`, `product-form.spec.ts` |
+| §2.5 «Cerveza y tapa»: el pedido conserva la referencia elegida y el inventario descuenta la realmente seleccionada y los componentes fijos | V22 (`order_item_selection`); `selections` en `POST /orders`; `GET /combos/{id}/options`; aplanado de la demanda en `OrderService.create`; selector en `order-dialog` | `OrderComboIntegrationTest`, `order-dialog.spec.ts` |
+| §2.6 Preparaciones reutilizables (tabla de quesos): venta individual, uso en varios combos, sin duplicar su definición | La preparación es un producto con receta plana (P6, insumos en porciones por P8); el combo la referencia como componente u opción | `OrderComboIntegrationTest` (`sameTapaAloneAndInTwoCombos`), `ComboIntegrationTest` (`sharedPreparationAcrossCombos`) |
+| §2.9 Descuento automático (parte de combos) | Componentes fijos y opción elegida se aplanan por (ítem, producto consumido) antes de repartir lotes; un `consume` por producto, FEFO y bloqueos ordenados sin cambios; devolución al lote exacto; selecciones en el hash de `Idempotency-Key` | `twoComponentsShareIngredientAndCancelReturnsExact`, `raceForLastUnits`, `idempotencyIncludesSelections`, `OrderCanonicalItemsTest` |
+
+Decisiones del dueño cumplidas: combo con composición xor receta propia (422 en ambos sentidos, sin tocar `RecipeService`: la guarda de receta vive en `GuardedRecipeService`/`RecipeController`); componentes y opciones solo productos vendibles y no combos; una línea con cantidad N repite la selección y selecciones distintas van en líneas separadas; selecciones guardadas con nombres copiados, visibles en el detalle del pedido, el tablero de preparación, la comanda impresa y las vistas del mesero; la factura no se toca.
+
+### Pruebas obligatorias del dueño
+Creación y edición de combos, componentes fijos, grupos de opciones, selección al tomar el pedido, validación de opciones permitidas, preparaciones reutilizadas en varios combos, venta individual, líneas separadas con selecciones distintas, visualización en comanda, descuentos correctos, cancelación y devolución, idempotencia, concurrencia y conservación del funcionamiento de los combos actuales (`comboWithoutCompositionSellsAsBefore`): cubiertas. La prueba específica de dos componentes de un mismo combo con el mismo insumo es `twoComponentsShareIngredientAndCancelReturnsExact` (suma por (ítem, insumo), sin repetir (ítem, lote), cancelación exacta una sola vez).
+
+### Verificación
+- Backend `./mvnw verify`: **653 pruebas, 0 fallos**, 73 clases (total leído de `target/surefire-reports`).
+- Frontend `npm test`: 61 archivos, 741 pruebas, 0 fallos. `npm run build`: OK (avisos de presupuesto de `menu-page.scss` y `movement-history.scss`, preexistentes).
+- Revisión adversarial de la ola 1 y de la ola 2 (puntos de alto riesgo: formato persistido y concurrencia): sin bloqueantes de código. El único bloqueante, la documentación (`02`, `03`, `05`), quedó resuelto.
+- **Corrección de cifras:** los agentes informaron 658 y 685 pruebas de backend sumando cifras a mano; el total leído de los informes de surefire es el de arriba. El 635 que se informó en la Fase 3 también pudo estar inflado por informes antiguos acumulados en `target/`. No hay pruebas eliminadas ni desactivadas (`@Disabled` = 0; ningún `@Test` quitado respecto de `HEAD`).
+
+### Decisiones tomadas durante la implementación (por confirmar por el dueño)
+- (2a) Pasar `sellable=false` a un producto que es componente u opción de un combo, o a un combo con composición, da 422. Desactivarlo (`setActive(false)`) sigue permitido.
+- (2b) Un componente fijo u opción elegida no pedible (inactivo, no vendible o fuera de temporada) rechaza el pedido completo con 422, sin pedido parcial. Mientras un componente esté retirado, el combo no se puede pedir.
+- Las escrituras de composición y de receta toman bloqueo pesimista de las filas de producto, ordenadas por id (carrera entre dos PUT cruzados cerrada y probada).
+- Ventana aceptada: `OrderService.create` lee la composición sin bloqueo (ver P7 §6).
+
+### Excepciones de superficie y observaciones
+- Una línea de `frontend/src/styles.scss` (`@use 'styles/order-combo';`) quedó fuera de la superficie autorizada; el parcial evita pasar el presupuesto de `order-dialog.scss`.
+- `ComboService` depende de `InventoryService` solo para calcular `orderable`.
+- Incidentes de proceso, sin efecto en el resultado: una instrucción de backend llegó al agente equivocado y se aplicó sin compilar (se revisó, corrigió un `NullPointerException` en `lockProducts` y se probó); un agente hizo `git stash`/`pop` breve (se comprobó que no se perdió nada).
+
+### Pendientes y observaciones (seguimiento)
+- [ ] Probar V21 y V22 (y V20) sobre una copia de la base de producción antes de cualquier despliegue (D75).
+- [ ] Validación manual de la interfaz: editor de combos, selector al tomar el pedido, detalle, tablero y comanda.
+- [ ] Fase 4: configurar los ocho combos (componentes, opciones, categorías, precios) con productos reales; hoy los ocho siguen vendiéndose sin composición.
+- [ ] `order_item_selection.option_name` es `varchar(120)` y `order_item.product_name` `varchar(60)`: alinear en una migración futura, sin editar V22.
+- [ ] El diálogo de pedido cachea las opciones de un combo mientras está abierto; si el administrador las cambia, el backend responde 422 con mensaje claro.
+- [ ] La factura no muestra selecciones (fuera de alcance de esta fase).
+- Sin despliegue. Ninguna migración se ha ejecutado en producción.
