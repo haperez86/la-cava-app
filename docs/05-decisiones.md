@@ -94,6 +94,7 @@ _(El agente registra aquí los cambios que sugiera, con su motivo. No se aplican
 | P4 | Además de `@PreAuthorize`, declarar en `SecurityConfig` las reglas por rol de las rutas de escritura (p. ej. `POST/PUT/PATCH /api/v1/products/**` → A), para que el 403 salga antes de validar el cuerpo. | Revisión de HU-02: hoy un rol sin permiso con un cuerpo inválido recibe 400 antes que 403 (Spring valida `@RequestBody` antes de `@PreAuthorize`). No filtra datos; es defensa en profundidad. |
 | P5 | **Diferido, fuera de esta entrega:** (a) vencimiento opcional de lotes con fecha centinela `9999-12-31` (sin migración; FEFO al final, nunca vencido ni por vencer, «Sin vencimiento» en API/UI/CSV) y (b) precio opcional en insumos con relajación de `ck_product_price` (`price >= 0 AND (price > 0 OR NOT sellable)`). Ambos están implementados y probados en la rama `backup/pre-simplificacion` (commit `51aece7`), sin publicar. | Pedido del dueño, 2026-12-03: limitar esta fase al alcance mínimo (insumos fuera del Menú y combos sin stock). (b) es lo único de V17 que tocaría una restricción de datos; (a) no requiere migración. |
 | P6 | **Recetas con descuento de ingredientes al crear el pedido.** Propuesta completa en la sección «P6» de abajo. **Estado: decisiones 1 a 6 resueltas; pendiente la aprobación final del dueño; no hay código, migración ni dato escrito.** | Pedido del dueño, 2026-12-05: al vender una preparación con receta, descontar sus ingredientes del inventario. Hoy lo impiden D10, D66, D70, D80 y D82 (solo en las cláusulas que dicen «sin recetas»). |
+| P7 | **Preparaciones reutilizables dentro de combos (anidamiento).** Propuesta completa en la sección «P7» de abajo. **Estado: pendiente de aprobación expresa del dueño; no hay código, migración ni dato escrito. Las decisiones vigentes (P6 punto 5, D82, `CLAUDE.md`) no se modifican.** | `docs/plan-ajustes-funcionales.md` §2.6 y §2.4 (Fase 2): la tabla mini de quesos debe venderse sola y asociarse a varios combos sin duplicar su definición. |
 
 ### P6 · Recetas con descuento de ingredientes al crear el pedido
 
@@ -191,3 +192,64 @@ Lo que el PDF deja sin resolver y bloquea una receta operativa:
 - Backend: migración V19 aditiva (`recipe_line`), `RecipeService`, endpoints del punto 1, extensión de `OrderService.create` y de `distribute`. Pruebas de los 9 casos pedidos: receta simple, varias unidades, varios ingredientes, reintento con `Idempotency-Key`, stock insuficiente sin pedido parcial, sin receta, cancelación (devuelve a los lotes exactos y una sola vez), insumo no vendible usado en receta, y saldo final igual al consumo esperado.
 - Riesgo: ítem 4 (concurrencia: orden de bloqueos de lotes). Corresponde un verificador independiente al terminar.
 - Producción: no se ejecuta ninguna migración ni se cambian datos. V19 se prueba primero en una copia de la base (D75).
+
+### P7 · Preparaciones reutilizables dentro de combos
+
+**Estado:** propuesta, sin aprobar. No se implementa nada de esto hasta recibir aprobación expresa. Fuente de requisito: `docs/plan-ajustes-funcionales.md`, Fase 2, §2.4 y §2.6.
+
+**1. Conflicto con las decisiones vigentes**
+
+| Fuente | Qué dice hoy | Choque |
+|---|---|---|
+| P6, decisión 5 (2026-12-05) | Sub-recetas diferidas; guacamole, chimichurri y melao van como insumos planos. | El plan pide que una preparación (tabla mini de quesos, tapas) se reutilice en varios combos y se venda sola. |
+| `RecipeService` (`validate`) | El insumo de una receta debe controlar stock y no puede tener receta propia: «no se admiten recetas dentro de recetas». | Una preparación tiene receta y `tracks_stock=false`, así que no puede ser insumo de otra receta. |
+| D82 | Receta ⇔ `tracks_stock=false`. | Compatible: no se toca. |
+| `CLAUDE.md` «Fuera de alcance» | «sub-recetas (receta dentro de receta; las recetas planas… sí existen, P6)». | Aplica si se elige la alternativa B. La A lo roza: es composición de un combo, no receta dentro de receta, pero añade un nivel de resolución. |
+
+Hoy un combo es un `Product` con `tracks_stock=false`. No tiene relación con otros productos, solo una receta plana de insumos.
+
+**2. Solución propuesta (alternativa A, recomendada)**
+
+- Los componentes de un combo viven en tablas nuevas (Fase 2): componente fijo (producto + cantidad) y grupo de opciones con sus opciones habilitadas por combo.
+- Un componente referencia un **producto vendible**: una preparación con receta plana (tabla de quesos) o un producto que controla stock (una cerveza).
+- `RecipeService` **no cambia**: las recetas siguen siendo planas, un solo nivel, insumo → lote.
+- `OrderService.create` resuelve la demanda en memoria antes de consumir: combo → componentes (fijos y elegidos) → insumos de la receta del componente o stock directo. Profundidad máxima fija: 2 (combo → componente → insumo).
+- Un componente **no puede ser otro combo** ni un producto con componentes. Así no hay ciclos ni recursión.
+- La preparación se define una sola vez y la comparten la venta individual y todos los combos que la usen.
+
+**3. Alternativas**
+
+| Alt. | Descripción | Ventajas | Inconvenientes |
+|---|---|---|---|
+| **A (recomendada)** | Composición de combo que referencia productos; recetas planas. | No toca `RecipeService`; sin recursión; cambio acotado al combo. | Añade un nivel de resolución en el pedido; exige modificar P6.5 y la nota de `CLAUDE.md`. |
+| B | Permitir que una línea de receta use como insumo otra preparación (recetas anidadas, con tope de profundidad y detección de ciclos). | Más general; sirve fuera de los combos. | Mayor superficie de riesgo (ciclos, profundidad, cambios en la validación y en el editor); contradice P6.5 y `CLAUDE.md` de lleno. |
+| C | Sin anidar: copiar las líneas de la preparación dentro de la receta de cada combo. | No cambia ninguna decisión. | Duplica la definición en cada combo; incumple el plan §2.6 («evitar duplicar»); un ajuste de la tabla de quesos obliga a editar varias recetas. |
+
+**4. Riesgos sobre inventario y descuentos**
+
+- **Orden de bloqueos (D33/D76):** se mitiga aplanando toda la demanda *antes* de consumir, sumada por `productId` y consumida una vez por producto en orden ascendente. El orden de bloqueos no cambia. Riesgo de concurrencia (ítem 4): corresponde verificador independiente.
+- **Doble descuento:** una preparación tiene `tracks_stock=false`, así que no descuenta stock propio y solo descuentan sus insumos. Un componente que controla stock descuenta directo. Un mismo producto no puede estar en ambos casos (D82).
+- **Selección:** se descuenta la referencia elegida, no el grupo. La selección se valida contra las opciones habilitadas del combo, y el hash de idempotencia (D76) debe incluirla. Sin `Idempotency-Key`, un reintento sigue creando otro pedido.
+- **Stock insuficiente:** se rechaza el pedido completo si falta stock de cualquier insumo, como ya decidió P6.4.
+- **Cancelación:** no cambia. `order_item_lot` sigue guardando el lote exacto por insumo, así que la devolución es igual.
+- **Cambios posteriores:** editar la receta de una preparación afecta de inmediato a los combos que la usan. Es el comportamiento buscado, pero conviene mostrar en el editor en qué combos se usa.
+
+**5. Impacto sobre productos y recetas existentes**
+
+- Migración aditiva: tablas nuevas, sin alterar columnas ni datos. Ninguna receta existente cambia.
+- Los 8 combos actuales (`tracks_stock=false`, sin componentes) se siguen vendiendo igual hasta que el dueño les configure componentes.
+- Punto abierto: ¿un combo puede tener a la vez receta plana propia y componentes? Propuesta: sí, ambos se suman; así no se invalida ninguna receta ya cargada.
+- Recetas sin cantidades operativas siguen sin descontar (P6.3): no se cargan recetas desde el PDF.
+
+**6. Qué se modificaría si se aprueba la alternativa A**
+
+- P6 punto 5: se aclara que las sub-recetas en recetas siguen diferidas y que se admite composición de combos con preparaciones.
+- `CLAUDE.md` «Fuera de alcance»: matiz equivalente.
+- `docs/01`, `docs/02`, `docs/03` y `docs/04`: modelo y API de componentes.
+- D82, D33 y D76: se amplían para incluir el aplanado de componentes. Nada más cambia.
+
+**7. Decisiones que pido al dueño**
+
+1. ¿Alternativa A, B o C?
+2. ¿Un combo puede tener receta propia y componentes a la vez?
+3. ¿Los componentes pueden ser solo productos vendibles o también insumos directos (por ejemplo, una cerveza como insumo)?
