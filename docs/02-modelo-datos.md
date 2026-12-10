@@ -72,7 +72,7 @@ Composición de un combo (producto con `tracks_stock = false`). Las recetas sigu
 | combo_option_group | `combo_id` (FK `product`), `name` (varchar(60), único por combo), `sort_order`. Grupo de elección: el cliente escoge una opción al pedir |
 | combo_option | `group_id` (FK `combo_option_group`, `ON DELETE CASCADE`), `product_id` (FK `product`, único por grupo), `active`, `sort_order` |
 
-Reglas (en backend, 422): componentes y opciones son productos vendibles (no insumos sueltos) y no pueden ser a su vez combos; un combo con composición no puede tener receta propia ni controlar stock, y viceversa (evita descontar dos veces).
+Reglas (en backend, 422): componentes y opciones son productos vendibles (no insumos sueltos) y no pueden ser a su vez combos; «combo» = producto de la categoría «Combos» (campo calculado `isCombo` en la respuesta de producto, sin columna) o con composición propia (`comboConfigured`); un combo con composición no puede tener receta propia ni controlar stock, y viceversa (evita descontar dos veces).
 
 ### stock_lot
 | Columna | Tipo | Reglas |
