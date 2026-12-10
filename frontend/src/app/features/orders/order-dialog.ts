@@ -1,6 +1,18 @@
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import {
   FieldTree,
   FormField,
@@ -146,6 +158,8 @@ export class OrderDialog implements OnInit {
   readonly #tables = inject(TablesService);
   readonly #keys = new IdempotencyKeys();
   readonly #toast = inject(ToastService);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
 
   /** `waiter`: el mesero es quien pide y envía `tableCode`; `staff`: se elige el mesero (CA4). */
   readonly mode = input<OrderDialogMode>('staff');
@@ -194,6 +208,8 @@ export class OrderDialog implements OnInit {
   protected readonly chosen = signal<ReadonlyMap<number, number>>(new Map());
   /** Producto cuyas opciones se están consultando. */
   protected readonly loadingOptions = signal<number | null>(null);
+  /** Error al consultar las opciones de un combo (productId → mensaje), visible en su fila. */
+  protected readonly optionsError = signal<{ productId: number; message: string } | null>(null);
   readonly #comboCache = new Map<number, ComboOptions>();
   /** CA5: productos que no alcanzaron (422) con el mensaje a mostrar en su fila. */
   protected readonly conflicts = signal<ReadonlyMap<number, string>>(new Map());
@@ -306,13 +322,20 @@ export class OrderDialog implements OnInit {
       return;
     }
     if (product.comboConfigured) {
+      this.optionsError.set(null);
       const options = await this.#optionsOf(product);
-      if (!options || this.#destroyed) {
+      if (this.#destroyed) {
+        return;
+      }
+      if (!options) {
+        this.#scrollToSoon('[data-testid="options-error"]');
         return;
       }
       if (options.groups.length) {
         this.chosen.set(new Map());
         this.picker.set({ product, options });
+        // El selector se abre bajo la tarjeta: en pantallas bajas queda fuera de vista, así que se lleva a la vista.
+        this.#scrollToSoon('.combo-picker');
         return;
       }
     }
@@ -401,11 +424,25 @@ export class OrderDialog implements OnInit {
       this.#comboCache.set(product.id, options);
       return options;
     } catch (e) {
-      this.#toast.error(problemMessage(e));
+      const message = problemMessage(e);
+      this.optionsError.set({ productId: product.id, message });
+      this.#toast.error(message);
       return null;
     } finally {
       this.loadingOptions.set(null);
     }
+  }
+
+  /** Tras el próximo render lleva a la vista el elemento (selector o error de opciones); sin animación si el usuario la reduce. */
+  #scrollToSoon(selector: string): void {
+    afterNextRender(
+      () => {
+        const target = this.#host.nativeElement.querySelector(selector);
+        const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        target?.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+      },
+      { injector: this.#injector },
+    );
   }
 
   #addLine(product: Product, selections: readonly LineSelection[]): void {

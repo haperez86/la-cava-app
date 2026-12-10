@@ -59,6 +59,11 @@ export class OrdersService {
     return firstValueFrom(this.#http.post<Order>(`${ORDERS_URL}/${id}/cancel`, { reason }));
   }
 
+  /** Un pedido por id (el mesero solo los suyos). */
+  get(id: number): Promise<Order> {
+    return firstValueFrom(this.#http.get<Order>(`${ORDERS_URL}/${id}`));
+  }
+
   /** HU-14 CA1/CA2: pedidos propios del mesero aún no entregados (`PENDING`, `IN_PREPARATION`, `READY`). */
   mine(): Promise<Order[]> {
     return firstValueFrom(this.#http.get<Order[]>(`${ORDERS_URL}/mine`));

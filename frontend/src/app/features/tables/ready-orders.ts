@@ -4,6 +4,7 @@ import { NotificationService } from '../../core/notifications/notification.servi
 import { refreshOnOrderChange, refreshOnReconnect } from '../../core/notifications/sse-client';
 import { ToastService } from '../../core/notifications/toast.service';
 import { formatBusinessDateTime } from '../../shared/dates/business-date';
+import { orderAccount } from '../orders/order-account';
 import { Order } from '../orders/order.model';
 import { OrdersService } from '../orders/orders.service';
 
@@ -30,6 +31,7 @@ export class ReadyOrders {
   protected readonly title = READY_TITLE;
   protected readonly emptyText = READY_EMPTY;
   protected readonly formatTime = formatBusinessDateTime;
+  protected readonly accountOf = (order: Order): string => orderAccount(order).label;
   readonly #mine = signal<readonly Order[]>([]);
   protected readonly ready = computed(() => this.#mine().filter((o) => o.status === 'READY'));
   /** Pedidos con la entrega en curso: evitan el doble clic (un segundo `deliver` daría 409). */

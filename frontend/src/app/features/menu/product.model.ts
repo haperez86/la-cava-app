@@ -26,6 +26,8 @@ export interface Product {
   readonly portionsPerPresentation?: number | null;
   /** P7: el combo tiene componentes o grupos de opciones configurados (ausente = no). */
   readonly comboConfigured?: boolean;
+  /** La categoría del producto es «Combos» (ausente = no). */
+  readonly isCombo?: boolean;
   readonly seasonName: string | null;
   /** 'YYYY-MM-DD' o null. */
   readonly seasonUntil: string | null;

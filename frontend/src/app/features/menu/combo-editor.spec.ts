@@ -8,8 +8,10 @@ import {
   COMBO_GROUP_OPTIONS_REQUIRED,
   COMBO_QUANTITY_INVALID,
   ComboEditor,
+  isComboMemberCandidate,
 } from './combo-editor';
 import { comboUrl } from './combo.service';
+import { Product } from './product.model';
 import { PRODUCTS_URL } from './products.service';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -143,6 +145,16 @@ describe('ComboEditor', () => {
     expect(names).not.toContain('Insumo suelto');
     expect(names).not.toContain('Otro combo');
     expect(names).not.toContain('Este combo');
+  });
+
+  it('F2-UI the «Disponible» checkbox and its text sit on one line, with a 20 px box', async () => {
+    await render();
+    await addGroup('Bebida', ['4']);
+    const input = all('combo-option-active')[0] as HTMLInputElement;
+    const label = input.closest('label')!;
+    expect(label.textContent).toContain('Disponible');
+    expect(getComputedStyle(label).display).toBe('flex');
+    expect(getComputedStyle(input).width).toBe('20px');
   });
 
   it('P7 adds components and groups and saves with the exact PUT payload', async () => {
@@ -307,5 +319,30 @@ describe('ComboEditor', () => {
     expect(q('combo-group-remove')!.getAttribute('aria-label')).toBe('Quitar grupo Bebida');
     click('combo-group-add');
     expect(all('combo-group-remove')[1].getAttribute('aria-label')).toBe('Quitar grupo 2');
+  });
+});
+
+describe('Candidatos del editor de combos (F2-UI)', () => {
+  const base = { sellable: true, comboConfigured: false } as Product;
+
+  it('F2-UI excludes configured combos, the product being edited and non-sellable products', () => {
+    expect(isComboMemberCandidate({ ...base, id: 3 }, 9)).toBe(true);
+    expect(isComboMemberCandidate({ ...base, id: 8, comboConfigured: true }, 9)).toBe(false);
+    expect(isComboMemberCandidate({ ...base, id: 9 }, 9)).toBe(false);
+    expect(isComboMemberCandidate({ ...base, id: 6, sellable: false }, 9)).toBe(false);
+  });
+
+  it('F2-UI2 excludes products with isCombo even when they are not configured', () => {
+    expect(isComboMemberCandidate({ ...base, id: 20, comboConfigured: false, isCombo: true }, 9)).toBe(false);
+  });
+
+  it('F2-UI2 offers a product of another category with isCombo false', () => {
+    expect(isComboMemberCandidate({ ...base, id: 21, isCombo: false }, 9)).toBe(true);
+  });
+
+  it('F2-UI2 a missing isCombo is treated as false', () => {
+    const legacy = { id: 22, sellable: true } as Product;
+    expect(legacy.isCombo).toBeUndefined();
+    expect(isComboMemberCandidate(legacy, 9)).toBe(true);
   });
 });

@@ -157,4 +157,18 @@ describe('ReadyOrders (LCV-HU-14)', () => {
       Array.from(root.querySelectorAll('[data-testid="item-selection"]')).map((e) => e.textContent?.trim()),
     ).toEqual(['Cerveza: Club Colombia']);
   });
+
+  const titles = () =>
+    items().map((i) => i.querySelector('[data-testid="ready-title-text"]')?.textContent?.trim());
+
+  it('F2-UI2 a customer ticket shows "Ticket N · Nombre" and never "Mesa 0"', async () => {
+    await render([{ ...order(5, 'READY', 0), accountLabel: 'Laura Gómez · Ticket 12' }]);
+    expect(titles()).toEqual(['Pedido #5 · Ticket 12 · Laura Gómez']);
+    expect(root.textContent).not.toContain('Mesa 0');
+  });
+
+  it('F2-UI2 a fixed table keeps "Mesa N" even when it carries an account label', async () => {
+    await render([{ ...order(6, 'READY', 4), accountLabel: 'Mesa 4' }]);
+    expect(titles()).toEqual(['Pedido #6 · Mesa 4']);
+  });
 });

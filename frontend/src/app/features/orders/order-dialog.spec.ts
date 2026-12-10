@@ -794,6 +794,58 @@ describe('OrderDialog', () => {
     expect(http.expectOne(ORDERS_URL).request.body.items).toEqual([{ productId: 20, quantity: 2 }]);
   });
 
+  it('F2-UI opening the combo selector scrolls it into view (smooth unless the user prefers reduced motion)', async () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      await render('waiter', [COMBO]);
+      await plusCombo(30, OPTIONS);
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll.mock.contexts[0]).toBe(q('combo-picker'));
+      expect(scroll.mock.calls[0][0]).toEqual({ block: 'center', behavior: 'smooth' });
+
+      vi.stubGlobal('matchMedia', () => ({ matches: true }));
+      scroll.mockClear();
+      q('combo-cancel')!.click();
+      await refresh();
+      await plusCombo(30);
+      expect(scroll.mock.calls[0][0]).toEqual({ block: 'center', behavior: 'auto' });
+      vi.unstubAllGlobals();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it('F2-UI a failure loading the options shows the error in the row and scrolls to it', async () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      await render('waiter', [COMBO]);
+      inRow<HTMLButtonElement>(30, 'plus')!.click();
+      await refresh();
+      http
+        .expectOne(comboOptionsUrl(30))
+        .flush({ status: 404, detail: 'Producto no encontrado.' }, { status: 404, statusText: 'Not Found' });
+      await refresh();
+      expect(text('options-error')).toBe('Producto no encontrado.');
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll.mock.contexts[0]).toBe(q('options-error'));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it('F2-UI the product name is rendered in full and may wrap (no ellipsis truncation)', async () => {
+    await render('waiter', [product({ id: 77, name: 'Cerveza + Tapa española con nombre largo', price: 25000 })]);
+    const name = root.querySelector<HTMLElement>('[data-testid="product-name"]')!;
+    expect(name.textContent?.trim()).toBe('Cerveza + Tapa española con nombre largo');
+    const style = getComputedStyle(name);
+    expect(style.textOverflow).not.toBe('ellipsis');
+    expect(style.whiteSpace).not.toBe('nowrap');
+  });
+
   it('P7 cancelling the selector adds nothing', async () => {
     await render('waiter', [COMBO]);
     await plusCombo(30, OPTIONS);

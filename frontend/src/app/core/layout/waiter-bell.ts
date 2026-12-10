@@ -1,6 +1,9 @@
 import { Component, ElementRef, computed, effect, inject, input, model, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
+import { orderAccount } from '../../features/orders/order-account';
+import { OrdersService } from '../../features/orders/orders.service';
 import { formatBusinessDateTime } from '../../shared/dates/business-date';
+import { AppNotification } from '../notifications/notification.model';
 import { Icon } from '../../shared/icons/icon';
 import { problemMessage } from '../http/problem';
 import { NotificationService } from '../notifications/notification.service';
@@ -41,6 +44,7 @@ export class WaiterBell {
   readonly #notifications = inject(NotificationService);
   readonly #toast = inject(ToastService);
   readonly #router = inject(Router);
+  readonly #orders = inject(OrdersService);
 
   /** `waiter`: pedidos por recoger (HU-27). `kitchen`: avisos de pedido nuevo (HU-28). `cashier`: cuentas listas (HU-38). */
   readonly kind = input<'waiter' | 'kitchen' | 'cashier'>('waiter');
@@ -107,6 +111,33 @@ export class WaiterBell {
         }
       }
     });
+  }
+
+  /** Cuentas de cliente (`tableNumber` 0): etiqueta por pedido, una consulta por orderId. Ausente = cargando o fallida. */
+  protected readonly accountLabels = signal<ReadonlyMap<number, string>>(new Map());
+  readonly #requested = new Set<number>();
+
+  /** Texto de la píldora de cuenta; `null` (oculta) mientras no se conozca: nunca «Mesa 0». */
+  protected account(n: AppNotification): string | null {
+    if (n.tableNumber > 0) {
+      return `Mesa ${n.tableNumber}`;
+    }
+    this.requestAccount(n.orderId);
+    return this.accountLabels().get(n.orderId) ?? null;
+  }
+
+  private requestAccount(orderId: number): void {
+    if (this.#requested.has(orderId)) {
+      return;
+    }
+    this.#requested.add(orderId);
+    this.#orders
+      .get(orderId)
+      .then((order) => {
+        const label = orderAccount(order).label;
+        this.accountLabels.update((map) => new Map(map).set(orderId, label));
+      })
+      .catch(() => undefined);
   }
 
   protected time(value: string): string {

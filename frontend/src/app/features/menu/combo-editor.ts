@@ -5,6 +5,7 @@ import { problemMessage, problemOf } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { Combo } from './combo.model';
 import { ComboService } from './combo.service';
+import { Product } from './product.model';
 import { ProductsService } from './products.service';
 
 export const COMBO_EMPTY_NOTICE = 'Sin composición: este producto no es un combo.';
@@ -44,6 +45,17 @@ interface ProductOption {
 }
 
 const PAGE_SIZE = 100;
+
+/**
+ * Producto elegible como componente u opción: vendible, distinto del combo que se edita y que no sea un combo.
+ * Misma regla que `ComboService.requireMember` del backend (422 «no se admiten combos dentro de combos»): allí es
+ * combo el producto con composición propia (`comboConfigured`) o el de la categoría «Combos» (`isCombo`, calculado
+ * por el backend), aunque aún no tenga composición. El backend sigue siendo la autoridad; esto solo evita ofrecer
+ * en pantalla candidatos que el servidor rechazaría.
+ */
+export function isComboMemberCandidate(product: Product, comboId: number): boolean {
+  return product.id !== comboId && product.sellable !== false && !product.comboConfigured && !product.isCombo;
+}
 
 /**
  * Editor de la composición de un combo (P7): componentes fijos y grupos de opciones. El PUT reemplaza
@@ -217,7 +229,7 @@ export class ComboEditor implements OnInit {
     while (page < totalPages) {
       const result = await this.#products.list({ q: '', categoryId: null, sellable: true, page, size: PAGE_SIZE });
       for (const p of result.content) {
-        if (p.sellable !== false && !p.comboConfigured) all.push({ id: p.id, name: p.name });
+        if (isComboMemberCandidate(p, this.productId())) all.push({ id: p.id, name: p.name });
       }
       totalPages = result.totalPages;
       page += 1;

@@ -6,7 +6,7 @@
   @for (order of ready(); track order.id) {
     <article class="card ready-card" data-testid="ready-order">
       <div class="ready-info">
-        <strong data-testid="ready-title-text">Pedido #{{ order.id }} · Mesa {{ order.tableNumber }}</strong>
+        <strong data-testid="ready-title-text">Pedido #{{ order.id }} · {{ accountOf(order) }}</strong>
         <small class="muted">
           @if (order.readyAt) {
             Listo <time [attr.datetime]="order.readyAt">{{ formatTime(order.readyAt) }}</time>

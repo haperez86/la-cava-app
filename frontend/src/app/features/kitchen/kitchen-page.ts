@@ -7,6 +7,7 @@ import { ToastService } from '../../core/notifications/toast.service';
 import { HtmlPrinter, PRINT_ERROR } from '../../core/print/print-html';
 import { formatBusinessDateTime } from '../../shared/dates/business-date';
 import { ORDER_STATUS_LABEL, ORDER_STATUS_PILL, Order, OrderStatus } from '../orders/order.model';
+import { orderAccount } from '../orders/order-account';
 import { comandaHtml } from './comanda-ticket';
 import { KitchenService } from './kitchen.service';
 
@@ -45,6 +46,7 @@ export class KitchenPage {
   protected readonly statusPill = ORDER_STATUS_PILL;
   protected readonly emptyText = KITCHEN_EMPTY;
   protected readonly formatTime = formatBusinessDateTime;
+  protected readonly accountOf = (order: Order): string => orderAccount(order).label;
   protected readonly readyLabel = readyLabel;
 
   protected readonly orders = signal<readonly Order[]>([]);

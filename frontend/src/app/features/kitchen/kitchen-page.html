@@ -21,7 +21,7 @@
           <article class="card comanda" [class.is-ready]="order.status === 'READY'" data-testid="comanda">
             <header class="comanda-head">
               <div>
-                <strong class="comanda-title" data-testid="comanda-table">Mesa {{ order.tableNumber }}</strong>
+                <strong class="comanda-title" data-testid="comanda-table">{{ accountOf(order) }}</strong>
                 <small class="muted" data-testid="comanda-number">Pedido #{{ order.id }}</small>
               </div>
               <span class="pill {{ statusPill[order.status] }}" data-testid="comanda-status">{{ statusLabel[order.status] }}</span>

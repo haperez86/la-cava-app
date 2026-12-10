@@ -145,6 +145,11 @@
             @if (conflicts().get(product.id); as message) {
               <p class="field-error" role="alert" data-testid="conflict">{{ message }}</p>
             }
+            @if (optionsError(); as failure) {
+              @if (failure.productId === product.id) {
+                <p class="field-error" role="alert" data-testid="options-error">{{ failure.message }}</p>
+              }
+            }
             @if (picker(); as open) {
               @if (open.product.id === product.id) {
                 <div class="combo-picker" role="group" [attr.aria-label]="'Opciones de ' + product.name" data-testid="combo-picker">
