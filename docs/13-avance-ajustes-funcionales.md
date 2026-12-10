@@ -4,8 +4,8 @@ Referencia de alcance: `docs/plan-ajustes-funcionales.md`. Orden aprobado por el
 
 | Fase | Estado |
 |---|---|
-| 1. Filtros por fechas | Implementada y verificada; pendiente de revisión del dueño |
-| 3. Inventario por unidades, porciones y shots | No iniciada |
+| 1. Filtros por fechas | **Aprobada por el dueño (2026-12-10).** Requisitos 2.1, 2.2 y 2.3 cumplidos; referencia: commit `de0bb01` |
+| 3. Inventario por unidades, porciones y shots | Diseño P8 presentado en `docs/05-decisiones.md`; pendiente de aprobación. Sin código ni migraciones |
 | 2. Combos y componentes seleccionables | No iniciada. Depende de aprobar P7 en `docs/05-decisiones.md` |
 | 4. Carta de combos | No iniciada |
 | 5. Pruebas integrales | No iniciada |
@@ -31,8 +31,8 @@ Referencia de alcance: `docs/plan-ajustes-funcionales.md`. Orden aprobado por el
 - Frontend `npm test`: 56 archivos, 676 pruebas, 0 fallos. `npm run build`: OK (avisos de presupuesto de estilos preexistentes en `movement-history.scss` y `menu-page.scss`).
 - `hu-reviewer`: sin bloqueantes.
 
-### Pendientes y observaciones
-- Falta una prueba de integración nueva de `/billing/bills` sin parámetros. Hoy la cubre la prueba existente de HU-18.
-- La prueba de `from > to` del backend cubre `/summary`; el listado comparte el mismo filtro.
+### Pendientes y observaciones (seguimiento)
+- [ ] Falta una prueba de integración nueva de `/billing/bills` sin parámetros. Hoy la cubre la prueba existente de HU-18.
+- [ ] La prueba de `from > to` del backend cubre `/summary`; el listado comparte el mismo filtro.
 - Cada evento SSE de pedido repite las dos peticiones de facturas cuando el rango no es hoy. Es aceptable.
 - Sin despliegue. No se ejecutó ninguna migración.
