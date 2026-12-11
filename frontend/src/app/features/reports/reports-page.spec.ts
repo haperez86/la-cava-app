@@ -9,7 +9,7 @@ import { storeTestSession } from '../../core/auth/testing';
 import { navItemsFor } from '../../core/layout/nav-items';
 import { ToastService } from '../../core/notifications/toast.service';
 import { HtmlPrinter } from '../../core/print/print-html';
-import { businessToday } from '../../shared/dates/business-date';
+import { businessToday, formatIsoDate } from '../../shared/dates/business-date';
 import { filenameFromDisposition } from '../../shared/files/download-file';
 import { Bill } from '../billing/billing.model';
 import { billUrl } from '../billing/billing.service';
@@ -131,14 +131,60 @@ describe('ReportsPage (LCV-HU-20)', () => {
     vi.restoreAllMocks();
   });
 
-  it('CA1 asks for the current month by default and shows orders, consumption, collected and receivable', async () => {
+  it('F1 2.3 asks for today (from=to=today) by default and shows its totals and detail', async () => {
     fixture = TestBed.createComponent(ReportsPage);
     root = fixture.nativeElement as HTMLElement;
     await flush();
     const [request] = monthlyRequests();
+    const today = businessToday();
     expect(request.request.method).toBe('GET');
-    expect(request.request.params.get('month')).toBe(businessToday().slice(0, 7));
-    expect(request.request.params.has('from')).toBe(false);
+    expect(request.request.params.get('from')).toBe(today);
+    expect(request.request.params.get('to')).toBe(today);
+    expect(request.request.params.has('month')).toBe(false);
+    expect(($('[data-testid="report-from"]') as HTMLInputElement).value).toBe(today);
+    expect(($('[data-testid="report-to"]') as HTMLInputElement).value).toBe(today);
+    request.flush({ ...REPORT, period: { month: null, from: today, to: today } });
+    await flush();
+
+    expect(text('[data-testid="period-label"]')).toBe(formatIsoDate(today));
+    expect(text('[data-testid="stat-orders-value"]')).toBe('12');
+    expect(all('[data-testid="bill-row"]')).toHaveLength(2);
+  });
+
+  it('F1 2.3 "Ver mes completo" shows the month and "Hoy" goes back to today', async () => {
+    await open();
+    ($('[data-testid="clear-range"]') as HTMLButtonElement).click();
+    await flush();
+    expect(monthlyRequests()[0].request.params.get('month')).toBe(businessToday().slice(0, 7));
+    expect($('[data-testid="clear-range"]')).toBeNull();
+
+    ($('[data-testid="report-today"]') as HTMLButtonElement).click();
+    await flush();
+    const [request] = monthlyRequests();
+    expect(request.request.params.get('from')).toBe(businessToday());
+    expect(request.request.params.get('to')).toBe(businessToday());
+    expect($('[data-testid="report-today"]')).toBeNull();
+  });
+
+  it('F1 2.3 a single-day range from the calendar sends from=to and an inverted one does not query', async () => {
+    await open();
+    await type('report-from', '2026-11-05');
+    monthlyRequests();
+    await type('report-to', '2026-11-05');
+    const [request] = monthlyRequests();
+    expect(request.request.params.get('from')).toBe('2026-11-05');
+    expect(request.request.params.get('to')).toBe('2026-11-05');
+
+    await type('report-to', '2026-11-04');
+    expect(monthlyRequests()).toHaveLength(0);
+    expect(text('[data-testid="range-error"]')).toBe(RANGE_ORDER);
+  });
+
+  it('CA1 shows orders, consumption, collected and receivable', async () => {
+    fixture = TestBed.createComponent(ReportsPage);
+    root = fixture.nativeElement as HTMLElement;
+    await flush();
+    const [request] = monthlyRequests();
     request.flush(REPORT);
     await flush();
 
@@ -161,6 +207,8 @@ describe('ReportsPage (LCV-HU-20)', () => {
 
   it('CA1 a free range replaces the month in the request and in the period label', async () => {
     await open();
+    await type('report-to', '');
+    expect(monthlyRequests()).toHaveLength(0);
     await type('report-from', '2026-11-10');
     expect(monthlyRequests()).toHaveLength(0);
     expect(text('[data-testid="range-error"]')).toBe(RANGE_INCOMPLETE);
@@ -317,7 +365,9 @@ describe('ReportsPage (LCV-HU-20)', () => {
     const request: TestRequest = http.expectOne((r) => r.url === MONTHLY_EXCEL_URL);
     expect(request.request.method).toBe('GET');
     expect(request.request.responseType).toBe('blob');
-    expect(request.request.params.get('month')).toBe(businessToday().slice(0, 7));
+    expect(request.request.params.get('from')).toBe(businessToday());
+    expect(request.request.params.get('to')).toBe(businessToday());
+    expect(request.request.params.has('month')).toBe(false);
     const blob = new Blob(['xlsx'], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     request.flush(blob, { headers: { 'Content-Disposition': 'attachment; filename="informe-la-cava-2026-11.xlsx"' } });
     await flush();
@@ -360,7 +410,9 @@ describe('ReportsPage (LCV-HU-20)', () => {
       const request = http.expectOne((r) => r.url === `${EXPORT_URL}/${kind}.csv`);
       expect(request.request.responseType).toBe('blob');
       // El inventario es una foto del momento: no lleva periodo.
-      expect(request.request.params.get('month')).toBe(kind === 'inventory' ? null : businessToday().slice(0, 7));
+      expect(request.request.params.get('from')).toBe(kind === 'inventory' ? null : businessToday());
+      expect(request.request.params.get('to')).toBe(kind === 'inventory' ? null : businessToday());
+      expect(request.request.params.get('month')).toBeNull();
       request.flush(new Blob(['x']), { headers: { 'Content-Disposition': `attachment; filename="${kind}-x.csv"` } });
       await flush();
     }

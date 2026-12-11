@@ -14,9 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import co.lacava.gestion.orders.domain.CustomerOrder;
 import co.lacava.gestion.orders.domain.OrderItem;
+import co.lacava.gestion.orders.domain.OrderItemSelection;
 import co.lacava.gestion.orders.domain.OrderStatus;
 import co.lacava.gestion.orders.infrastructure.CustomerOrderRepository;
 import co.lacava.gestion.orders.infrastructure.OrderItemRepository;
+import co.lacava.gestion.orders.infrastructure.OrderItemSelectionRepository;
 import co.lacava.gestion.tables.application.OpenTableOrders;
 import co.lacava.gestion.tables.application.TableAccount;
 import co.lacava.gestion.tables.application.TableOccupancy;
@@ -40,13 +42,16 @@ public class OrderViews implements OpenTableOrders {
 
     private final CustomerOrderRepository orders;
     private final OrderItemRepository items;
+    private final OrderItemSelectionRepository selections;
     private final DiningTableRepository tables;
     private final AppUserRepository users;
 
-    public OrderViews(CustomerOrderRepository orders, OrderItemRepository items, DiningTableRepository tables,
+    public OrderViews(CustomerOrderRepository orders, OrderItemRepository items,
+            OrderItemSelectionRepository selections, DiningTableRepository tables,
             AppUserRepository users) {
         this.orders = orders;
         this.items = items;
+        this.selections = selections;
         this.tables = tables;
         this.users = users;
     }
@@ -85,6 +90,10 @@ public class OrderViews implements OpenTableOrders {
         Set<Long> orderIds = source.stream().map(CustomerOrder::getId).collect(Collectors.toSet());
         Map<Long, List<OrderItem>> itemsByOrder = items.findByOrderIdInOrderByIdAsc(orderIds).stream()
                 .collect(Collectors.groupingBy(OrderItem::getOrderId));
+        List<Long> itemIds = itemsByOrder.values().stream().flatMap(List::stream).map(OrderItem::getId).toList();
+        Map<Long, List<OrderItemSelection>> selectionsByItem = itemIds.isEmpty() ? Map.of()
+                : selections.findByOrderItemIdInOrderBySortOrderAscIdAsc(itemIds).stream()
+                        .collect(Collectors.groupingBy(OrderItemSelection::getOrderItemId));
         Map<Long, DiningTable> tableById = tables
                 .findAllById(source.stream().map(CustomerOrder::getTableId).collect(Collectors.toSet())).stream()
                 .collect(Collectors.toMap(DiningTable::getId, Function.identity()));
@@ -94,7 +103,7 @@ public class OrderViews implements OpenTableOrders {
         List<OrderView> views = new ArrayList<>(source.size());
         for (CustomerOrder order : source) {
             List<OrderItemView> lines = itemsByOrder.getOrDefault(order.getId(), List.of()).stream()
-                    .map(OrderItemView::of).toList();
+                    .map(i -> OrderItemView.of(i, selectionsByItem.getOrDefault(i.getId(), List.of()))).toList();
             BigDecimal total = lines.stream().map(OrderItemView::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
             DiningTable table = tableById.get(order.getTableId());
             AppUser waiter = waiterById.get(order.getWaiterId());

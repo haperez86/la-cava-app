@@ -14,9 +14,10 @@ import {
 import { problemMessage, problemOf } from '../../core/http/problem';
 import { ToastService } from '../../core/notifications/toast.service';
 import { businessToday } from '../../shared/dates/business-date';
-import { CONTROL_UNITS, normalizeControlUnit } from './control-unit';
-import { Category, CreateProductRequest, Product, ProductRequest } from './product.model';
+import { CONTROL_UNITS, DEFAULT_CONTROL_UNIT, PORTION_UNIT_LABELS, normalizeControlUnit } from './control-unit';
+import { Category, CreateProductRequest, PortionKind, Product, ProductRequest } from './product.model';
 import { ProductsService } from './products.service';
+import { ComboEditor } from './combo-editor';
 import { RecipeEditor } from './recipe-editor';
 
 export const SEASON_UNTIL_REQUIRED = 'Indica hasta qué fecha está disponible la temporada.';
@@ -24,6 +25,14 @@ export const LOT_EXPIRY_REQUIRED = 'Indica la fecha de vencimiento del lote.';
 export const LOT_QUANTITY_INTEGER = 'La cantidad debe ser un número entero.';
 export const DUPLICATE_NAME_DETAIL = 'Ya existe un producto con ese nombre.';
 export const LOT_EXPIRY_PAST = 'El vencimiento no puede ser anterior a hoy.';
+export const PORTIONS_REQUIRED = 'Indica cuántas porciones salen de cada presentación (entero mayor que cero).';
+export const COMBO_NEEDS_SAVED_NO_STOCK = 'Guarda el producto sin control de existencias para configurar su composición.';
+export const RECIPE_BLOCKS_COMBO = 'Este producto tiene receta propia; quítala para configurarlo como combo.';
+export const COMBO_BLOCKS_RECIPE = 'Este producto es un combo con componentes; quita la composición para darle receta.';
+export const SHOTS_REQUIRED = 'Indica cuántos shots salen de cada presentación (entero mayor que cero).';
+
+/** Tipo de control del stock: unidades (como siempre), porciones o shots enteros (P8). */
+export type ControlMode = 'UNIT' | PortionKind;
 
 interface ProductFormModel {
   name: string;
@@ -34,7 +43,13 @@ interface ProductFormModel {
   sellable: boolean;
   /** Inventario controla su existencia; desmarcado = combo que se vende sin stock. */
   tracksStock: boolean;
+  /** Sin receta configurada el producto no se puede vender; solo con tracksStock=false y sin ser combo. */
+  requiresRecipe: boolean;
   controlUnit: string;
+  /** 'UNIT' = unidad de control libre; 'PORTION'/'SHOT' = stock en porciones o shots enteros. */
+  controlMode: ControlMode;
+  /** null = vacío; solo aplica con porciones o shots. */
+  portionsPerPresentation: number | null;
   purchasePresentation: string;
   purchaseCost: number | null;
   supplier: string;
@@ -53,7 +68,10 @@ const EMPTY_MODEL: ProductFormModel = {
   price: 0,
   sellable: true,
   tracksStock: true,
-  controlUnit: 'Unidad',
+  requiresRecipe: false,
+  controlUnit: DEFAULT_CONTROL_UNIT,
+  controlMode: 'UNIT',
+  portionsPerPresentation: null,
   purchasePresentation: '',
   purchaseCost: null,
   supplier: '',
@@ -81,7 +99,7 @@ const maxLengthMessage = (max: number) => `Máximo ${max} caracteres.`;
  */
 @Component({
   selector: 'app-product-form',
-  imports: [FormField, RecipeEditor],
+  imports: [FormField, RecipeEditor, ComboEditor],
   templateUrl: './product-form.html',
   styleUrl: './product-form.scss',
 })
@@ -107,7 +125,34 @@ export class ProductForm implements OnInit {
   /** Opciones canónicas más, si el producto trae una unidad desconocida (p. ej. «Copa»), esa misma para no perderla. */
   protected readonly controlUnits = signal<readonly string[]>(CONTROL_UNITS);
 
+  /** P7: receta y composición de combo son excluyentes; cada editor informa su estado. */
+  protected readonly hasRecipe = signal(false);
+  protected readonly comboConfigured = signal(false);
+  protected readonly comboDisabledReason = computed(() => {
+    // El combo solo se configura si el producto GUARDADO ya no controla existencias.
+    if (this.product()?.tracksStock !== false) return COMBO_NEEDS_SAVED_NO_STOCK;
+    return this.hasRecipe() ? RECIPE_BLOCKS_COMBO : '';
+  });
+  protected readonly recipeDisabledReason = computed(() => (this.comboConfigured() ? COMBO_BLOCKS_RECIPE : ''));
+  /** «Requiere receta» solo aplica a productos simples que no controlan existencias (no combos). */
+  protected readonly canRequireRecipe = computed(
+    () => !this.model().tracksStock && !this.product()?.isCombo && !this.comboConfigured(),
+  );
+
+  /** Error de negocio (422) del backend, mostrado dentro del formulario sin cerrarlo. */
+  protected readonly serverError = signal('');
+
   protected readonly model = signal<ProductFormModel>({ ...EMPTY_MODEL });
+  /** Etiqueta de la razón según el tipo; vacía si el control es por unidades. */
+  protected readonly portionLabels = computed(() => {
+    const { controlMode: mode, tracksStock } = this.model();
+    if (!tracksStock) return null;
+    return mode === 'SHOT'
+      ? { ratio: 'Shots por presentación', unit: 'shots' }
+      : mode === 'PORTION'
+        ? { ratio: 'Porciones por presentación', unit: 'porciones' }
+        : null;
+  });
   protected readonly productForm = form(this.model, (p) => {
     required(p.name, { message: 'Ingresa el nombre del producto.' });
     maxLength(p.name, MAX_LENGTHS.name, { message: maxLengthMessage(MAX_LENGTHS.name) });
@@ -125,6 +170,15 @@ export class ProductForm implements OnInit {
       return Number.isInteger(stock)
         ? null
         : { kind: 'integer', message: 'El stock mínimo debe ser un número entero.' };
+    });
+    // P8: con porciones o shots, la razón por presentación es obligatoria y entera (> 0).
+    validate(p.portionsPerPresentation, ({ value, valueOf }) => {
+      const mode = valueOf(p.controlMode);
+      if (mode === 'UNIT' || !valueOf(p.tracksStock)) return null;
+      const ratio = value();
+      return ratio !== null && Number.isInteger(ratio) && ratio > 0
+        ? null
+        : { kind: 'portions', message: mode === 'SHOT' ? SHOTS_REQUIRED : PORTIONS_REQUIRED };
     });
     validate(p.purchaseCost, ({ value }) => {
       const cost = value();
@@ -182,7 +236,10 @@ export class ProductForm implements OnInit {
         price: product.price,
         sellable: product.sellable !== false,
         tracksStock: product.tracksStock !== false,
+        requiresRecipe: product.requiresRecipe === true,
         controlUnit,
+        controlMode: product.portionKind ?? 'UNIT',
+        portionsPerPresentation: product.portionKind ? (product.portionsPerPresentation ?? null) : null,
         purchasePresentation: product.purchasePresentation ?? '',
         purchaseCost: product.purchaseCost ?? null,
         supplier: product.supplier ?? '',
@@ -193,7 +250,23 @@ export class ProductForm implements OnInit {
         seasonUntil: product.seasonUntil ?? '',
       });
       this.seasonOpen.set(!!product.seasonName);
+      this.comboConfigured.set(product.comboConfigured === true);
     }
+  }
+
+  /** Al activar el control de existencias, «Requiere receta» deja de aplicar y se desmarca. */
+  protected onTracksStockChange(checked: boolean): void {
+    if (checked) this.model.update((m) => ({ ...m, requiresRecipe: false }));
+  }
+
+  /** Al elegir porciones/shots la unidad la fija el backend; al volver a unidades se restablece la predeterminada. */
+  protected onControlModeChange(mode: ControlMode): void {
+    this.model.update((m) => ({
+      ...m,
+      controlMode: mode,
+      controlUnit: mode === 'UNIT' ? DEFAULT_CONTROL_UNIT : PORTION_UNIT_LABELS[mode],
+      portionsPerPresentation: mode === 'UNIT' ? null : m.portionsPerPresentation,
+    }));
   }
 
   /** Primer error visible de un campo (tras tocarlo o al intentar guardar). */
@@ -218,6 +291,7 @@ export class ProductForm implements OnInit {
 
   async #submit(): Promise<void> {
     await submit(this.productForm, async () => {
+      this.serverError.set('');
       this.submitting.set(true);
       try {
         const product = this.editing()
@@ -241,13 +315,18 @@ export class ProductForm implements OnInit {
     const seasonUntil = inventory ? m.seasonUntil : this.product()?.seasonUntil ?? '';
     // HU-23 CA1: el ícono ya no se edita; al editar se reenvía el actual para que el PUT no lo borre.
     const icon = this.product()?.icon;
+    // P8: porciones/shots solo con control de existencias; el backend fija la unidad («Porción»/«Shot»).
+    const portionKind: PortionKind | null = m.tracksStock && m.controlMode !== 'UNIT' ? m.controlMode : null;
     return {
       name: m.name.trim(),
       categoryId: Number(m.categoryId),
       price: m.price,
       sellable: m.sellable,
       tracksStock: m.tracksStock,
-      controlUnit: normalizeControlUnit(m.controlUnit),
+      requiresRecipe: this.canRequireRecipe() && m.requiresRecipe,
+      controlUnit: portionKind ? PORTION_UNIT_LABELS[portionKind] : normalizeControlUnit(m.controlUnit),
+      portionKind,
+      portionsPerPresentation: portionKind ? m.portionsPerPresentation : null,
       // Menú no muestra los datos de compra: se omiten y el backend conserva los guardados (docs/03-api.md).
       ...(inventory
         ? {
@@ -293,6 +372,10 @@ export class ProductForm implements OnInit {
       }
       return mapped;
     }
+    if (status === 422) {
+      // Visible dentro del formulario (no se pierde al cerrarse el toast) y también como aviso, como antes.
+      this.serverError.set(problemMessage(error));
+    }
     this.#toast.error(problemMessage(error));
     return undefined;
   }
@@ -305,7 +388,10 @@ export class ProductForm implements OnInit {
       price: f.price,
       sellable: f.sellable,
       tracksStock: f.tracksStock,
+      requiresRecipe: f.requiresRecipe,
       controlUnit: f.controlUnit,
+      portionKind: f.controlMode,
+      portionsPerPresentation: f.portionsPerPresentation,
       purchasePresentation: f.purchasePresentation,
       purchaseCost: f.purchaseCost,
       supplier: f.supplier,

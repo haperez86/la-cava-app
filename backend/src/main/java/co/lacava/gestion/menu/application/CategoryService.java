@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import co.lacava.gestion.menu.domain.Category;
+import co.lacava.gestion.menu.domain.ComboCategory;
 import co.lacava.gestion.menu.infrastructure.CategoryRepository;
 import co.lacava.gestion.menu.infrastructure.ProductRepository;
 import co.lacava.gestion.shared.error.BusinessException;
@@ -20,6 +21,11 @@ public class CategoryService {
     public static final String HAS_PRODUCTS =
             "No se puede eliminar la categoría porque tiene productos asociados. Cambia la categoría de esos "
                     + "productos y vuelve a intentarlo.";
+
+    /** Prefijo del mensaje; el servicio añade « (nombres).» con hasta {@link #MEMBER_NAMES_MAX} productos. */
+    public static final String CATEGORY_HAS_COMBO_MEMBERS = "No se puede renombrar la categoría a «Combos»: contiene "
+            + "productos que son componentes u opciones de un combo";
+    private static final int MEMBER_NAMES_MAX = 5;
 
     private final CategoryRepository categories;
     private final ProductRepository products;
@@ -46,6 +52,15 @@ public class CategoryService {
     @Transactional(readOnly = true)
     public Category require(Long id) {
         return categories.findById(id).orElseThrow(() -> BusinessException.rule(NOT_FOUND));
+    }
+
+    /**
+     * Bloquea la fila de la categoría hasta el fin de la transacción (primer eslabón del orden de bloqueo
+     * categoría → productos). Una categoría inexistente se ignora: la validación posterior responde como siempre.
+     */
+    @Transactional
+    public void lockForUpdate(Long id) {
+        categories.findByIdForUpdate(id);
     }
 
     /** Categorías inactivas se conservan en productos existentes, pero no admiten asignaciones nuevas. */
@@ -90,11 +105,13 @@ public class CategoryService {
 
     @Transactional
     public CategoryView update(long id, String name, String description, Boolean active) {
-        Category category = categories.findById(id).orElseThrow(() -> BusinessException.notFound(NOT_FOUND));
+        // Orden de bloqueo: categoría primero (aquí), productos después en id asc (guardComboRename).
+        Category category = categories.findByIdForUpdate(id).orElseThrow(() -> BusinessException.notFound(NOT_FOUND));
         String trimmed = name.trim();
         if (categories.existsByNameIgnoreCaseAndIdNot(trimmed, id)) {
             throw BusinessException.conflict(DUPLICATE_NAME);
         }
+        guardComboRename(category, trimmed);
         category.update(trimmed, description == null ? category.getDescription() : trimToNull(description),
                 active == null ? category.isActive() : active);
         try {
@@ -103,6 +120,26 @@ public class CategoryService {
             throw BusinessException.conflict(DUPLICATE_NAME);
         }
         return view(category);
+    }
+
+    /**
+     * Renombrar a «Combos»/«Combo» (ComboCategory) una categoría con productos que son componentes u opciones de un
+     * combo dejaría combos dentro de combos. Solo se comprueba cuando el nombre PASA a ser de combo. Antes de mirar
+     * los miembros se bloquean las filas de producto de la categoría en orden ascendente de id (como
+     * ComboService.replace y ProductService.update), así un replace concurrente espera, relee la categoría ya
+     * renombrada y se rechaza, o su composición confirmada es visible para el chequeo.
+     */
+    private void guardComboRename(Category category, String newName) {
+        if (!ComboCategory.matches(newName) || ComboCategory.matches(category.getName())) {
+            return;
+        }
+        products.lockAllByCategoryIdOrderById(category.getId());
+        List<String> members = products.findComboMemberNamesByCategoryId(category.getId());
+        if (!members.isEmpty()) {
+            String names = String.join(", ", members.stream().limit(MEMBER_NAMES_MAX).toList())
+                    + (members.size() > MEMBER_NAMES_MAX ? ", …" : "");
+            throw BusinessException.rule(CATEGORY_HAS_COMBO_MEMBERS + " (" + names + ").");
+        }
     }
 
     @Transactional

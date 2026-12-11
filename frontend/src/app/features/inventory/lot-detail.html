@@ -40,6 +40,20 @@
                 <dt>Disponible</dt>
                 <dd data-testid="lot-qty">{{ lot.quantityAvailable }} / {{ lot.quantityReceived }}</dd>
               </div>
+              @if (portionUnit(); as unit) {
+                <div>
+                  <dt>Recibido ({{ unit }})</dt>
+                  <dd data-testid="lot-received">{{ lot.quantityReceived }}</dd>
+                </div>
+                <div>
+                  <dt>Disponible ({{ unit }})</dt>
+                  <dd data-testid="lot-available">{{ lot.quantityAvailable }}</dd>
+                </div>
+                <div>
+                  <dt>Consumido ({{ unit }})</dt>
+                  <dd data-testid="lot-consumed">{{ consumed(lot) }}</dd>
+                </div>
+              }
               <div><dt>Temporada</dt><dd>{{ lot.seasonName || '—' }}</dd></div>
             </dl>
           </li>

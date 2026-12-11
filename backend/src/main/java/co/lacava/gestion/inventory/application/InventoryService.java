@@ -38,6 +38,14 @@ import co.lacava.gestion.shared.error.InvalidFieldsException;
 public class InventoryService {
 
     public static final String QUANTITY_POSITIVE = "La cantidad debe ser mayor que 0.";
+    public static final String PRESENTATIONS_POSITIVE = "Las presentaciones deben ser mayores que 0.";
+    public static final String QUANTITY_OR_PRESENTATIONS_REQUIRED =
+            "Indica la cantidad o las presentaciones recibidas.";
+    public static final String QUANTITY_OR_PRESENTATIONS_BOTH =
+            "Indica la cantidad o las presentaciones, no ambas.";
+    public static final String NO_PORTIONS_CONFIGURED = "Este producto no tiene porciones por presentación "
+            + "configuradas: registra la entrada con la cantidad.";
+    public static final String PRESENTATIONS_OVERFLOW = "La cantidad de presentaciones es demasiado grande.";
     public static final String EXPIRES_ON_REQUIRED = "La fecha de vencimiento es obligatoria.";
     public static final String EXPIRES_ON_PAST = "La fecha de vencimiento no puede ser anterior a hoy.";
     public static final String PRODUCT_NOT_FOUND = "El producto no existe.";
@@ -88,14 +96,36 @@ public class InventoryService {
     @Transactional
     public LotView receiveLot(long productId, Integer quantity, LocalDate expiresOn, String seasonName, String reason,
             long userId) {
-        return receiveLot(productId, quantity, expiresOn, seasonName, reason, userId, true);
+        return receiveLot(productId, quantity, null, expiresOn, seasonName, reason, userId);
+    }
+
+    /**
+     * Entrada pública que admite {@code quantity} (porciones, shots o unidades sueltas) o {@code presentations}
+     * (P8), exactamente una. Con {@code presentations} el lote y el movimiento registran
+     * {@code presentations × portionsPerPresentation}.
+     */
+    @Transactional
+    public LotView receiveLot(long productId, Integer quantity, Integer presentations, LocalDate expiresOn,
+            String seasonName, String reason, long userId) {
+        return receiveLot(productId, quantity, presentations, expiresOn, seasonName, reason, userId, true);
     }
 
     private LotView receiveLot(long productId, Integer quantity, LocalDate expiresOn, String seasonName, String reason,
             long userId, boolean requireReason) {
+        return receiveLot(productId, quantity, null, expiresOn, seasonName, reason, userId, requireReason);
+    }
+
+    private LotView receiveLot(long productId, Integer quantity, Integer presentations, LocalDate expiresOn,
+            String seasonName, String reason, long userId, boolean requireReason) {
         List<FieldError> errors = new ArrayList<>();
-        if (quantity == null || quantity <= 0) {
+        if (quantity != null && presentations != null) {
+            errors.add(new FieldError("quantity", QUANTITY_OR_PRESENTATIONS_BOTH));
+        } else if (quantity == null && presentations == null) {
+            errors.add(new FieldError("quantity", QUANTITY_OR_PRESENTATIONS_REQUIRED));
+        } else if (quantity != null && quantity <= 0) {
             errors.add(new FieldError("quantity", QUANTITY_POSITIVE));
+        } else if (presentations != null && presentations <= 0) {
+            errors.add(new FieldError("presentations", PRESENTATIONS_POSITIVE));
         }
         if (expiresOn == null) {
             errors.add(new FieldError("expiresOn", EXPIRES_ON_REQUIRED));
@@ -111,10 +141,41 @@ public class InventoryService {
         if (!errors.isEmpty()) {
             throw new InvalidFieldsException(errors);
         }
-        Product product = findProduct(productId);
-        StockLot lot = register(product, quantity, expiresOn, seasonName, userId, clock.instant(), MovementType.LOT_IN,
+        // Se bloquea primero la fila del producto: la razón por presentación que se lee es la vigente y no cambia
+        // mientras dura la entrada (la edición del producto toma el mismo bloqueo).
+        Product product = requireTracked(lockProduct(productId));
+        int received = quantity != null ? quantity : toPortions(product, presentations);
+        StockLot lot = register(product, received, expiresOn, seasonName, userId, clock.instant(), MovementType.LOT_IN,
                 note, "INVENTORY");
         return LotView.of(lot, product.getName(), today());
+    }
+
+    private static int toPortions(Product product, int presentations) {
+        Integer perPresentation = product.getPortionsPerPresentation();
+        if (perPresentation == null) {
+            throw BusinessException.rule(NO_PORTIONS_CONFIGURED);
+        }
+        try {
+            return Math.multiplyExact(presentations, perPresentation);
+        } catch (ArithmeticException e) {
+            throw BusinessException.rule(PRESENTATIONS_OVERFLOW);
+        }
+    }
+
+    /**
+     * Bloquea la fila del producto y dice si tiene historial de existencias: cualquier movimiento o algún lote con
+     * cantidad (vigente o vencido). Lo usa la edición del producto para proteger la interpretación del stock (P8).
+     * Producto inexistente: 404.
+     */
+    @Transactional
+    public StockFootprint lockFootprint(long productId) {
+        lockProduct(productId);
+        return new StockFootprint(movements.existsByProductId(productId),
+                lots.existsByProductIdAndQuantityAvailableGreaterThan(productId, 0));
+    }
+
+    /** Historial de existencias de un producto en el momento de consultarlo. */
+    public record StockFootprint(boolean hasMovements, boolean hasStockOnHand) {
     }
 
     /** Lote inicial creado junto al producto; comparte su transacción y distingue el origen en el historial. */

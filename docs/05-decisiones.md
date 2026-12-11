@@ -84,6 +84,7 @@
 | D79 | **Stock mínimo y unidad de control (estabilización integral, Fase 4).** (1) «Stock mínimo» sale del formulario, las tarjetas y los detalles del módulo Menú y se conserva solo en Inventario, donde es **opcional**: vacío o `0` significa «sin mínimo». `product.min_stock` sigue siendo `NOT NULL` con `0` = sin mínimo (sin migración, no se elimina columna ni propiedad) y el estado `LOW` ya exige `0 < disponible <= mínimo`, así que sin mínimo no hay alerta ni `LOW`. (2) `PUT /products/{id}` sin `minStock` **conserva** el valor existente (antes lo ponía en 0); `POST` sin `minStock` guarda 0; un `0` explícito quita el mínimo. El formulario de Inventario propone el campo vacío (antes 5). Los productos que ya tienen mínimo lo conservan (D30 queda sustituida en lo que dice del valor por defecto del formulario). (3) La «Unidad de control» se normaliza solo en el frontend (`UNIDAD` → «Unidad»; un valor desconocido se conserva como opción extra) al cargar, mostrar y guardar una edición; no hay migración ni cambio masivo de datos, así que un producto con `UNIDAD` pasa a «Unidad» únicamente cuando alguien guarda una edición. | Aprobado por el dueño el 2026-12-01 (alcance de la Fase 4). Alternativa descartada: `min_stock` nullable, que no cambia ninguna alerta y cuesta una migración y cambios en el filtro de inventario. |
 | D80 | **Insumos fuera del Menú (supersede D72).** `product.sellable` (V17, `NOT NULL DEFAULT true`, aditiva): `true` = se ofrece en el Menú y en Pedidos; `false` = insumo que solo vive en Inventario (p. ej. uva isabelina). Los productos existentes quedan `true` (no se borra ni cambia nada; el dueño marca los insumos). `GET /products?sellable=true|false` filtra; sin el parámetro devuelve todos (Inventario, selectores de movimientos). Menú y el selector de Pedidos piden `sellable=true`; `POST /orders` con un insumo → 409 "Este producto no se vende en el menú.". El precio sigue siendo obligatorio y > 0 también para un insumo (V17 solo agrega la columna). Sigue sin haber recetas ni descuento por ingredientes. | Pedido del dueño, 2026-12-03: la carta son 8 combos y no todo el inventario se vende. |
 | D82 | **Carta independiente del inventario (corrige D66 en lo del stock por combo).** `product.tracks_stock` (V18, `NOT NULL DEFAULT true`, solo estructural: no cambia ningún dato). Con `tracks_stock=false` el producto se vende sin lotes: Pedidos valida activo, temporada y `sellable` pero no existencia, no consume lotes, no registra movimientos ni `order_item_lot`; `ON_MENU` lo incluye y `OUT_OF_STOCK` nunca. Inventario (listado, contadores, CSV, selectores de movimiento) solo ve `tracks_stock=true`, y recibir, ajustar o consumir lotes de un producto no controlado → 422 "Este producto no controla existencias.". Los productos físicos (cervezas, etc.) siguen con control FEFO. **V18 no marca ningún producto:** como no se puede asumir que todo lo de la categoría `Combos` sea un combo comercial, en producción los 8 combos se marcan sin control en un paso aparte, revisado por el dueño (vista previa por nombre exacto y luego edición desde el formulario o `UPDATE` por id; ver `docs/08-despliegue.md` §6.4). Hasta entonces nada cambia en producción. Los seeders (`MenuInitializer`, `LocalDataSeeder`) crean los 8 combos nuevos ya sin control y sin lote. La carta sigue mostrando solo emojis: **no hay imágenes** ni cambios de CSP. Sigue sin haber recetas ni descuento de ingredientes. | Pedido del dueño, 2026-12-03: los 8 combos deben venderse sin registrar lotes; sin imágenes ni cambios a la base de producción en esta fase. |
+| D83 | **`requires_recipe`: marca explícita aprobada por el dueño (2026-12-10).** `product.requires_recipe` (V23, `NOT NULL DEFAULT false`, aditiva; todo producto existente queda en `false`) con `CHECK ck_product_requires_recipe_untracked` `NOT (requires_recipe AND tracks_stock)`. Un producto marcado sin al menos una línea de receta no se puede vender: `POST /orders` → 422 (línea directa, componente fijo u opción elegida de un combo; las opciones no elegidas no bloquean) y `GET /combos/{id}/options` lo muestra `orderable=false`. La marca solo se activa con `tracks_stock=false` y nunca en un combo (422). Crear, editar o borrar recetas **no** cambia la marca, y borrar la receta de un producto marcado sigue permitido (deja de venderse hasta que vuelva a tener). No se tocan FEFO, descuento de insumos, devolución de lotes ni pedidos históricos. **Descartada la inferencia** por `tracks_stock`, categoría o nombre porque D82 admite productos sin control y sin receta (p. ej. una bebida servida sin insumos) que deben seguir vendiéndose. | Pedido del dueño: evitar vender una preparación cuya receta aún no está configurada sin bloquear los productos que legítimamente no tienen receta. |
 
 ## Propuestas
 _(El agente registra aquí los cambios que sugiera, con su motivo. No se aplican hasta que se aprueben.)_
@@ -94,6 +95,8 @@ _(El agente registra aquí los cambios que sugiera, con su motivo. No se aplican
 | P4 | Además de `@PreAuthorize`, declarar en `SecurityConfig` las reglas por rol de las rutas de escritura (p. ej. `POST/PUT/PATCH /api/v1/products/**` → A), para que el 403 salga antes de validar el cuerpo. | Revisión de HU-02: hoy un rol sin permiso con un cuerpo inválido recibe 400 antes que 403 (Spring valida `@RequestBody` antes de `@PreAuthorize`). No filtra datos; es defensa en profundidad. |
 | P5 | **Diferido, fuera de esta entrega:** (a) vencimiento opcional de lotes con fecha centinela `9999-12-31` (sin migración; FEFO al final, nunca vencido ni por vencer, «Sin vencimiento» en API/UI/CSV) y (b) precio opcional en insumos con relajación de `ck_product_price` (`price >= 0 AND (price > 0 OR NOT sellable)`). Ambos están implementados y probados en la rama `backup/pre-simplificacion` (commit `51aece7`), sin publicar. | Pedido del dueño, 2026-12-03: limitar esta fase al alcance mínimo (insumos fuera del Menú y combos sin stock). (b) es lo único de V17 que tocaría una restricción de datos; (a) no requiere migración. |
 | P6 | **Recetas con descuento de ingredientes al crear el pedido.** Propuesta completa en la sección «P6» de abajo. **Estado: decisiones 1 a 6 resueltas; pendiente la aprobación final del dueño; no hay código, migración ni dato escrito.** | Pedido del dueño, 2026-12-05: al vender una preparación con receta, descontar sus ingredientes del inventario. Hoy lo impiden D10, D66, D70, D80 y D82 (solo en las cláusulas que dicen «sin recetas»). |
+| P7 | **Preparaciones reutilizables dentro de combos (anidamiento).** Propuesta completa en la sección «P7» de abajo. **Estado: aprobada por el dueño el 2026-12-10 (alternativa A); implementada y aprobada (Fase 2). Decisiones 2a y 2b confirmadas el 2026-12-10. `RecipeService` no cambia.** | `docs/plan-ajustes-funcionales.md` §2.6 y §2.4 (Fase 2): la tabla mini de quesos debe venderse sola y asociarse a varios combos sin duplicar su definición. |
+| P8 | **Inventario por porciones y shots (Fase 3 del plan).** Propuesta completa en la sección «P8» de abajo. **Estado: aprobada por el dueño el 2026-12-10 e implementada (V20); Fase 3 cerrada por el dueño el 2026-12-10 (commits `b09f7a2`, `c77cb8d`, `f8ee591`). Pendientes antes de producción en `docs/13`.** Salvaguarda adicional aprobada: la equivalencia (`portions_per_presentation`) y el tipo no pueden cambiarse con movimientos o existencias (422), también para shots. Conserva D71 y la alternativa A de P6. | `docs/plan-ajustes-funcionales.md` §2.7, §2.8 y §2.9. |
 
 ### P6 · Recetas con descuento de ingredientes al crear el pedido
 
@@ -184,10 +187,158 @@ Lo que el PDF deja sin resolver y bloquea una receta operativa:
 2. **Unidad y equivalencias:** alternativa A. El dueño define la unidad base de cada insumo; no se inventan unidades ni equivalencias. La plantilla con la columna «Unidad base» vacía está en `docs/12-insumos-recetario.md`.
 3. **Recetas de los productos:** alternativa B. Se implementa el mecanismo y las recetas se cargan de a una desde el editor, después de probarlas. Un producto sin receta configurada se sigue vendiendo como hoy, sin descontar. Solo descuentan las recetas configuradas por el dueño; no hay estado «validada» aparte: una receta existe cuando el dueño la guarda en el editor, y quitarla (lista vacía) la desactiva.
 4. **Stock insuficiente:** alternativa A. Se rechaza el pedido completo si falta stock de cualquier insumo configurado en la receta.
-5. **Sub-recetas:** alternativa A. Diferidas. Guacamole, chimichurri y melao de panela se manejan como insumos planos, con control manual de su preparación.
+5. **Sub-recetas:** alternativa A. Diferidas. Guacamole, chimichurri y melao de panela se manejan como insumos planos, con control manual de su preparación. _(Aclaración 2026-12-10, P7: las sub-recetas dentro de recetas siguen diferidas; la composición de combos con productos vendibles sí se admite, sin tocar `RecipeService`.)_
 6. **Roadmap:** alternativa A. Se registra como una fase nueva, **«Fase de Recetas y Descuento de Insumos»**, sin reutilizar numeraciones no documentadas.
 
 **12. Si se aprueba (trabajo posterior, no iniciado)**
 - Backend: migración V19 aditiva (`recipe_line`), `RecipeService`, endpoints del punto 1, extensión de `OrderService.create` y de `distribute`. Pruebas de los 9 casos pedidos: receta simple, varias unidades, varios ingredientes, reintento con `Idempotency-Key`, stock insuficiente sin pedido parcial, sin receta, cancelación (devuelve a los lotes exactos y una sola vez), insumo no vendible usado en receta, y saldo final igual al consumo esperado.
 - Riesgo: ítem 4 (concurrencia: orden de bloqueos de lotes). Corresponde un verificador independiente al terminar.
 - Producción: no se ejecuta ninguna migración ni se cambian datos. V19 se prueba primero en una copia de la base (D75).
+
+### P7 · Preparaciones reutilizables y componentes de combos
+
+**Estado:** **aprobada por el dueño el 2026-12-10 (alternativa A y las cinco decisiones del §12)**; en implementación en la rama `feat/lcv-ajustes-f2-combos`. `RecipeService` no se modifica y no se implementa un sistema general de sub-recetas. Aclaraciones registradas por la aprobación: P6.5 (sub-recetas en recetas siguen diferidas) y la nota de `CLAUDE.md` «Fuera de alcance». Fuente de requisito: `docs/plan-ajustes-funcionales.md`, Fase 2, §2.4, §2.5 y §2.6. Se apoya en la Fase 3 ya cerrada (P8): los insumos de una tabla de quesos se cuentan en porciones enteras.
+
+**1. Lo que ya se puede hacer hoy (sin cambiar nada)**
+- **La tabla mini de quesos como producto independiente:** un producto vendible con `tracks_stock = false` y receta plana (P6). Sus insumos (quesos, frutas, charcutería, frutos secos) son productos con `tracks_stock = true`, `sellable = false` y, tras P8, contados en porciones (ej. «Queso brie», 1 porción). Se carga desde el editor de recetas que ya existe.
+- **Venta individual y descuento de sus ingredientes:** ya funcionan (`OrderService.create`, P6). Esto cubre §2.6, puntos 1 a 3 y 5.
+
+**2. Lo que falta: que un combo use esa preparación (§2.4, §2.5, §2.6 puntos 4 y 6)**
+Hoy un combo es un `Product` sin relación con otros productos. Nada permite decir «este combo incluye la tabla de quesos» ni «elige una cerveza entre estas».
+
+**3. Conflicto con las decisiones vigentes**
+
+| Fuente | Qué dice hoy | Choque |
+|---|---|---|
+| P6, decisión 5 | Sub-recetas diferidas; guacamole, chimichurri y melao son insumos planos. | Una receta no puede contener una preparación. |
+| `RecipeService` | El insumo debe tener `tracks_stock = true` y no tener receta propia. | Una preparación (`tracks_stock = false`, con receta) no puede ser insumo. |
+| D82 | Receta ⇔ `tracks_stock = false`. | Compatible, no se toca. |
+| `CLAUDE.md` «Fuera de alcance» | «sub-recetas (receta dentro de receta…)». | La alternativa A no mete una receta dentro de otra, pero añade un nivel de resolución; conviene aclarar el texto. |
+
+**4. Solución propuesta (alternativa A, recomendada): composición de combos**
+Un combo declara sus componentes en tablas propias. La receta de las preparaciones y de los insumos sigue plana y no cambia.
+- **Componente fijo:** `combo_component(combo_id, component_id, quantity > 0)`: siempre forma parte del combo (tapa española, mini choripán).
+- **Grupo de opciones:** `combo_option_group(id, combo_id, name, sort_order)` y `combo_option(group_id, product_id, active, sort_order)`: el cliente elige **exactamente una** opción del grupo al tomar el pedido (una cerveza, un vino, una soda Hatsu, un bocado). Las opciones se asocian una a una por combo; **nunca** se derivan del inventario.
+- **Qué puede ser un componente u opción:** un producto vendible que sea (a) una preparación con receta (`tracks_stock = false`) o (b) un producto que controla stock (una cerveza). Nunca otro combo, ni un producto que a su vez tenga componentes (profundidad máxima 2: combo → componente → insumo).
+- **Exclusión:** un combo con componentes u opciones **no puede tener receta propia**, y a un combo con receta propia no se le pueden añadir componentes (422). Es la misma lógica que D82. Evita que un ingrediente se descuente dos veces por declararlo en dos sitios.
+- **Reutilización:** la misma preparación se referencia desde cualquier cantidad de combos y desde la venta individual, sin copiar su definición. Cambiar su receta se refleja en todos (comportamiento buscado).
+
+**5. Cómo se resuelve un pedido (respuesta a «selecciones», «descuentos duplicados» y «recetas existentes»)**
+- **Solicitud:** cada ítem puede llevar `selections: [{groupId, productId}]`. Para un combo, se exige una selección por cada grupo, y cada una debe estar entre las opciones activas de ese grupo (si no → 422). Un ítem que no es combo con selecciones → 422. El precio del combo no cambia con la elección.
+- **Cantidad mayor que 1:** una línea con cantidad N aplica la misma selección a las N unidades. Para elegir cervezas distintas, el cliente crea líneas separadas del mismo combo. `OrderItem` ya admite varias líneas del mismo producto.
+- **Persistencia:** tabla `order_item_selection(order_item_id, group_id, group_name, option_product_id, option_name)` con el nombre copiado (como `OrderItem` copia nombre y precio), para conservar «la referencia de cerveza seleccionada» aunque después se edite el combo.
+- **Aplanado de la demanda (en memoria, antes de consumir):** en `OrderService.create`, cada ítem aporta: sus componentes fijos y la opción elegida, y de cada uno su stock directo (si controla stock) o los insumos de su receta. Todo se suma **por (ítem, insumo)** y luego por producto, y se consume una vez por producto con `TreeMap` ascendente (D33). Sin cambios en `InventoryService.consume`.
+- **Hallazgo que condiciona el diseño:** `order_item_lot` tiene clave `(order_item_id, lot_id)`. Hoy un ítem toca cada insumo una sola vez. Con combos, dos componentes pueden usar el mismo insumo (por ejemplo queso crema), y repartir dos `ItemNeed` del mismo ítem sobre el mismo lote violaría esa clave. Por eso el aplanado **suma por (ítem, insumo)** antes de `distributeNeeds`. Es obligatorio y se prueba.
+- **Recetas existentes:** no cambian. Un producto sin receta ni componentes se vende como hoy (D82). Las recetas con insumos planos siguen igual.
+- **Stock insuficiente:** se rechaza el pedido completo si falta cualquier insumo de cualquier componente (P6.4), con el mensaje que ya nombra el insumo.
+
+**6. Cancelación, devolución, idempotencia y concurrencia**
+- **Cancelación:** sin cambios. `order_item_lot` guarda el lote exacto por ítem e insumo; la devolución recorre esos registros, una sola vez.
+- **Bloqueos:** el orden (D76: turno → cuenta → pedidos → producto → lotes) no cambia. Las lecturas nuevas (componentes, opciones) son consultas previas sin bloqueo. Un cambio de configuración concurrente no afecta a un pedido ya creado, porque lo consumido y las selecciones quedan registrados.
+- **Idempotencia:** el hash canónico de `Idempotency-Key` incluye las selecciones ordenadas. Un reintento con la misma clave y el mismo cuerpo no consume dos veces; con otra selección da 422. Sin la cabecera, un reintento sigue creando otro pedido (comportamiento actual).
+- **Ventana de concurrencia aceptada (revisión del 2026-12-10):** `OrderService.create` lee la composición del combo y el estado «vendible» sin bloquear esas filas; un `PUT` de combo o un cambio de `sellable` simultáneos pueden hacer que un pedido ya validado consuma con la composición anterior. El inventario sigue protegido por `consume` (bloqueos y FEFO), así que no hay stock negativo ni descuentos duplicados; solo se aplica la configuración vigente un instante antes. Las escrituras de composición y de receta sí se serializan con bloqueo ordenado por id (`ComboService.replace`, `GuardedRecipeService`).
+- **Guardas añadidas en la implementación (confirmadas por el dueño el 2026-12-10; deben mantenerse también en las validaciones del frontend):** (2a) pasar `sellable=false` a un producto que es componente u opción de un combo, o a un combo con composición, da 422; desactivarlo con `setActive(false)` sigue permitido. (2b) un componente fijo u opción elegida no pedible (inactivo, no vendible, fuera de temporada) rechaza el pedido completo con 422, sin pedido parcial.
+- **Cocina y tirilla:** la selección debe verse en la comanda y en los datos del pedido. Si debe imprimirse en la factura es una decisión de alcance a confirmar.
+
+**7. Alternativas**
+
+| Alt. | Descripción | Ventajas | Inconvenientes |
+|---|---|---|---|
+| **A (recomendada)** | Composición de combos con tablas propias; recetas planas. | No toca `RecipeService`; sin recursión; profundidad fija de 2; cubre componentes fijos, selectores y preparaciones compartidas. | Añade resolución en el pedido y dos tablas de configuración; exige aclarar P6.5 y `CLAUDE.md`. |
+| B | Permitir que una línea de receta use otra preparación como insumo (recetas anidadas, con tope de profundidad y detección de ciclos). | Más general. | No resuelve las opciones seleccionables (sigue haciendo falta A); mayor riesgo (ciclos, profundidad, validación y editor); contradice P6.5 y `CLAUDE.md` de lleno. |
+| C | Sin anidar: copiar las líneas de la preparación dentro de la receta de cada combo. | No cambia decisiones. | Duplica la definición por combo (contra §2.6); no resuelve las selecciones; un ajuste obliga a editar varias recetas. |
+
+**8. Impacto sobre productos, recetas y datos existentes**
+- Migraciones **aditivas** (V21: componentes y opciones; V22: `order_item_selection`). No alteran columnas ni datos.
+- Los 8 combos de la carta siguen vendiéndose igual hasta que se les configuren componentes (Fase 4). Ninguna receta existente cambia.
+- Un combo con receta propia no admite componentes y viceversa. No hay migración de datos.
+
+**9. Riesgos**
+- Descuento de inventario (ítem 4: concurrencia, ítem 1: formato persistido): la clave de `order_item_lot` y el orden de bloqueos son los puntos críticos. Corresponde verificador independiente.
+- Doble descuento: lo cierra la exclusión «componentes xor receta propia» y que los componentes sean productos sin recetas dentro de recetas.
+- Interfaz de toma de pedido: hoy el diálogo no tiene selectores ni carga más de 100 productos; hay que añadirlos sin romper el flujo del mesero a 390 px.
+- Contrato `POST /orders`: se añade un campo opcional; no rompe a los clientes actuales.
+
+**10. Pruebas previstas**
+Una preparación vendida sola y dentro de dos combos; selección de cerveza descuenta la elegida y no otra; opción fuera del grupo → 422; combo sin selección requerida → 422; dos componentes con el mismo insumo (clave de `order_item_lot`); cancelación devuelve al lote exacto una vez; reintento con `Idempotency-Key` descuenta una vez y con otra selección da 422; carrera por las últimas porciones con un combo; stock insuficiente sin pedido parcial; regresión de productos y recetas sin combos; exclusión combo/receta.
+
+**11. Qué se modificaría si se aprueba la alternativa A**
+- P6, decisión 5: aclaración de que las sub-recetas en recetas siguen diferidas y que se admite la composición de combos.
+- `CLAUDE.md` «Fuera de alcance»: matiz equivalente.
+- D82 (exclusión combo/receta), D33 y D76 (el aplanado incluye componentes): ampliaciones, sin cambiar lo vigente.
+- `docs/01`, `02`, `03` y `04`: modelo de componentes, API de selecciones y backlog.
+
+**12. Decisiones del dueño (aprobadas el 2026-12-10: 1 = alternativa A; 2 a 5 = sí, tal como se formularon; además, la impresión de la selección en la factura queda fuera de esta fase y la validación de la exclusión se hace en backend con HTTP 422)**
+1. ¿Alternativa A, B o C?
+2. ¿Un combo con componentes u opciones no puede tener receta propia (y viceversa)?
+3. ¿Los componentes y opciones pueden ser solo productos vendibles (preparaciones y bebidas), sin insumos sueltos?
+4. ¿Una línea de combo con cantidad N repite la misma selección, y para elegir distinto se crean líneas separadas?
+5. ¿La selección se muestra en la comanda y en los datos del pedido, y la impresión en la factura queda fuera de esta fase?
+
+### P8 · Inventario por porciones y shots
+
+**Estado:** aprobada por el dueño el 2026-12-10 (los tres puntos del §9 confirmados) e implementada. Añadido por el dueño: con movimientos o existencias, la razón y el tipo no pueden modificarse (422); lo mismo aplica a los shots por botella; un procedimiento controlado y auditable para cambiarlos queda como trabajo futuro. En `PUT`, tipo y razón ausentes equivalen a quitar la configuración (el cliente reenvía los valores actuales). Fuente: `docs/plan-ajustes-funcionales.md`, Fase 3, §2.7, §2.8 y §2.9. **No incluye costo por porción ni por shot, ni columnas o cálculos de costo unitario.**
+
+**1. Idea central (alternativa A, recomendada)**
+El stock de un insumo de este tipo se **cuenta directamente en porciones (o shots), siempre enteros**. La presentación (500 g, botella 750 ml) es una etiqueta de compra, y un número entero configurable dice cuántas porciones o shots salen de cada presentación. No hay conversiones ni fracciones: D71 se mantiene.
+- Un producto puede tener `portion_kind` (`PORTION` o `SHOT`) y `portions_per_presentation` (entero > 0). Sin esos datos se comporta **exactamente como hoy**.
+- La unidad de control pasa a ser «Porción» o «Shot» (el backend la fija al configurar el tipo; hoy es texto libre).
+- «Unidades disponibles» se **deriva**: `floor(porciones / porciones_por_presentación)`, más las porciones sueltas de la presentación abierta. No se guarda un segundo saldo (D70).
+- Esto encaja con P6 (decisión 2, alternativa A: el dueño define la unidad base de cada insumo) y resuelve lo que P6 §10 dejó abierto para la mini tabla de quesos («2 cuadros», «triángulos» no son pesos): el queso se cuenta en porciones y la receta dice cuántas porciones usa.
+
+**2. Respuestas puntuales**
+
+| Punto | Diseño |
+|---|---|
+| Unidades de presentación | Se reutiliza `purchase_presentation` (texto: «500 gr», «Botella 750 ml»). No se añade columna estructurada de peso o volumen. |
+| Cantidades en g o ml | Un insumo se cuenta o en g/ml (P6, como hoy) **o** en porciones/shots. Para el segundo caso el peso o volumen solo aparece en la etiqueta de la presentación; no se calcula nada con él. |
+| Unidades ↔ porciones | `portions_per_presentation` (ej. queso 500 g → 32; 230 g → 25; 750 g → 4; 400 g → 5), configurado por el dueño. |
+| Shots por presentación | Lo **configura** el dueño (ej. una botella → N shots). No se calcula a partir de ml: sería inventar una equivalencia (P6, decisión 2). Disponibles = suma de lotes; consumidos = `cantidad_recibida − cantidad_disponible` por lote, y el historial de movimientos ya los lista. |
+| Entrada de stock | `ReceiveLotRequest` admite `presentations` (N) **o** `quantity` (porciones sueltas), nunca ambos. Con `presentations`, el backend registra `N × portions_per_presentation` en el lote y en el movimiento `LOT_IN`. La interfaz calcula la vista previa. |
+| Descuento al vender | **No cambia** (`OrderService.create`, P6): la línea de receta ya es un entero en la unidad del insumo, así que «2» significa 2 porciones o 2 shots. Consumo FEFO por lote, mismo `InventoryService.consume`, misma transacción, `SALE` por lote y `order_item_lot` para devolver en la cancelación. Un shot vendido es un producto sin stock (D82) con receta «1 × aguardiente (shot)». |
+| Lotes, FEFO, movimientos | Sin cambios de esquema: `stock_lot.quantity_*` y `stock_movement.quantity` ya son enteros y pasan a significar porciones o shots para estos productos. |
+| Ajuste por conteo (D73) | Se cuenta en porciones o shots. La interfaz puede ofrecer «presentaciones + sueltas» y enviar el total. |
+| Idempotencia | Sin cambios (D76). |
+
+**3. Alternativas**
+
+| Alt. | Descripción | Veredicto |
+|---|---|---|
+| **A** | Stock en porciones o shots; razón configurable; unidades derivadas. | Recomendada: sin fracciones, sin tocar el consumo ni las tablas de lotes. |
+| B | Stock en g/ml y definir «1 porción = N g». | Descartada: obliga a convertir y a descontar fracciones de presentación (rompe D71 y P6-A). |
+| C | Lotes de dos niveles (presentaciones cerradas + una abierta con restante). | Descartada: añade estado por lote y más superficie de concurrencia, sin ventaja funcional. |
+
+**4. Migración (aditiva; V20 queda para esta fase, los combos pasan a V21 o posterior)**
+- `V20`: `ALTER TABLE product ADD COLUMN portion_kind varchar(10)` (`CHECK IN ('PORTION','SHOT')`), `ADD COLUMN portions_per_presentation integer` (`CHECK > 0`) y un CHECK que exige ambos o ninguno. Ambas columnas nulas por defecto.
+- No toca `stock_lot`, `stock_movement`, `order_item_lot`, `recipe_line` ni ningún dato. Los registros y movimientos actuales no cambian.
+- Se prueba primero sobre una copia de la base (D75). Ninguna migración se ejecuta en producción sin autorización.
+
+**5. Cómo se conservan los datos existentes**
+- Todo producto actual queda con ambas columnas nulas y se comporta igual.
+- Convertir un insumo existente en porciones/shots reinterpretaría su stock y sus recetas. Propuesta: **422** si el producto tiene lotes con existencia, movimientos o líneas de receta que lo usan. El dueño crea el producto nuevo o lo deja en cero primero. Es un punto a confirmar.
+- Cambiar `portions_per_presentation` con stock existente **no reescribe** el stock: solo cambia la derivación de «unidades» y la próxima entrada.
+
+**6. Cambios previstos (cuando se apruebe)**
+- Backend: `Product` + `ProductRequests` + validación (tipo y razón juntos, unidad de control fijada, regla de conversión), `ReceiveLotRequest`/`InventoryService.receiveLot`, `InventoryRow` y `InventoryViewService` (unidades disponibles, porciones o shots, consumidos), CSV de inventario.
+- Frontend: formulario de producto (tipo Porción/Shot y razón), formulario de entrada de lote (presentaciones o sueltas), listado de inventario con **solo** las columnas «Unidades» y «Porciones» (para licores, «Shots»), editor de receta mostrando «porciones» o «shots».
+- Docs: `01`, `02`, `03` y `04` según corresponda; avance en `docs/13`.
+
+**7. Pruebas de consistencia y concurrencia**
+- Migración V20 aditiva (patrón `ProductTracksStockMigrationTest`): columnas nuevas nulas, datos y movimientos intactos.
+- Entrada por presentaciones: `N × razón` en lote y movimiento; rechazar `presentations` y `quantity` a la vez, y razón ausente.
+- Venta de una preparación que usa porciones (mini tabla de quesos) y de un shot: descuento correcto por lote FEFO, movimientos `SALE`, `order_item_lot`.
+- **Carrera por las últimas porciones:** dos pedidos simultáneos sobre el mismo insumo; uno gana y el otro recibe 422 sin pedido parcial; el stock nunca es negativo.
+- **Invariante:** por producto, `Σ lote.disponible` = `Σ movimientos.cantidad`, tras ventas, cancelaciones, ajustes y entradas.
+- Reintento con la misma `Idempotency-Key`: se descuenta una sola vez. Cancelación: devuelve las porciones al lote exacto, una vez.
+- Regresión: productos sin porciones (cervezas, insumos en g/ml) siguen con el comportamiento actual; D73 (ajuste por conteo) y la baja por vencimiento no cambian.
+- Verificación explícita de que no existen columnas, campos ni cálculos de costo por porción o shot.
+
+**8. Riesgos**
+- Riesgo ítem 1 (formato persistido) y 4 (concurrencia): el consumo no cambia, pero se interpreta stock existente; corresponde verificador independiente al terminar.
+- Confusión de unidad: un producto en g/ml con receta «60» y uno en porciones con receta «2» conviven; el editor debe mostrar siempre la unidad del insumo (ya lo hace).
+- Si el dueño cambia la razón tras recibir stock, las «unidades» derivadas se desfasan de la realidad física; se documenta y se muestra la razón vigente.
+
+**9. Puntos a confirmar por el dueño**
+1. Que «Porciones» en la tabla del plan (500 gr → 32) es la razón por presentación; el listado mostrará además cuántas porciones y presentaciones hay disponibles.
+2. La regla del punto 5 (422 al convertir un insumo con stock, movimientos o recetas).
+3. Que los shots por botella se configuran a mano (no se calculan desde ml).

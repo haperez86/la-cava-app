@@ -145,7 +145,7 @@ class OrderController {
         Map<String, Object> canonical = new LinkedHashMap<>();
         canonical.put("tableId", request.tableId());
         canonical.put("waiterId", request.waiterId());
-        canonical.put("items", request.items());
+        canonical.put("items", canonicalItems(request.items()));
         canonical.put("note", request.note());
         return idempotency.execute(idempotencyKey, actorId, "ORDER_CREATE", "", canonical, HttpStatus.CREATED,
                 () -> orderService.create(request.toNewOrder(), actorId, role)).toResponse();
@@ -158,6 +158,38 @@ class OrderController {
         return orderService.get(id, CurrentUser.id(jwt), roleOf(authentication));
     }
 
+
+    /**
+     * Ítems para el hash de idempotencia: las selecciones entran ordenadas por (groupId, productId) para que el orden
+     * en que llegan no cambie la huella. Sin selecciones el ítem se serializa igual que antes (sin el campo).
+     */
+    static List<Object> canonicalItems(List<CreateOrderRequest.ItemRequest> items) {
+        if (items == null) {
+            return null;
+        }
+        List<Object> result = new java.util.ArrayList<>();
+        for (CreateOrderRequest.ItemRequest item : items) {
+            if (item == null) {
+                result.add(null);
+                continue;
+            }
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("productId", item.productId());
+            map.put("quantity", item.quantity());
+            map.put("note", item.note());
+            if (item.selections() != null && !item.selections().isEmpty()) {
+                map.put("selections", item.selections().stream()
+                        .sorted(java.util.Comparator
+                                .comparing((CreateOrderRequest.SelectionRequest s) -> s == null ? null : s.groupId(),
+                                        java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()))
+                                .thenComparing(s -> s == null ? null : s.productId(),
+                                        java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
+                        .toList());
+            }
+            result.add(map);
+        }
+        return result;
+    }
     private static Role roleOf(Authentication authentication) {
         for (Role role : Role.values()) {
             if (CurrentUser.hasRole(authentication, role.name())) {

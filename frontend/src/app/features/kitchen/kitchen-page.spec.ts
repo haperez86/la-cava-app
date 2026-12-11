@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ToastService } from '../../core/notifications/toast.service';
 import { HtmlPrinter, PRINT_ERROR } from '../../core/print/print-html';
 import { Order, OrderStatus } from '../orders/order.model';
-import { comandaHtml } from './comanda-ticket';
+import { comandaHtml, kitchenAccount } from './comanda-ticket';
 import { KITCHEN_BOARD_URL, KitchenService, notifyAgainUrl, readyOrderUrl, startOrderUrl } from './kitchen.service';
 import { KITCHEN_EMPTY, KitchenPage } from './kitchen-page';
 
@@ -227,5 +227,79 @@ describe('comandaHtml (LCV-HU-12)', () => {
     expect(html).toContain('Gin &amp; Tonic');
     expect(html).toContain('» poco &quot;dulce&quot;');
     expect(html).toContain('Obs.: &lt;b&gt;sin hielo&lt;/b&gt;');
+  });
+});
+
+const WITH_SELECTIONS: Order = order(8, 'PENDING', {
+  items: [
+    {
+      id: 80,
+      productId: 30,
+      productName: 'Combo Cerveza y Tapa',
+      unitPrice: 25000,
+      quantity: 2,
+      note: null,
+      subtotal: 50000,
+      selections: [{ groupName: 'Cerveza', productId: 41, productName: 'Club <Colombia>' }],
+    },
+  ],
+});
+
+describe('Selecciones de combos en preparación (P7)', () => {
+  it('CA4 the printed comanda lists each selection under its item, escaped, and the invoice ticket is untouched', () => {
+    const html = comandaHtml(WITH_SELECTIONS);
+    expect(html).toContain('Combo Cerveza y Tapa<br>+ Cerveza: <b>Club &lt;Colombia&gt;</b>');
+    // Sin selecciones la comanda queda como antes.
+    expect(comandaHtml(order(9, 'PENDING'))).not.toContain('<br>+ ');
+  });
+
+  it('CA4 the board shows the selections of each item in the comanda card', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(KitchenPage);
+    http.expectOne(KITCHEN_BOARD_URL).flush([WITH_SELECTIONS, order(3, 'READY')]);
+    await settle();
+    fixture.detectChanges();
+    const selections = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="comanda-item-selection"]'),
+    ).map((e) => e.textContent?.trim());
+    expect(selections).toEqual(['+ Cerveza: Club <Colombia>']);
+  });
+});
+
+describe('Cuenta de cliente en preparación (F2-UI)', () => {
+  const TICKET = order(10, 'PENDING', { tableNumber: 0, accountLabel: 'Validación visual F2 · Ticket 10' });
+  const FIXED = order(11, 'PENDING', { tableNumber: 91, accountLabel: 'Mesa 91' });
+
+  it('F2-UI the board card of a customer account shows «Ticket N · Nombre» and never «Mesa 0»', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(KitchenPage);
+    http.expectOne(KITCHEN_BOARD_URL).flush([TICKET, FIXED]);
+    await settle();
+    fixture.detectChanges();
+    const titles = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="comanda-table"]'),
+    ).map((e) => e.textContent?.trim());
+    expect(titles).toEqual(['Ticket 10 · Validación visual F2', 'Mesa 91']);
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Mesa 0');
+  });
+
+  it('F2-UI the printed comanda of a customer account says «Cuenta:» with the ticket and no fake table', () => {
+    const html = comandaHtml(TICKET);
+    expect(html).toContain('Cuenta: <b>Ticket 10 · Validación visual F2</b>');
+    expect(html).not.toContain('Mesa:');
+    expect(html).not.toContain('Mesa 0');
+  });
+
+  it('F2-UI the printed comanda of a fixed table is unchanged (Mesa: N)', () => {
+    const html = comandaHtml(FIXED);
+    expect(html).toContain('Mesa: <b>91</b>');
+    expect(html).not.toContain('Cuenta:');
+  });
+
+  it('F2-UI an account without a parseable label falls back without inventing a table', () => {
+    expect(kitchenAccount({ tableNumber: 0, accountLabel: 'Barra' })).toEqual({ isTable: false, label: 'Barra' });
+    expect(kitchenAccount({ tableNumber: 0 })).toEqual({ isTable: false, label: 'Cuenta de cliente' });
   });
 });

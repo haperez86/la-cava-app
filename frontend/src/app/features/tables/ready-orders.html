@@ -6,7 +6,7 @@
   @for (order of ready(); track order.id) {
     <article class="card ready-card" data-testid="ready-order">
       <div class="ready-info">
-        <strong data-testid="ready-title-text">Pedido #{{ order.id }} · Mesa {{ order.tableNumber }}</strong>
+        <strong data-testid="ready-title-text">Pedido #{{ order.id }} · {{ accountOf(order) }}</strong>
         <small class="muted">
           @if (order.readyAt) {
             Listo <time [attr.datetime]="order.readyAt">{{ formatTime(order.readyAt) }}</time>
@@ -14,7 +14,12 @@
         </small>
         <ul class="items">
           @for (item of order.items; track item.id) {
-            <li><b>{{ item.quantity }} ×</b> {{ item.productName }}</li>
+            <li>
+              <b>{{ item.quantity }} ×</b> {{ item.productName }}
+              @for (selection of item.selections; track selection.productId) {
+                <small class="item-selection" data-testid="item-selection">{{ selection.groupName }}: {{ selection.productName }}</small>
+              }
+            </li>
           }
         </ul>
       </div>

@@ -125,7 +125,7 @@
                   type="button"
                   data-testid="minus"
                   [attr.aria-label]="'Quitar una unidad de ' + product.name"
-                  [disabled]="qty === 0"
+                  [disabled]="plainQtyOf(product.id) === 0"
                   (click)="decrement(product)"
                 >
                   −
@@ -135,7 +135,7 @@
                   type="button"
                   data-testid="plus"
                   [attr.aria-label]="'Agregar una unidad de ' + product.name"
-                  [disabled]="!canAdd(product)"
+                  [disabled]="!canAdd(product) || loadingOptions() !== null"
                   (click)="increment(product)"
                 >
                   +
@@ -145,17 +145,118 @@
             @if (conflicts().get(product.id); as message) {
               <p class="field-error" role="alert" data-testid="conflict">{{ message }}</p>
             }
-            @if (qty > 0) {
+            @if (optionsError(); as failure) {
+              @if (failure.productId === product.id) {
+                <p class="field-error" role="alert" data-testid="options-error">{{ failure.message }}</p>
+              }
+            }
+            @if (picker(); as open) {
+              @if (open.product.id === product.id) {
+                <div class="combo-picker" role="group" [attr.aria-label]="'Opciones de ' + product.name" data-testid="combo-picker">
+                  @if (open.options.components.length) {
+                    <p class="combo-includes" data-testid="combo-includes">
+                      Incluye:
+                      @for (component of open.options.components; track component.productId; let last = $last) {
+                        {{ component.quantity }} × {{ component.name }}{{ last ? '' : ',' }}
+                      }
+                    </p>
+                  }
+                  @for (group of open.options.groups; track group.id) {
+                    <fieldset class="combo-group" data-testid="combo-group">
+                      <legend>{{ group.name }} *</legend>
+                      @for (option of group.options; track option.productId) {
+                        <label class="combo-option" [class.off]="!option.orderable">
+                          <input
+                            type="radio"
+                            [name]="'combo-group-' + group.id"
+                            [value]="option.productId"
+                            data-testid="combo-option"
+                            [disabled]="!option.orderable"
+                            [checked]="chosen().get(group.id) === option.productId"
+                            (change)="choose(group.id, option.productId)"
+                          />
+                          <span>{{ option.name }}@if (!option.orderable) { · No disponible }</span>
+                        </label>
+                      }
+                    </fieldset>
+                  }
+                  <div class="combo-actions">
+                    <button type="button" class="btn" data-testid="combo-cancel" (click)="cancelPicker()">Cancelar</button>
+                    <button type="button" class="btn primary" data-testid="combo-confirm" [disabled]="!pickerComplete()" (click)="confirmPicker()">
+                      Agregar al pedido
+                    </button>
+                  </div>
+                </div>
+              }
+            }
+            @if (selectionLines().get(product.id); as lines) {
+              <ul class="line-list" data-testid="selection-lines">
+                @for (entry of lines; track entry.key) {
+                  <li class="sel-line" data-testid="selection-line">
+                    <div class="sel-main">
+                      <span class="sel-text" data-testid="selection-text">{{ selectionsText(entry.line.selections) }}</span>
+                      <div class="stepper">
+                        <button
+                          type="button"
+                          data-testid="line-minus"
+                          [attr.aria-label]="'Quitar una unidad de ' + product.name + ' con ' + selectionsText(entry.line.selections)"
+                          (click)="decrementLine(entry.line)"
+                        >
+                          −
+                        </button>
+                        <b data-testid="line-qty">{{ entry.line.quantity }}</b>
+                        <button
+                          type="button"
+                          data-testid="line-plus"
+                          [attr.aria-label]="'Agregar una unidad de ' + product.name + ' con ' + selectionsText(entry.line.selections)"
+                          [disabled]="!canAddLine(entry.line)"
+                          (click)="incrementLine(entry.line)"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      class="link"
+                      data-testid="line-note-toggle"
+                      [attr.aria-expanded]="openNotes().has(entry.key)"
+                      (click)="toggleNote(entry.key)"
+                    >
+                      Nota
+                    </button>
+                    @if (openNotes().has(entry.key)) {
+                      @if (noteFieldAt(entry.index); as note) {
+                        <input
+                          class="note-in"
+                          type="text"
+                          placeholder="Observación (ej. sin hielo)"
+                          autocomplete="off"
+                          data-testid="line-note"
+                          [attr.aria-label]="'Observación de ' + product.name + ' con ' + selectionsText(entry.line.selections)"
+                          [formField]="note"
+                          [attr.aria-invalid]="!!errorOf(note)"
+                        />
+                        @if (errorOf(note); as error) {
+                          <p class="field-error">{{ error }}</p>
+                        }
+                      }
+                    }
+                  </li>
+                }
+              </ul>
+            }
+            @if (plainQtyOf(product.id) > 0) {
               <button
                 type="button"
                 class="link"
                 data-testid="note-toggle"
-                [attr.aria-expanded]="openNotes().has(product.id)"
-                (click)="toggleNote(product.id)"
+                [attr.aria-expanded]="openNotes().has(plainKey(product.id))"
+                (click)="toggleNote(plainKey(product.id))"
               >
                 Nota
               </button>
-              @if (openNotes().has(product.id)) {
+              @if (openNotes().has(plainKey(product.id))) {
                 @if (noteField(product.id); as note) {
                   <input
                     class="note-in"

@@ -89,12 +89,20 @@ describe('ProductForm', () => {
     fixture.detectChanges();
   }
 
-  /** The recipe editor (product without stock control) loads the ingredients and the recipe on init. */
-  async function flushRecipeEditor(productId: number): Promise<void> {
+  /** The recipe and combo editors (product without stock control) load their data on init. */
+  async function flushRecipeEditor(
+    productId: number,
+    recipeLines: unknown[] = [],
+    combo: { components: unknown[]; groups: unknown[] } = { components: [], groups: [] },
+  ): Promise<void> {
     http
       .expectOne((r) => r.url === PRODUCTS_URL && r.params.get('tracksStock') === 'true')
       .flush({ content: [], page: 0, size: 100, totalElements: 0, totalPages: 0 });
-    http.expectOne(`${PRODUCTS_URL}/${productId}/recipe`).flush({ productId, lines: [] });
+    http.expectOne(`${PRODUCTS_URL}/${productId}/recipe`).flush({ productId, lines: recipeLines });
+    http
+      .expectOne((r) => r.url === PRODUCTS_URL && r.params.get('sellable') === 'true')
+      .flush({ content: [], page: 0, size: 100, totalElements: 0, totalPages: 0 });
+    http.expectOne(`${PRODUCTS_URL}/${productId}/combo`).flush(combo);
     await settle();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -133,7 +141,10 @@ describe('ProductForm', () => {
       price: 38000,
       sellable: true,
       tracksStock: true,
+      requiresRecipe: false,
       controlUnit: 'Unidad',
+      portionKind: null,
+      portionsPerPresentation: null,
       description: 'Quesos madurados',
       seasonName: null,
       seasonUntil: null,
@@ -233,7 +244,10 @@ describe('ProductForm', () => {
       price: 24000,
       sellable: true,
       tracksStock: true,
+      requiresRecipe: false,
       controlUnit: 'Unidad',
+      portionKind: null,
+      portionsPerPresentation: null,
       purchasePresentation: '',
       purchaseCost: null,
       supplier: '',
@@ -848,5 +862,331 @@ describe('ProductForm', () => {
     await flushRecipeEditor(7);
     expect(root.querySelector('[data-testid="recipe-editor"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="recipe-stock-note"]')).toBeNull();
+  });
+
+  describe('P7 combo composition', () => {
+    const RECIPE_LINE = { ingredientId: 3, ingredientName: 'Ron', unit: 'Ml', quantity: 60 };
+
+    it('P7 a product without stock control that exists shows both the recipe and the combo editor', async () => {
+      await render({ ...EXISTING, tracksStock: false });
+      await flushRecipeEditor(7);
+      expect(root.querySelector('[data-testid="recipe-editor"]')).not.toBeNull();
+      expect(root.querySelector('[data-testid="combo-editor"]')).not.toBeNull();
+      expect(root.querySelector('[data-testid="combo-disabled"]')).toBeNull();
+      expect(root.querySelector('[data-testid="recipe-disabled"]')).toBeNull();
+    });
+
+    it('P7 a product that controls stock shows no combo editor', async () => {
+      await render({ ...EXISTING, tracksStock: true });
+      expect(root.querySelector('[data-testid="combo-editor"]')).toBeNull();
+    });
+
+    it('P7 creating a product without stock control shows a note instead of the combo editor', async () => {
+      await render(null, undefined, true);
+      root.querySelector<HTMLInputElement>('[data-testid="tracks-stock-check"]')!.click();
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="combo-editor"]')).toBeNull();
+      expect(root.querySelector('[data-testid="combo-create-note"]')).not.toBeNull();
+    });
+
+    it('P7 combo editor stays disabled until the saved product has tracksStock=false', async () => {
+      await render({ ...EXISTING, tracksStock: true });
+      root.querySelector<HTMLInputElement>('[data-testid="tracks-stock-check"]')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      http.match((r) => r.url !== '').forEach((r) => {
+        if (r.request.url.endsWith('/recipe')) r.flush({ productId: 7, lines: [] });
+        else if (r.request.url.endsWith('/combo')) r.flush({ components: [], groups: [] });
+        else r.flush({ content: [], page: 0, size: 100, totalElements: 0, totalPages: 0 });
+      });
+      await settle();
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="combo-disabled"]')!.textContent).toContain(
+        'Guarda el producto sin control de existencias para configurar su composición.',
+      );
+      expect(root.querySelector('[data-testid="combo-save"]')).toBeNull();
+    });
+
+    it('P7 removing the composition (saving empty) enables the recipe editor again', async () => {
+      await render({ ...EXISTING, tracksStock: false, comboConfigured: true });
+      await flushRecipeEditor(7, [], { components: [{ productId: 3, productName: 'Tabla', quantity: 1 }], groups: [] });
+      expect(root.querySelector('[data-testid="recipe-disabled"]')).not.toBeNull();
+      root.querySelector<HTMLButtonElement>('[data-testid="combo-component-remove"]')!.click();
+      fixture.detectChanges();
+      root.querySelector<HTMLButtonElement>('[data-testid="combo-save"]')!.click();
+      http.expectOne((r) => r.url === `${PRODUCTS_URL}/7/combo` && r.method === 'PUT').flush({ components: [], groups: [] });
+      await settle();
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="recipe-disabled"]')).toBeNull();
+      expect(root.querySelector('[data-testid="recipe-save"]')).not.toBeNull();
+    });
+
+    it('P7 removing the recipe (saving empty) enables the combo editor again', async () => {
+      await render({ ...EXISTING, tracksStock: false });
+      await flushRecipeEditor(7, [RECIPE_LINE]);
+      expect(root.querySelector('[data-testid="combo-disabled"]')).not.toBeNull();
+      root.querySelector<HTMLButtonElement>('[data-testid="recipe-remove"]')!.click();
+      fixture.detectChanges();
+      root.querySelector<HTMLButtonElement>('[data-testid="recipe-save"]')!.click();
+      http.expectOne((r) => r.url === `${PRODUCTS_URL}/7/recipe` && r.method === 'PUT').flush({ productId: 7, lines: [] });
+      await settle();
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="combo-disabled"]')).toBeNull();
+      expect(root.querySelector('[data-testid="combo-save"]')).not.toBeNull();
+    });
+
+    it('P7 a product with its own recipe disables the combo editor with the exclusion message', async () => {
+      await render({ ...EXISTING, tracksStock: false });
+      await flushRecipeEditor(7, [RECIPE_LINE]);
+      expect(root.querySelector('[data-testid="combo-disabled"]')!.textContent).toContain(
+        'Este producto tiene receta propia; quítala para configurarlo como combo.',
+      );
+      expect(root.querySelector('[data-testid="combo-save"]')).toBeNull();
+      expect(root.querySelector('[data-testid="recipe-disabled"]')).toBeNull();
+    });
+
+    it('P7 a configured combo (comboConfigured) disables the recipe editor with the exclusion message', async () => {
+      await render({ ...EXISTING, tracksStock: false, comboConfigured: true });
+      await flushRecipeEditor(7, [], {
+        components: [{ productId: 3, productName: 'Tabla', quantity: 1 }],
+        groups: [],
+      });
+      expect(root.querySelector('[data-testid="recipe-disabled"]')!.textContent).toContain(
+        'Este producto es un combo con componentes; quita la composición para darle receta.',
+      );
+      expect(root.querySelector('[data-testid="recipe-save"]')).toBeNull();
+      expect(root.querySelector('[data-testid="combo-disabled"]')).toBeNull();
+    });
+  });
+
+  describe('P8 portions and shots', () => {
+    function chooseMode(mode: string): void {
+      const select = root.querySelector<HTMLSelectElement>('#pf-control-mode')!;
+      select.value = mode;
+      select.dispatchEvent(new Event('input'));
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    }
+
+    it('P8 offers «Tipo de control» (Unidades, Porciones, Shots) only in Inventario with stock control', async () => {
+      await render(null, undefined, true);
+      const options = Array.from(root.querySelectorAll<HTMLOptionElement>('#pf-control-mode option')).map((o) =>
+        o.textContent?.trim(),
+      );
+      expect(options).toEqual(['Unidades', 'Porciones', 'Shots']);
+      expect(root.querySelector('#pf-control-unit')).not.toBeNull();
+      expect(root.querySelector('[data-testid="portions-field"]')).toBeNull();
+
+      await render(null, undefined, false);
+      expect(root.querySelector('#pf-control-mode')).toBeNull();
+    });
+
+    it('P8 Porciones asks for «Porciones por presentación» (required, integer > 0), hides the manual unit and sends portionKind', async () => {
+      await render(null, undefined, true);
+      fillRequired();
+      chooseMode('PORTION');
+      expect(root.querySelector('#pf-control-unit')).toBeNull();
+      expect(root.querySelector('label[for="pf-portions"]')!.textContent).toContain('Porciones por presentación');
+
+      await save();
+      expect(errorText('portionsPerPresentation')).toContain('porciones salen de cada presentación');
+      http.expectNone(PRODUCTS_URL);
+
+      type('pf-portions', '2.5');
+      await save();
+      expect(errorText('portionsPerPresentation')).not.toBe('');
+      http.expectNone(PRODUCTS_URL);
+
+      type('pf-portions', '32');
+      type('pf-purchase-presentation', '500 gr');
+      await save();
+      const req = http.expectOne(PRODUCTS_URL);
+      expect(req.request.body).toMatchObject({
+        controlUnit: 'Porción',
+        portionKind: 'PORTION',
+        portionsPerPresentation: 32,
+        purchasePresentation: '500 gr',
+      });
+      req.flush({ ...EXISTING, id: 9 }, { status: 201, statusText: 'Created' });
+      await settle();
+      expect(saved.length).toBe(1);
+    });
+
+    it('P8 Shots uses «Shots por presentación» and sends controlUnit «Shot»', async () => {
+      await render(null, undefined, true);
+      fillRequired();
+      chooseMode('SHOT');
+      expect(root.querySelector('label[for="pf-portions"]')!.textContent).toContain('Shots por presentación');
+      type('pf-portions', '25');
+      await save();
+      const req = http.expectOne(PRODUCTS_URL);
+      expect(req.request.body).toMatchObject({ controlUnit: 'Shot', portionKind: 'SHOT', portionsPerPresentation: 25 });
+      req.flush({ ...EXISTING, id: 9 }, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('P8 going back to Unidades clears the ratio and sends nulls', async () => {
+      await render(null, undefined, true);
+      fillRequired();
+      chooseMode('PORTION');
+      type('pf-portions', '4');
+      chooseMode('UNIT');
+      expect(root.querySelector('[data-testid="portions-field"]')).toBeNull();
+      await save();
+      const req = http.expectOne(PRODUCTS_URL);
+      expect(req.request.body).toMatchObject({ controlUnit: 'Unidad', portionKind: null, portionsPerPresentation: null });
+      req.flush({ ...EXISTING, id: 9 }, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('P8 editing a product that already uses portions loads the kind and resends it', async () => {
+      await render({ ...EXISTING, controlUnit: 'Porción', portionKind: 'PORTION', portionsPerPresentation: 32 }, undefined, true);
+      expect((root.querySelector('#pf-control-mode') as HTMLSelectElement).value).toBe('PORTION');
+      expect((root.querySelector('#pf-portions') as HTMLInputElement).value).toBe('32');
+      await save();
+      const req = http.expectOne(`${PRODUCTS_URL}/7`);
+      expect(req.request.body).toMatchObject({ portionKind: 'PORTION', portionsPerPresentation: 32, controlUnit: 'Porción' });
+      req.flush({ ...EXISTING });
+      await settle();
+    });
+
+    it('P8 a 422 from the backend is shown inside the form, which stays usable', async () => {
+      const toast = vi.spyOn(TestBed.inject(ToastService), 'error');
+      await render({ ...EXISTING, tracksStock: true }, undefined, true);
+      chooseMode('PORTION');
+      type('pf-portions', '10');
+      await save();
+      const message = 'No se puede cambiar el tipo de control: el producto tiene existencias o movimientos.';
+      http
+        .expectOne(`${PRODUCTS_URL}/7`)
+        .flush({ status: 422, detail: message }, { status: 422, statusText: 'Unprocessable Content' });
+      await settle();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(root.querySelector('[data-testid="server-error"]')!.textContent).toContain(message);
+      expect(toast).toHaveBeenCalledWith(message);
+      expect(saved).toEqual([]);
+      const button = root.querySelector<HTMLButtonElement>('[data-testid="save-product"]')!;
+      expect(button.disabled).toBe(false);
+      expect((root.querySelector('#pf-portions') as HTMLInputElement).value).toBe('10');
+    });
+  });
+
+  describe('requiresRecipe (marca «Requiere receta»)', () => {
+    const check = () => root.querySelector<HTMLInputElement>('[data-testid="requires-recipe-check"]');
+    const tracksStock = () => root.querySelector<HTMLInputElement>('[data-testid="tracks-stock-check"]')!;
+
+    it('S2 the checkbox is shown only when the product does not track stock and is not a combo', async () => {
+      await render({ ...EXISTING, tracksStock: false });
+      await flushRecipeEditor(7);
+      expect(check()).not.toBeNull();
+      expect(root.textContent).toContain(
+        'Si está marcada, el producto no se puede vender mientras no tenga una receta configurada.',
+      );
+      expect(root.textContent).toContain('Requiere receta (preparación)');
+    });
+
+    it('S2 the checkbox is hidden while the product tracks stock', async () => {
+      await render({ ...EXISTING, tracksStock: true });
+      expect(check()).toBeNull();
+    });
+
+    it('S2 the checkbox is hidden for a combo (isCombo)', async () => {
+      await render({ ...EXISTING, tracksStock: false, isCombo: true });
+      await flushRecipeEditor(7);
+      expect(check()).toBeNull();
+      await save();
+      const req = http.expectOne(`${PRODUCTS_URL}/7`);
+      expect(req.request.body.requiresRecipe).toBe(false);
+      req.flush({ ...EXISTING, tracksStock: false });
+      await settle();
+    });
+
+    it('S2 the checkbox is hidden for a combo (comboConfigured)', async () => {
+      await render({ ...EXISTING, tracksStock: false, comboConfigured: true });
+      await flushRecipeEditor(7, [], {
+        components: [{ productId: 3, productName: 'Tabla', quantity: 1 }],
+        groups: [],
+      });
+      expect(check()).toBeNull();
+    });
+
+    it('S2 creating: unchecked by default and the POST carries requiresRecipe=false; checking it sends true', async () => {
+      await render();
+      expect(check()).toBeNull(); // tracksStock=true por defecto
+      fillRequired();
+      tracksStock().click();
+      fixture.detectChanges();
+      expect(check()!.checked).toBe(false);
+      await save();
+      let req = http.expectOne(PRODUCTS_URL);
+      expect(req.request.body.requiresRecipe).toBe(false);
+      req.flush({ ...EXISTING, id: 9, tracksStock: false }, { status: 201, statusText: 'Created' });
+      await settle();
+
+      fixture.destroy();
+      await render();
+      fillRequired();
+      tracksStock().click();
+      fixture.detectChanges();
+      check()!.click();
+      fixture.detectChanges();
+      await save();
+      req = http.expectOne(PRODUCTS_URL);
+      expect(req.request.body).toMatchObject({ tracksStock: false, requiresRecipe: true });
+      req.flush({ ...EXISTING, id: 9, tracksStock: false, requiresRecipe: true }, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('S2 editing: loads the product value and resends it', async () => {
+      await render({ ...EXISTING, tracksStock: false, requiresRecipe: true });
+      await flushRecipeEditor(7);
+      expect(check()!.checked).toBe(true);
+      await save();
+      const req = http.expectOne(`${PRODUCTS_URL}/7`);
+      expect(req.request.body.requiresRecipe).toBe(true);
+      req.flush({ ...EXISTING, tracksStock: false, requiresRecipe: true });
+      await settle();
+    });
+
+    it('S2 editing: turning stock control on unchecks the mark and sends requiresRecipe=false', async () => {
+      await render({ ...EXISTING, tracksStock: false, requiresRecipe: true });
+      await flushRecipeEditor(7);
+      tracksStock().click();
+      fixture.detectChanges();
+      expect(check()).toBeNull();
+      tracksStock().click();
+      fixture.detectChanges();
+      await flushRecipeEditor(7); // the editors are created again
+      expect(check()!.checked).toBe(false);
+      tracksStock().click();
+      fixture.detectChanges();
+      await save();
+      const req = http.expectOne(`${PRODUCTS_URL}/7`);
+      expect(req.request.body).toMatchObject({ tracksStock: true, requiresRecipe: false });
+      req.flush({ ...EXISTING, tracksStock: true });
+      await settle();
+    });
+
+    it('S2 it is never checked automatically (name, category or an existing recipe)', async () => {
+      await render({ ...EXISTING, name: 'Hamburguesa', categoryName: 'Comidas', tracksStock: false });
+      await flushRecipeEditor(7, [{ ingredientId: 3, ingredientName: 'Pan', unit: 'Unidad', quantity: 1 }]);
+      expect(check()!.checked).toBe(false);
+      await save();
+      const req = http.expectOne(`${PRODUCTS_URL}/7`);
+      expect(req.request.body.requiresRecipe).toBe(false);
+      req.flush({ ...EXISTING, tracksStock: false });
+      await settle();
+    });
+
+    it('S3 the recipe editor receives the mark and shows the «requires recipe» notice', async () => {
+      await render({ ...EXISTING, tracksStock: false, requiresRecipe: true });
+      await flushRecipeEditor(7);
+      expect(root.querySelector('[data-testid="recipe-empty-required"]')!.textContent).toContain(
+        'Sin receta: este producto requiere receta y no se podrá vender hasta que la configures.',
+      );
+    });
   });
 });

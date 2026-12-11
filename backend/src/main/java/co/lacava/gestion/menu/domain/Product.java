@@ -65,6 +65,18 @@ public class Product {
     @Column(name = "tracks_stock", nullable = false)
     private boolean tracksStock = true;
 
+    /** PORTION o SHOT: el stock se cuenta en porciones o shots enteros (P8); nulo = comportamiento habitual. */
+    @Column(name = "portion_kind", length = 10)
+    private String portionKind;
+
+    /** Porciones o shots que salen de cada presentación de compra; presente si y solo si hay {@code portionKind}. */
+    @Column(name = "portions_per_presentation")
+    private Integer portionsPerPresentation;
+
+    /** Marca explícita (D83): no se vende sin al menos una línea de receta. Solo con {@code tracksStock = false}. */
+    @Column(name = "requires_recipe", nullable = false)
+    private boolean requiresRecipe;
+
     @Column(name = "season_name", length = 40)
     private String seasonName;
 
@@ -89,7 +101,10 @@ public class Product {
     public void update(String name, Category category, BigDecimal price, String description, String icon,
             int minStock, String controlUnit, String purchasePresentation, BigDecimal purchaseCost, String supplier,
             String seasonName, LocalDate seasonUntil, boolean sellable, boolean tracksStock,
-            Instant now) {
+            String portionKind, Integer portionsPerPresentation, boolean requiresRecipe, Instant now) {
+        this.requiresRecipe = requiresRecipe;
+        this.portionKind = portionKind;
+        this.portionsPerPresentation = portionsPerPresentation;
         this.sellable = sellable;
         this.tracksStock = tracksStock;
         this.name = name;
@@ -166,6 +181,18 @@ public class Product {
 
     public boolean isTracksStock() {
         return tracksStock;
+    }
+
+    public boolean isRequiresRecipe() {
+        return requiresRecipe;
+    }
+
+    public String getPortionKind() {
+        return portionKind;
+    }
+
+    public Integer getPortionsPerPresentation() {
+        return portionsPerPresentation;
     }
 
     public String getSeasonName() {

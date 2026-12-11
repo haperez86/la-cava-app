@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ToastService } from '../../core/notifications/toast.service';
 import { businessToday } from '../../shared/dates/business-date';
-import { Lot, ProductOption } from './inventory.model';
+import { Lot, StockProductOption } from './inventory.model';
 import { LOTS_URL, PRODUCTS_URL } from './inventory.service';
 import { EXPIRY_PAST, EXPIRY_REQUIRED, LotInForm, PRODUCT_REQUIRED, QUANTITY_INTEGER, QUANTITY_POSITIVE } from './lot-in-form';
 
@@ -14,10 +14,12 @@ function dayFromToday(days: number): string {
   return businessToday(new Date(Date.now() + days * 86_400_000));
 }
 
-const PRODUCTS: ProductOption[] = [
-  { id: 3, name: 'Copa de Malbec', seasonName: null, active: true },
-  { id: 5, name: 'Sangría', seasonName: null, active: false },
-  { id: 9, name: 'Vino caliente', seasonName: 'Navidad', active: true },
+const PRODUCTS: StockProductOption[] = [
+  { id: 3, name: 'Copa de Malbec', seasonName: null, active: true, available: 0 },
+  { id: 5, name: 'Sangría', seasonName: null, active: false, available: 0 },
+  { id: 9, name: 'Vino caliente', seasonName: 'Navidad', active: true, available: 0 },
+  { id: 12, name: 'Queso costeño', seasonName: null, active: true, available: 70, portionKind: 'PORTION', portionsPerPresentation: 32 },
+  { id: 13, name: 'Aguardiente', seasonName: null, active: true, available: 5, portionKind: 'SHOT', portionsPerPresentation: 25 },
 ];
 
 const CREATED: Lot = {
@@ -87,7 +89,7 @@ describe('LotInForm', () => {
 
   it('HU-04 the product select lists only active products, sorted by name', () => {
     const options = Array.from(root.querySelectorAll<HTMLOptionElement>('#li-product option')).map((o) => o.textContent?.trim());
-    expect(options).toEqual(['Elige un producto', 'Copa de Malbec', 'Vino caliente']);
+    expect(options).toEqual(['Elige un producto', 'Copa de Malbec', 'Vino caliente', 'Queso costeño', 'Aguardiente']);
   });
 
   it('CA1 sends {productId, quantity, expiresOn, seasonName} and emits the created lot', async () => {
@@ -247,5 +249,103 @@ describe('LotInForm', () => {
 
     expect(toast.toasts().map((t) => [t.kind, t.message])).toEqual([['error', 'El producto no existe.']]);
     expect(saved).toEqual([]);
+  });
+
+  describe('P8 presentations and loose quantity', () => {
+    const preview = () => root.querySelector('[data-testid="presentations-preview"]')?.textContent?.trim() ?? '';
+    const qty = () => root.querySelector<HTMLInputElement>('#li-qty')!;
+    const presentations = () => root.querySelector<HTMLInputElement>('#li-presentations')!;
+
+    it('P8 a product without portions keeps the form as before (no presentations field)', async () => {
+      await chooseProduct(9);
+      expect(root.querySelector('#li-presentations')).toBeNull();
+      expect(root.querySelector('label[for="li-qty"]')!.textContent).toContain('Cantidad *');
+    });
+
+    it('P8 shows «Presentaciones» and «Cantidad suelta» with a client-side preview of portions', async () => {
+      await chooseProduct(12);
+      expect(presentations()).not.toBeNull();
+      expect(root.querySelector('label[for="li-qty"]')!.textContent).toContain('Cantidad suelta (porciones)');
+      type('li-presentations', '3');
+      await fixture.whenStable();
+      expect(preview()).toBe('= 96 porciones');
+    });
+
+    it('P8 uses «shots» in the preview and labels for a shot product', async () => {
+      await chooseProduct(13);
+      type('li-presentations', '2');
+      await fixture.whenStable();
+      expect(preview()).toBe('= 50 shots');
+      expect(root.querySelector('label[for="li-qty"]')!.textContent).toContain('shots');
+    });
+
+    it('P8 filling presentations disables the loose quantity, and the reverse; never both', async () => {
+      await chooseProduct(12);
+      type('li-presentations', '2');
+      await fixture.whenStable();
+      expect(qty().disabled).toBe(true);
+      type('li-presentations', '');
+      await fixture.whenStable();
+      expect(qty().disabled).toBe(false);
+      expect(presentations().disabled).toBe(false);
+      type('li-qty', '7');
+      await fixture.whenStable();
+      expect(presentations().disabled).toBe(true);
+    });
+
+    it('P8 sends exactly presentations (no quantity) when presentations are entered', async () => {
+      await chooseProduct(12);
+      type('li-presentations', '3');
+      type('li-exp', dayFromToday(30));
+      type('li-reason', 'Compra');
+      await fixture.whenStable();
+      await save();
+      const request = http.expectOne(LOTS_URL);
+      expect(request.request.body).toEqual({
+        productId: 12,
+        presentations: 3,
+        expiresOn: dayFromToday(30),
+        seasonName: null,
+        reason: 'Compra',
+      });
+      expect('quantity' in request.request.body).toBe(false);
+      request.flush({ ...CREATED, productId: 12 }, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('P8 sends exactly quantity (no presentations) when a loose quantity is entered', async () => {
+      await chooseProduct(12);
+      type('li-qty', '5');
+      type('li-exp', dayFromToday(30));
+      type('li-reason', 'Compra');
+      await fixture.whenStable();
+      await save();
+      const request = http.expectOne(LOTS_URL);
+      expect(request.request.body.quantity).toBe(5);
+      expect('presentations' in request.request.body).toBe(false);
+      request.flush({ ...CREATED, productId: 12 }, { status: 201, statusText: 'Created' });
+      await settle();
+    });
+
+    it('P8 requires presentations or a loose quantity', async () => {
+      await chooseProduct(12);
+      type('li-exp', dayFromToday(30));
+      type('li-reason', 'Compra');
+      await fixture.whenStable();
+      await save();
+      expect(errorText('quantity')).toContain('presentaciones o una cantidad suelta');
+      http.expectNone(LOTS_URL);
+    });
+
+    it('P8 a decimal number of presentations is rejected', async () => {
+      await chooseProduct(12);
+      type('li-presentations', '1.5');
+      type('li-exp', dayFromToday(30));
+      type('li-reason', 'Compra');
+      await fixture.whenStable();
+      await save();
+      expect(errorText('presentations')).toContain('número entero');
+      http.expectNone(LOTS_URL);
+    });
   });
 });

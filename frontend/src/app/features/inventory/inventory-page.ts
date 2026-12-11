@@ -81,6 +81,8 @@ function rowOfProduct(product: Product): InventoryRow {
     state: 'AVAILABLE',
     hasExpired: false,
     active: product.active,
+    portionKind: product.portionKind ?? null,
+    portionsPerPresentation: product.portionsPerPresentation ?? null,
   };
 }
 

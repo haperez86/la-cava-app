@@ -21,7 +21,8 @@ import {
   onlyAvailable,
   orderSent,
 } from './order-dialog';
-import { ORDERS_URL, WAITERS_URL } from './orders.service';
+import { ORDERS_URL, WAITERS_URL, comboOptionsUrl } from './orders.service';
+import { ComboOptions } from './order.model';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -635,5 +636,252 @@ describe('OrderDialog', () => {
     q('order-close')!.click();
     await refresh();
     expect(closed).toBe(1);
+  });
+  // ---------- P7 (Ola 2): selección de opciones de combos ----------
+
+  const COMBO = product({ id: 30, name: 'Combo Cerveza y Tapa', price: 25000, available: 0, tracksStock: false, comboConfigured: true });
+  const FIXED_COMBO = product({ id: 31, name: 'Combo Fijo', price: 20000, available: 0, tracksStock: false, comboConfigured: true });
+  const OPTIONS: ComboOptions = {
+    productId: 30,
+    name: 'Combo Cerveza y Tapa',
+    components: [{ productId: 50, name: 'Tapa', quantity: 1 }],
+    groups: [
+      {
+        id: 7,
+        name: 'Cerveza',
+        options: [
+          { productId: 41, name: 'Club Colombia', orderable: true },
+          { productId: 42, name: 'Poker', orderable: true },
+          { productId: 43, name: 'Corona', orderable: false },
+        ],
+      },
+    ],
+  };
+  const FIXED_OPTIONS: ComboOptions = {
+    productId: 31,
+    name: 'Combo Fijo',
+    components: [{ productId: 50, name: 'Tapa', quantity: 2 }],
+    groups: [],
+  };
+
+  /** Toca "+" de un combo configurado y responde la consulta de opciones (solo la primera vez por combo). */
+  async function plusCombo(productId: number, options?: ComboOptions): Promise<void> {
+    inRow<HTMLButtonElement>(productId, 'plus')!.click();
+    await refresh();
+    if (options) {
+      const req = http.expectOne(comboOptionsUrl(productId));
+      expect(req.request.method).toBe('GET');
+      req.flush(options);
+      await refresh();
+    }
+  }
+
+  async function pick(optionName: string): Promise<void> {
+    const label = Array.from(root.querySelectorAll<HTMLLabelElement>('.combo-option')).find((l) =>
+      l.textContent?.includes(optionName),
+    )!;
+    label.querySelector<HTMLInputElement>('input')!.click();
+    await refresh();
+  }
+
+  async function confirmCombo(): Promise<void> {
+    q('combo-confirm')!.click();
+    await refresh();
+  }
+
+  const lineTexts = () => Array.from(root.querySelectorAll('[data-testid="selection-text"]')).map((e) => e.textContent?.trim());
+  const lineQtys = () => Array.from(root.querySelectorAll('[data-testid="line-qty"]')).map((e) => e.textContent?.trim());
+
+  it('P7 CA1 a combo with groups opens a selector that requires one option per group; only orderable options are selectable', async () => {
+    await render('waiter', [COMBO]);
+    await plusCombo(30, OPTIONS);
+
+    expect(q('combo-picker')).not.toBeNull();
+    expect(text('combo-includes')).toContain('1 × Tapa');
+    const radios = Array.from(root.querySelectorAll<HTMLInputElement>('[data-testid="combo-option"]'));
+    expect(radios.map((r) => r.disabled)).toEqual([false, false, true]);
+    expect(root.querySelectorAll('.combo-option')[2].textContent).toContain('Corona · No disponible');
+    expect((q('combo-confirm') as HTMLButtonElement).disabled).toBe(true);
+
+    await pick('Club Colombia');
+    expect((q('combo-confirm') as HTMLButtonElement).disabled).toBe(false);
+    await confirmCombo();
+
+    expect(q('combo-picker')).toBeNull();
+    expect(lineTexts()).toEqual(['Cerveza: Club Colombia']);
+    expect(text('order-units')).toBe('1 unidad');
+
+    await send();
+    expect(http.expectOne(ORDERS_URL).request.body.items).toEqual([
+      { productId: 30, quantity: 1, selections: [{ groupId: 7, productId: 41 }] },
+    ]);
+  });
+
+  it('P7 CA2 the same selection accumulates quantity; another selection creates another line; options are fetched once', async () => {
+    await render('waiter', [COMBO]);
+    await plusCombo(30, OPTIONS);
+    await pick('Club Colombia');
+    await confirmCombo();
+
+    await plusCombo(30); // cacheado: no hay otra consulta
+    await pick('Club Colombia');
+    await confirmCombo();
+    expect(lineTexts()).toEqual(['Cerveza: Club Colombia']);
+    expect(lineQtys()).toEqual(['2']);
+
+    await plusCombo(30);
+    await pick('Poker');
+    await confirmCombo();
+    expect(lineTexts()).toEqual(['Cerveza: Club Colombia', 'Cerveza: Poker']);
+    expect(lineQtys()).toEqual(['2', '1']);
+    expect(inRow(30, 'qty')?.textContent).toBe('3');
+    expect(text('order-total')).toBe(formatCop(3 * 25000));
+
+    await send();
+    expect(http.expectOne(ORDERS_URL).request.body.items).toEqual([
+      { productId: 30, quantity: 2, selections: [{ groupId: 7, productId: 41 }] },
+      { productId: 30, quantity: 1, selections: [{ groupId: 7, productId: 42 }] },
+    ]);
+  });
+
+  it('P7 CA2 beer A and beer B as independent lines of quantity 1, each with its own −/+ and note', async () => {
+    await render('cashier', [COMBO]);
+    await plusCombo(30, OPTIONS);
+    await pick('Club Colombia');
+    await confirmCombo();
+    await plusCombo(30);
+    await pick('Poker');
+    await confirmCombo();
+
+    const plusButtons = root.querySelectorAll<HTMLButtonElement>('[data-testid="line-plus"]');
+    plusButtons[1].click();
+    await refresh();
+    expect(lineQtys()).toEqual(['1', '2']);
+
+    root.querySelectorAll<HTMLButtonElement>('[data-testid="line-minus"]')[0].click();
+    await refresh();
+    expect(lineTexts()).toEqual(['Cerveza: Poker']);
+
+    root.querySelector<HTMLButtonElement>('[data-testid="line-note-toggle"]')!.click();
+    await refresh();
+    await type(q('line-note') as HTMLInputElement, 'bien fría');
+    expect(text('order-units')).toBe('2 unidades');
+
+    await choose('order-table', '11');
+    await choose('order-waiter', '7');
+    await send();
+    expect(http.expectOne(ORDERS_URL).request.body.items).toEqual([
+      { productId: 30, quantity: 2, note: 'bien fría', selections: [{ groupId: 7, productId: 42 }] },
+    ]);
+  });
+
+  it('P7 CA3 a combo without groups (only fixed components) is added like today, with no selector or selections', async () => {
+    await render('waiter', [FIXED_COMBO]);
+    await plusCombo(31, FIXED_OPTIONS);
+    expect(q('combo-picker')).toBeNull();
+    expect(inRow(31, 'qty')?.textContent).toBe('1');
+    await plus(31);
+    await send();
+    expect(http.expectOne(ORDERS_URL).request.body.items).toEqual([{ productId: 31, quantity: 2 }]);
+  });
+
+  it('P7 CA3 current combos (not configured) never query options and keep the exact payload', async () => {
+    const legacy = product({ id: 20, name: 'Combo 1', price: 15000, available: 0, tracksStock: false });
+    await render('waiter', [legacy]);
+    await plus(20, 2);
+    expect(q('combo-picker')).toBeNull();
+    await send();
+    expect(http.expectOne(ORDERS_URL).request.body.items).toEqual([{ productId: 20, quantity: 2 }]);
+  });
+
+  it('F2-UI opening the combo selector scrolls it into view (smooth unless the user prefers reduced motion)', async () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      await render('waiter', [COMBO]);
+      await plusCombo(30, OPTIONS);
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll.mock.contexts[0]).toBe(q('combo-picker'));
+      expect(scroll.mock.calls[0][0]).toEqual({ block: 'center', behavior: 'smooth' });
+
+      vi.stubGlobal('matchMedia', () => ({ matches: true }));
+      scroll.mockClear();
+      q('combo-cancel')!.click();
+      await refresh();
+      await plusCombo(30);
+      expect(scroll.mock.calls[0][0]).toEqual({ block: 'center', behavior: 'auto' });
+      vi.unstubAllGlobals();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it('F2-UI a failure loading the options shows the error in the row and scrolls to it', async () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      await render('waiter', [COMBO]);
+      inRow<HTMLButtonElement>(30, 'plus')!.click();
+      await refresh();
+      http
+        .expectOne(comboOptionsUrl(30))
+        .flush({ status: 404, detail: 'Producto no encontrado.' }, { status: 404, statusText: 'Not Found' });
+      await refresh();
+      expect(text('options-error')).toBe('Producto no encontrado.');
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll.mock.contexts[0]).toBe(q('options-error'));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it('F2-UI the product name is rendered in full and may wrap (no ellipsis truncation)', async () => {
+    await render('waiter', [product({ id: 77, name: 'Cerveza + Tapa española con nombre largo', price: 25000 })]);
+    const name = root.querySelector<HTMLElement>('[data-testid="product-name"]')!;
+    expect(name.textContent?.trim()).toBe('Cerveza + Tapa española con nombre largo');
+    const style = getComputedStyle(name);
+    expect(style.textOverflow).not.toBe('ellipsis');
+    expect(style.whiteSpace).not.toBe('nowrap');
+  });
+
+  it('P7 cancelling the selector adds nothing', async () => {
+    await render('waiter', [COMBO]);
+    await plusCombo(30, OPTIONS);
+    await pick('Poker');
+    q('combo-cancel')!.click();
+    await refresh();
+    expect(q('combo-picker')).toBeNull();
+    expect(text('order-units')).toBe('Sin productos');
+  });
+
+  it('P7 a failure loading the options shows the problem message and opens no selector', async () => {
+    await render('waiter', [COMBO]);
+    inRow<HTMLButtonElement>(30, 'plus')!.click();
+    await refresh();
+    http
+      .expectOne(comboOptionsUrl(30))
+      .flush({ status: 404, detail: 'Producto no encontrado.' }, { status: 404, statusText: 'Not Found' });
+    await refresh();
+    expect(toastError).toHaveBeenCalledWith('Producto no encontrado.');
+    expect(q('combo-picker')).toBeNull();
+    expect(text('order-units')).toBe('Sin productos');
+  });
+
+  it('P7 a 422 for a missing or invalid selection shows the ProblemDetail and keeps the order', async () => {
+    await render('waiter', [COMBO]);
+    await plusCombo(30, OPTIONS);
+    await pick('Club Colombia');
+    await confirmCombo();
+    await send();
+
+    const detail = 'Elige una opción para el grupo Cerveza.';
+    await reject422({ detail });
+
+    expect(toastError).toHaveBeenCalledWith(detail);
+    expect(created).toEqual([]);
+    expect(lineTexts()).toEqual(['Cerveza: Club Colombia']);
+    expect(text('order-units')).toBe('1 unidad');
   });
 });

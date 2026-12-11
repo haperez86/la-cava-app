@@ -30,17 +30,59 @@
       }
     </div>
 
-    <div class="field">
-      <label for="pf-control-unit">Unidad de control *</label>
-      <select id="pf-control-unit" [formField]="productForm.controlUnit">
-        @for (unit of controlUnits(); track unit) {
-          <option [value]="unit">{{ unit }}</option>
+    @if (inventoryMode() && model().tracksStock) {
+      <div class="field">
+        <label for="pf-control-mode">Tipo de control</label>
+        <select
+          id="pf-control-mode"
+          data-testid="control-mode"
+          aria-describedby="pf-control-mode-help"
+          [formField]="productForm.controlMode"
+          (change)="onControlModeChange($any($event.target).value)"
+        >
+          <option value="UNIT">Unidades</option>
+          <option value="PORTION">Porciones</option>
+          <option value="SHOT">Shots</option>
+        </select>
+        <p class="muted" id="pf-control-mode-help" data-testid="control-mode-help">
+          Elige Porciones o Shots para contar el stock en enteros (por ejemplo, 500 g de queso = 32 porciones).
+        </p>
+      </div>
+    }
+
+    @if (portionLabels(); as labels) {
+      <div class="field" data-testid="portions-field">
+        <label for="pf-portions">{{ labels.ratio }} *</label>
+        <input
+          id="pf-portions"
+          type="number"
+          step="1"
+          inputmode="numeric"
+          aria-describedby="pf-portions-help"
+          [formField]="productForm.portionsPerPresentation"
+          [attr.aria-invalid]="!!errorOf(productForm.portionsPerPresentation)"
+        />
+        <p class="muted" id="pf-portions-help">
+          Cuántos {{ labels.unit }} salen de cada presentación de compra. La presentación se escribe en «Presentación de
+          compra».
+        </p>
+        @if (errorOf(productForm.portionsPerPresentation); as error) {
+          <p class="field-error" data-testid="error-portionsPerPresentation">{{ error }}</p>
         }
-      </select>
-      @if (errorOf(productForm.controlUnit); as error) {
-        <p class="field-error" data-testid="error-controlUnit">{{ error }}</p>
-      }
-    </div>
+      </div>
+    } @else {
+      <div class="field">
+        <label for="pf-control-unit">Unidad de control *</label>
+        <select id="pf-control-unit" [formField]="productForm.controlUnit">
+          @for (unit of controlUnits(); track unit) {
+            <option [value]="unit">{{ unit }}</option>
+          }
+        </select>
+        @if (errorOf(productForm.controlUnit); as error) {
+          <p class="field-error" data-testid="error-controlUnit">{{ error }}</p>
+        }
+      </div>
+    }
 
     @if (inventoryMode() && model().tracksStock) {
       <div class="field">
@@ -93,11 +135,35 @@
 
     <div class="field full field-check">
       <label for="pf-tracks-stock">
-        <input id="pf-tracks-stock" type="checkbox" data-testid="tracks-stock-check" [formField]="productForm.tracksStock" />
+        <input
+          id="pf-tracks-stock"
+          type="checkbox"
+          data-testid="tracks-stock-check"
+          [formField]="productForm.tracksStock"
+          (change)="onTracksStockChange($any($event.target).checked)"
+        />
         Controla existencias en Inventario
       </label>
       <p class="muted">Desmárcala para combos y productos que se venden sin stock.</p>
     </div>
+
+    @if (canRequireRecipe()) {
+      <div class="field full field-check">
+        <label for="pf-requires-recipe">
+          <input
+            id="pf-requires-recipe"
+            type="checkbox"
+            data-testid="requires-recipe-check"
+            aria-describedby="pf-requires-recipe-help"
+            [formField]="productForm.requiresRecipe"
+          />
+          Requiere receta (preparación)
+        </label>
+        <p class="muted" id="pf-requires-recipe-help">
+          Si está marcada, el producto no se puede vender mientras no tenga una receta configurada.
+        </p>
+      </div>
+    }
 
     <div class="field">
       <label for="pf-price">Precio (COP) *</label>
@@ -183,14 +249,29 @@
 
   @if (!model().tracksStock) {
     @if (editing()) {
-      <app-recipe-editor [productId]="product()!.id" />
+      <app-recipe-editor
+        [productId]="product()!.id"
+        [disabledReason]="recipeDisabledReason()"
+        [requiresRecipe]="model().requiresRecipe"
+        (hasRecipe)="hasRecipe.set($event)"
+      />
+      <app-combo-editor
+        [productId]="product()!.id"
+        [disabledReason]="comboDisabledReason()"
+        (configured)="comboConfigured.set($event)"
+      />
     } @else {
       <p class="muted" data-testid="recipe-create-note">Guarda el producto para configurar su receta.</p>
+      <p class="muted" data-testid="combo-create-note">Guarda el producto para configurarlo como combo.</p>
     }
   } @else {
     <p class="muted" data-testid="recipe-stock-note">
       Un producto con receta no controla existencias: para usar receta, desmarca «Controla existencias en Inventario».
     </p>
+  }
+
+  @if (serverError(); as message) {
+    <p class="form-error" role="alert" data-testid="server-error">{{ message }}</p>
   }
 
   <div class="modal-actions">

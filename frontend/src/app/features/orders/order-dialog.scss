@@ -115,9 +115,9 @@
   strong {
     display: block;
     font-size: 13px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    // Nombre completo (p. ej. «Cerveza + Tapa española»): salta de línea en vez de cortarse con «…».
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   small {

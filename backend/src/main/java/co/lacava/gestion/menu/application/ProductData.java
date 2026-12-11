@@ -21,7 +21,27 @@ public record ProductData(
         String seasonName,
         LocalDate seasonUntil,
         Boolean sellable,
-        Boolean tracksStock) {
+        Boolean tracksStock,
+        String portionKind,
+        Integer portionsPerPresentation,
+        Boolean requiresRecipe) {
+
+    /** Sin marca requiresRecipe (nula): en alta queda false; en edicion conserva el valor actual. */
+    public ProductData(String name, Long categoryId, BigDecimal price, String description, String icon,
+            Integer minStock, String controlUnit, String purchasePresentation, BigDecimal purchaseCost,
+            String supplier, String seasonName, LocalDate seasonUntil, Boolean sellable, Boolean tracksStock,
+            String portionKind, Integer portionsPerPresentation) {
+        this(name, categoryId, price, description, icon, minStock, controlUnit, purchasePresentation, purchaseCost,
+                supplier, seasonName, seasonUntil, sellable, tracksStock, portionKind, portionsPerPresentation, null);
+    }
+
+    /** Sin porciones ni shots: el producto se cuenta como hasta ahora (P8). */
+    public ProductData(String name, Long categoryId, BigDecimal price, String description, String icon,
+            Integer minStock, String controlUnit, String purchasePresentation, BigDecimal purchaseCost,
+            String supplier, String seasonName, LocalDate seasonUntil, Boolean sellable, Boolean tracksStock) {
+        this(name, categoryId, price, description, icon, minStock, controlUnit, purchasePresentation, purchaseCost,
+                supplier, seasonName, seasonUntil, sellable, tracksStock, null, null);
+    }
 
     /** Sin bandera tracksStock (nula): en alta controla existencias; en edicion conserva el valor actual. */
     public ProductData(String name, Long categoryId, BigDecimal price, String description, String icon,

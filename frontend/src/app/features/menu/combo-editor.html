@@ -1,0 +1,149 @@
+<section class="combo" data-testid="combo-editor" aria-labelledby="combo-title">
+  <h3 id="combo-title">Composición del combo</h3>
+  <p class="muted">
+    Un combo se arma con componentes fijos y grupos de opciones (el cliente elige una al pedir). Solo se usan productos
+    que se venden en el Menú y que no sean combos.
+  </p>
+
+  @if (disabledReason(); as reason) {
+    <p class="combo-disabled" role="note" data-testid="combo-disabled">{{ reason }}</p>
+  } @else if (loading()) {
+    <p class="muted" data-testid="combo-loading">Cargando composición…</p>
+  } @else if (loadError()) {
+    <p class="form-error" role="alert" data-testid="combo-load-error">{{ loadError() }}</p>
+  } @else {
+    @if (isEmpty()) {
+      <p class="combo-empty" data-testid="combo-empty">Sin composición: este producto no es un combo.</p>
+    }
+
+    <h4 class="combo-subtitle">Componentes fijos</h4>
+    @for (line of comboForm.components; track $index; let i = $index) {
+      <div class="combo-line" data-testid="combo-component">
+        <div class="field">
+          <label [attr.for]="'combo-comp-' + i">Producto</label>
+          <select
+            [id]="'combo-comp-' + i"
+            data-testid="combo-component-product"
+            [formField]="line.productId"
+            [attr.aria-invalid]="line.productId().touched() && line.productId().invalid()"
+          >
+            <option value="">Selecciona un producto</option>
+            @for (option of options(); track option.id) {
+              <option [value]="option.id">{{ optionText(option) }}</option>
+            }
+          </select>
+          @if (unavailableLabel(line.productId().value()); as stateLabel) {
+            <span class="combo-member-state" data-testid="combo-member-state">{{ stateLabel }}</span>
+          }
+          @if (line.productId().touched() && line.productId().errors().length) {
+            <p class="field-error" data-testid="combo-error-component-product">{{ line.productId().errors()[0].message }}</p>
+          }
+        </div>
+
+        <div class="field">
+          <label [attr.for]="'combo-qty-' + i">Cantidad</label>
+          <input
+            [id]="'combo-qty-' + i"
+            type="number"
+            step="1"
+            inputmode="numeric"
+            data-testid="combo-component-quantity"
+            [formField]="line.quantity"
+            [attr.aria-invalid]="line.quantity().touched() && line.quantity().invalid()"
+          />
+          @if (line.quantity().touched() && line.quantity().errors().length) {
+            <p class="field-error" data-testid="combo-error-component-quantity">{{ line.quantity().errors()[0].message }}</p>
+          }
+        </div>
+
+        <button type="button" class="btn small" data-testid="combo-component-remove"
+          [attr.aria-label]="'Quitar componente ' + productLabel(line.productId().value(), '' + (i + 1))"
+          (click)="removeComponent(i)">
+          Quitar componente
+        </button>
+      </div>
+    }
+    <button type="button" class="btn" data-testid="combo-component-add" (click)="addComponent()">Agregar componente</button>
+
+    <h4 class="combo-subtitle">Grupos de opciones</h4>
+    @for (group of comboForm.groups; track $index; let gi = $index) {
+      <fieldset class="combo-group" data-testid="combo-group">
+        <legend>Grupo {{ gi + 1 }}</legend>
+        <div class="field">
+          <label [attr.for]="'combo-group-name-' + gi">Nombre del grupo</label>
+          <input
+            [id]="'combo-group-name-' + gi"
+            data-testid="combo-group-name"
+            placeholder="Ej. Bebida a elección"
+            [formField]="group.name"
+            [attr.aria-invalid]="group.name().touched() && group.name().invalid()"
+          />
+          @if (group.name().touched() && group.name().errors().length) {
+            <p class="field-error" data-testid="combo-error-group-name">{{ group.name().errors()[0].message }}</p>
+          }
+        </div>
+
+        @for (option of group.options; track $index; let oi = $index) {
+          <div class="combo-option" data-testid="combo-option">
+            <div class="field">
+              <label [attr.for]="'combo-opt-' + gi + '-' + oi">Opción {{ oi + 1 }}</label>
+              <select
+                [id]="'combo-opt-' + gi + '-' + oi"
+                data-testid="combo-option-product"
+                [formField]="option.productId"
+                [attr.aria-invalid]="option.productId().touched() && option.productId().invalid()"
+              >
+                <option value="">Selecciona un producto</option>
+                @for (candidate of options(); track candidate.id) {
+                  <option [value]="candidate.id">{{ optionText(candidate) }}</option>
+                }
+              </select>
+              @if (unavailableLabel(option.productId().value()); as stateLabel) {
+                <span class="combo-member-state" data-testid="combo-member-state">{{ stateLabel }}</span>
+              }
+              @if (option.productId().touched() && option.productId().errors().length) {
+                <p class="field-error" data-testid="combo-error-option-product">{{ option.productId().errors()[0].message }}</p>
+              }
+            </div>
+            <div class="field field-check">
+              <label [attr.for]="'combo-opt-active-' + gi + '-' + oi">
+                <input
+                  [id]="'combo-opt-active-' + gi + '-' + oi"
+                  type="checkbox"
+                  data-testid="combo-option-active"
+                  [formField]="option.active"
+                />
+                Disponible
+              </label>
+            </div>
+            <button type="button" class="btn small" data-testid="combo-option-remove"
+              [attr.aria-label]="'Quitar opción ' + productLabel(option.productId().value(), '' + (oi + 1)) + ' del grupo ' + (group.name().value().trim() || gi + 1)"
+              (click)="removeOption(gi, oi)">
+              Quitar opción
+            </button>
+          </div>
+        }
+        @if ((attempted() || group.options().touched()) && group.options().errors().length) {
+          <p class="field-error" data-testid="combo-error-group-options">{{ group.options().errors()[0].message }}</p>
+        }
+        <div class="combo-group-actions">
+          <button type="button" class="btn small" data-testid="combo-option-add" (click)="addOption(gi)">Agregar opción</button>
+          <button type="button" class="btn small" data-testid="combo-group-remove"
+            [attr.aria-label]="'Quitar grupo ' + (group.name().value().trim() || gi + 1)"
+            (click)="removeGroup(gi)">Quitar grupo</button>
+        </div>
+      </fieldset>
+    }
+    <button type="button" class="btn" data-testid="combo-group-add" (click)="addGroup()">Agregar grupo de opciones</button>
+
+    @if (serverError(); as error) {
+      <p class="form-error" role="alert" data-testid="combo-server-error">{{ error }}</p>
+    }
+
+    <div class="combo-actions">
+      <button type="button" class="btn primary" data-testid="combo-save" [disabled]="saving()" (click)="save()">
+        {{ saving() ? 'Guardando…' : isEmpty() ? 'Guardar sin composición' : 'Guardar composición' }}
+      </button>
+    </div>
+  }
+</section>

@@ -27,18 +27,24 @@ public record ProductResponse(
         boolean active,
         boolean sellable,
         boolean tracksStock,
+        String portionKind,
+        Integer portionsPerPresentation,
         String seasonName,
         LocalDate seasonUntil,
         int available,
         ProductState state,
         boolean orderable,
-        String blockReason) {
+        String blockReason,
+        boolean comboConfigured,
+        boolean isCombo,
+        boolean requiresRecipe) {
 
     static ProductResponse from(ProductView view) {
         return new ProductResponse(view.id(), view.name(), view.categoryId(), view.categoryName(), view.price(),
                 view.description(), view.icon(), view.minStock(), view.controlUnit(), view.purchasePresentation(),
                 view.purchaseCost(), view.supplier(), view.active(), view.sellable(), view.tracksStock(),
-                view.seasonName(), view.seasonUntil(),
-                view.available(), view.state(), view.orderable(), view.blockReason());
+                view.portionKind(), view.portionsPerPresentation(), view.seasonName(), view.seasonUntil(),
+                view.available(), view.state(), view.orderable(), view.blockReason(),
+                view.comboConfigured(), view.isCombo(), view.requiresRecipe());
     }
 }

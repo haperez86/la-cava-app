@@ -273,9 +273,13 @@ public class InventoryViewService {
         Integer days = next == null ? null : Math.toIntExact(ChronoUnit.DAYS.between(today, next));
         InventoryState state = InventoryState.of(product.getSeasonUntil(), available, product.getMinStock(), days,
                 today);
+        Integer perPresentation = product.getPortionsPerPresentation();
+        Integer presentations = perPresentation == null ? null : available / perPresentation;
+        Integer loose = perPresentation == null ? null : available % perPresentation;
         return new InventoryRow(product.getId(), product.getName(), product.getIcon(), product.getCategory().getId(),
                 product.getCategory().getName(), product.getSeasonName(), product.getSeasonUntil(), available,
-                product.getMinStock(), next, days, expiredUnits, state, expiredUnits > 0, product.isActive());
+                product.getMinStock(), next, days, expiredUnits, state, expiredUnits > 0, product.isActive(),
+                product.getPortionKind(), perPresentation, presentations, loose);
     }
 
     /** Inventario solo ve los productos que controlan existencias (los combos se venden sin lotes). */

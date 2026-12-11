@@ -39,10 +39,13 @@ erDiagram
 | description | varchar(120) | |
 | icon | varchar(16) | emoji |
 | tracks_stock | boolean | `true` por defecto (V18). `false` = se vende sin lotes ni existencias y no aparece en Inventario (D82). |
+| requires_recipe | boolean NOT NULL | `false` por defecto (V23, D83). Marca explícita: el producto no se vende si no tiene al menos una línea de receta. `CHECK ck_product_requires_recipe_untracked`: `NOT (requires_recipe AND tracks_stock)` (solo con `tracks_stock = false`). No la fija ninguna regla: la decide el dueño |
 | sellable | boolean | `true` por defecto (V17). `false` = insumo solo de Inventario; no sale en Menú ni se puede pedir (D80) |
 | min_stock | integer NOT NULL, default 0 | `>= 0`. `0` = sin mínimo (sin alerta ni `LOW`); opcional y solo editable desde Inventario (D79) |
 | control_unit | varchar(30) | `UNIDAD` por defecto para productos existentes |
-| purchase_presentation | varchar(80) | presentación comercial de compra |
+| purchase_presentation | varchar(80) | presentación comercial de compra; texto informativo (p. ej. «500 gr»), sin cálculos |
+| portion_kind | varchar(10) | nullable (V20, P8). `PORTION` o `SHOT`: el stock del producto se cuenta en porciones o shots enteros (D71). `NULL` = comportamiento de siempre. Al informarlo, `control_unit` pasa a «Porción» o «Shot». Solo con `tracks_stock = true` |
+| portions_per_presentation | integer | nullable (V20, P8). `> 0`: cuántas porciones o shots salen de una presentación, configurado a mano por el dueño. Ambos campos (`portion_kind` y este) vienen juntos o ninguno (CHECK). Las «presentaciones disponibles» se derivan (`floor(disponible / razón)`), no se guardan; no hay costo por porción ni por shot. Con movimientos o existencias no puede cambiarse ni quitarse (422) |
 | purchase_cost | numeric(14,2) | nullable; si se informa, `> 0` |
 | supplier | varchar(80) | nullable |
 | active | boolean | |
@@ -59,6 +62,18 @@ Receta de una preparación (V19, P6): sin cabecera, la receta de un producto son
 | ingredient_id | FK `product` | El insumo. Debe tener `tracks_stock = true` y ser distinto de `product_id` |
 | quantity | integer | `> 0`, en la `control_unit` del insumo (sin conversiones, D71) |
 | | | `UNIQUE (product_id, ingredient_id)` |
+
+### combo_component, combo_option_group y combo_option (V21, P7)
+
+Composición de un combo (producto con `tracks_stock = false`). Las recetas siguen planas (P6); el combo referencia productos vendibles.
+
+| Tabla | Campos clave |
+|---|---|
+| combo_component | `combo_id` y `component_id` (FK `product`, distintos, únicos juntos), `quantity > 0`, `sort_order`. Componente fijo |
+| combo_option_group | `combo_id` (FK `product`), `name` (varchar(60), único por combo), `sort_order`. Grupo de elección: el cliente escoge una opción al pedir |
+| combo_option | `group_id` (FK `combo_option_group`, `ON DELETE CASCADE`), `product_id` (FK `product`, único por grupo), `active`, `sort_order` |
+
+Reglas (en backend, 422): componentes y opciones son productos vendibles (no insumos sueltos) y no pueden ser a su vez combos; «combo» = producto de la categoría «Combos» (campo calculado `isCombo` en la respuesta de producto, sin columna) o con composición propia (`comboConfigured`); un combo con composición no puede tener receta propia ni controlar stock, y viceversa (evita descontar dos veces).
 
 ### stock_lot
 | Columna | Tipo | Reglas |
@@ -102,7 +117,10 @@ Receta de una preparación (V19, P6): sin cabecera, la receta de un producto son
 `id`, `order_id`, `product_id`, `product_name` (copia), `unit_price` (copia), `quantity` integer `> 0`, `note` varchar(80).
 
 ### order_item_lot
-`order_item_id`, `lot_id`, `quantity` integer `> 0`. PK `(order_item_id, lot_id)`. Permite devolver al lote exacto si se cancela el pedido.
+`order_item_id`, `lot_id`, `quantity` integer `> 0`. PK `(order_item_id, lot_id)`. Permite devolver al lote exacto si se cancela el pedido. Con combos (P7), la demanda se **suma por (ítem, producto consumido)** antes de repartir lotes, de modo que un ítem nunca aporte dos registros al mismo lote.
+
+### order_item_selection (V22, P7)
+`id`, `order_item_id` (FK `order_item`), `group_name` varchar(60) (copia), `option_product_id` (FK `product`), `option_name` varchar(120) (copia), `sort_order`. Único `(order_item_id, group_name)`. Guarda la opción elegida por grupo de un combo; los nombres se copian para conservarlos aunque el catálogo cambie. Sin FK a los grupos (la configuración puede editarse). Una línea con cantidad N aplica la misma selección a las N unidades; selecciones distintas van en líneas distintas. La factura no muestra selecciones (fuera de alcance).
 
 ### notification
 `id`, `user_id` (destinatario), `type` (`ORDER_READY`, `ORDER_CREATED`), `order_id`, `table_number`, `message` varchar(160), `created_at`, `read_at` nullable. Índice `(user_id) WHERE read_at IS NULL`.

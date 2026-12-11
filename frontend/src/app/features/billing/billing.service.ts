@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { IDEMPOTENCY_HEADER } from '../orders/idempotency-key';
@@ -27,6 +27,12 @@ export class BillingService {
   /** Facturas emitidas hoy (el backend usa su reloj y la hora de Bogotá), la más reciente primero. */
   billsToday(): Promise<BillSummary[]> {
     return firstValueFrom(this.#http.get<BillSummary[]>(BILLS_URL));
+  }
+
+  /** Facturas emitidas entre `from` y `to` ('AAAA-MM-DD', inclusivas, hora de Bogotá, por fecha de emisión), la más reciente primero. */
+  billsBetween(from: string, to: string): Promise<BillSummary[]> {
+    const params = new HttpParams().set('from', from).set('to', to);
+    return firstValueFrom(this.#http.get<BillSummary[]>(BILLS_URL, { params }));
   }
 
   /** Factura completa por número, para reimprimirla. */

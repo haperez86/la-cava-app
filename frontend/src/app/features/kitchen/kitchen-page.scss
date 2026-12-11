@@ -125,6 +125,14 @@
   }
 }
 
+.item-selection {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  padding-left: 12px;
+  overflow-wrap: anywhere;
+}
+
 .item-note {
   color: var(--busy);
   font-size: 12px;
@@ -143,6 +151,12 @@
   .btn {
     min-height: 44px;
     width: 100%;
+    // El .btn global no parte el texto: en tarjetas angostas recortaba «Iniciar preparación». Aquí sí envuelve.
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+    line-height: 1.25;
+    flex-shrink: 1;
   }
 }
 
@@ -186,7 +200,8 @@
   }
 
   .actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    // Dos botones por fila solo si caben (160 px mínimo); en tarjetas angostas, uno por fila a todo el ancho.
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
 
     .btn {
       min-height: 50px;

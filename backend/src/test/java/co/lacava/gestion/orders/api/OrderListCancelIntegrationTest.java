@@ -143,6 +143,44 @@ class OrderListCancelIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("F1 2.1 from/to filtran por día de Bogotá (borde de medianoche, UTC-5) y el resumen usa el mismo rango")
+    void f1DayAndRangeUseBogotaMidnightBoundaries() throws Exception {
+        long table = createTable(3);
+        long wine = product("Copa de vino tinto", 18000);
+        receive(wine, 50, TODAY.plusDays(30));
+        long lastOfPrevDay = createOrder(table, lauraId, wine, 1);
+        long firstOfDay = createOrder(table, lauraId, wine, 1);
+        long lastOfDay = createOrder(table, lauraId, wine, 1);
+        long firstOfNextDay = createOrder(table, lauraId, wine, 1);
+        // 2026-03-09 00:00 Bogotá = 05:00Z; 2026-03-09 23:59:59 Bogotá = 2026-03-10T04:59:59Z.
+        setCreatedAt(lastOfPrevDay, "2026-03-09T04:59:59Z");
+        setCreatedAt(firstOfDay, "2026-03-09T05:00:00Z");
+        setCreatedAt(lastOfDay, "2026-03-10T04:59:59Z");
+        setCreatedAt(firstOfNextDay, "2026-03-10T05:00:00Z");
+        jdbcTemplate.update("UPDATE customer_order SET status = 'DELIVERED' WHERE id = ?", lastOfDay);
+
+        as("admin", get(ORDERS).param("from", "2026-03-09").param("to", "2026-03-09"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].id").value(contains((int) lastOfDay, (int) firstOfDay)));
+        as("admin", get(ORDERS).param("from", "2026-03-08").param("to", "2026-03-10"), null)
+                .andExpect(jsonPath("$.totalElements").value(4));
+        as("admin", get(ORDERS + "/summary").param("from", "2026-03-09").param("to", "2026-03-09"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.all").value(2))
+                .andExpect(jsonPath("$.PENDING").value(1))
+                .andExpect(jsonPath("$.DELIVERED").value(1));
+        as("admin", get(ORDERS + "/summary").param("from", "2026-03-10").param("to", "2026-03-10"), null)
+                .andExpect(jsonPath("$.all").value(1));
+        as("admin", get(ORDERS + "/summary").param("from", "2026-03-10").param("to", "2026-03-09"), null)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("from"));
+    }
+
+    private void setCreatedAt(long orderId, String instant) {
+        jdbcTemplate.update("UPDATE customer_order SET created_at = ?::timestamptz WHERE id = ?", instant, orderId);
+    }
+
+    @Test
     @DisplayName("CA1 el listado y el resumen son solo para Administrador y Cajero: mesero y preparación reciben 403")
     void ca1ListForbiddenForWaiterAndKitchen() throws Exception {
         for (String user : List.of("laura", "jorge")) {

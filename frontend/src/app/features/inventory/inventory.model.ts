@@ -1,3 +1,5 @@
+import { PortionKind } from '../menu/product.model';
+
 /** Estado de un lote (D32). */
 export type LotStatus = 'ACTIVE' | 'EXPIRING' | 'EXPIRED' | 'CONSUMED';
 
@@ -15,10 +17,13 @@ export interface Lot {
   readonly status: LotStatus;
 }
 
-/** Cuerpo de POST /api/v1/inventory/lots (LCV-HU-04). */
+/** Cuerpo de POST /api/v1/inventory/lots (LCV-HU-04). Exactamente uno de `quantity` o `presentations` (P8). */
 export interface LotInRequest {
   readonly productId: number;
-  readonly quantity: number;
+  /** Cantidad suelta en la unidad del producto (porciones o shots si aplica). */
+  readonly quantity?: number;
+  /** Presentaciones completas; el backend registra `presentations × portionsPerPresentation`. */
+  readonly presentations?: number;
   readonly expiresOn: string;
   readonly seasonName: string | null;
   readonly reason: string;
@@ -36,6 +41,48 @@ export interface ProductOption {
 /** Producto del selector con su existencia vigente (`available` de GET /api/v1/products). */
 export interface StockProductOption extends ProductOption {
   readonly available: number;
+  /** P8: tipo y razón de porciones/shots; nulos o ausentes si el producto se controla por unidades. */
+  readonly portionKind?: PortionKind | null;
+  readonly portionsPerPresentation?: number | null;
+}
+
+/** Magnitudes distintas de un producto por porciones/shots (P8); todas derivadas del saldo, sin costos. */
+export interface PortionAmounts {
+  readonly kind: PortionKind;
+  /** Texto informativo de compra, p. ej. «500 gr». */
+  readonly purchasePresentation: string | null;
+  readonly portionsPerPresentation: number;
+  /** Presentaciones completas equivalentes (piso). */
+  readonly presentationsAvailable: number;
+  /** Resto suelto de la presentación abierta. */
+  readonly looseQuantity: number;
+  /** Porciones o shots disponibles. */
+  readonly available: number;
+}
+
+/**
+ * Cuatro magnitudes de un producto por porciones/shots; null si el producto no usa porciones. Usa las derivadas
+ * por el backend si vienen; si no, las calcula del saldo (mismo piso y resto).
+ */
+export function portionFigures(source: {
+  readonly available: number;
+  readonly portionKind?: PortionKind | null;
+  readonly portionsPerPresentation?: number | null;
+  readonly purchasePresentation?: string | null;
+  readonly presentationsAvailable?: number | null;
+  readonly looseQuantity?: number | null;
+}): PortionAmounts | null {
+  const kind = source.portionKind;
+  const ratio = source.portionsPerPresentation;
+  if (!kind || !ratio || ratio <= 0) return null;
+  return {
+    kind,
+    purchasePresentation: source.purchasePresentation?.trim() || null,
+    portionsPerPresentation: ratio,
+    presentationsAvailable: source.presentationsAvailable ?? Math.floor(source.available / ratio),
+    looseQuantity: source.looseQuantity ?? source.available % ratio,
+    available: source.available,
+  };
 }
 
 /** Tipo de salida configurable (HU-25, D53, D58): GET /api/v1/inventory/output-types. */
@@ -109,6 +156,11 @@ export interface InventoryRow {
   readonly state: InventoryState;
   readonly hasExpired: boolean;
   readonly active?: boolean;
+  /** P8: nulos o ausentes si el producto no usa porciones/shots. */
+  readonly portionKind?: PortionKind | null;
+  readonly portionsPerPresentation?: number | null;
+  readonly presentationsAvailable?: number | null;
+  readonly looseQuantity?: number | null;
 }
 
 /** Respuesta de GET /api/v1/inventory/summary (CA1) con las temporadas del filtro. */

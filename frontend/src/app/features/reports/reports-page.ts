@@ -77,7 +77,12 @@ export class ReportsPage {
   readonly #toast = inject(ToastService);
   #loadSeq = 0;
 
-  protected readonly model = signal<FilterModel>({ month: businessToday().slice(0, 7), from: '', to: '' });
+  /** Por defecto el día actual (from = to = hoy); el mes sigue disponible y reemplaza al rango al elegirlo. */
+  protected readonly model = signal<FilterModel>({
+    month: businessToday().slice(0, 7),
+    from: businessToday(),
+    to: businessToday(),
+  });
   protected readonly filterForm = form(this.model, (p) => {
     required(p.month, {
       message: MONTH_REQUIRED,
@@ -130,7 +135,12 @@ export class ReportsPage {
     if (!period) {
       return '';
     }
-    return period.month ? monthLabel(period.month) : `${formatIsoDate(period.from)} – ${formatIsoDate(period.to)}`;
+    if (period.month) {
+      return monthLabel(period.month);
+    }
+    return period.from === period.to
+      ? formatIsoDate(period.from)
+      : `${formatIsoDate(period.from)} – ${formatIsoDate(period.to)}`;
   });
 
   /** Ranking con el ancho de la barra (relativo al primero) y el porcentaje de las unidades del ranking. */
@@ -159,6 +169,17 @@ export class ReportsPage {
     return this.model().from !== '' || this.model().to !== '';
   }
 
+  protected isToday(): boolean {
+    const today = businessToday();
+    return this.model().from === today && this.model().to === today;
+  }
+
+  /** Vuelve al día actual (estado inicial de la pantalla). */
+  protected resetToToday(): void {
+    this.model.update((m) => ({ ...m, from: businessToday(), to: businessToday() }));
+  }
+
+  /** Quita el rango: el informe pasa a mostrar el mes elegido. */
   protected clearRange(): void {
     this.model.update((m) => ({ ...m, from: '', to: '' }));
   }

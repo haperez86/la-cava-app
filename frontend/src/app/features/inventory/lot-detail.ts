@@ -62,6 +62,17 @@ export class LotDetail implements OnInit {
           .reduce((sum, lot) => sum + lot.quantityAvailable, 0),
   );
 
+  /** «porciones» o «shots» si el producto los usa (P8); null en el resto, que se ve como siempre. */
+  protected readonly portionUnit = computed(() => {
+    const kind = this.row().portionKind;
+    return kind === 'SHOT' ? 'shots' : kind === 'PORTION' ? 'porciones' : null;
+  });
+
+  /** Consumido = recibido − disponible, derivado del lote. */
+  protected consumed(lot: Lot): number {
+    return lot.quantityReceived - lot.quantityAvailable;
+  }
+
   #lotsRequest = 0;
   #movementsRequest = 0;
 

@@ -260,6 +260,15 @@ describe('WaiterTabs "Mis cuentas" (LCV-HU-37)', () => {
     expect(q('tab-modal')).not.toBeNull();
   });
 
+  it('P7 shows the selections of each item in the orders of the tab', async () => {
+    const pending = order(7, 'PENDING');
+    await render([LAURA], [{ ...pending, items: [{ ...pending.items[0], selections: [{ groupName: 'Cerveza', productId: 41, productName: 'Club Colombia' }] }] }]);
+    await openLaura();
+    expect(
+      Array.from(root.querySelectorAll('[data-testid="item-selection"]')).map((e) => e.textContent?.trim()),
+    ).toEqual(['Cerveza: Club Colombia']);
+  });
+
   it('CA2 a PENDING order has "Listo" and no "Entregado"; it calls POST /orders/{id}/ready', async () => {
     await render([LAURA], [order(7, 'PENDING'), order(8, 'PENDING', 99)]);
     await openLaura();

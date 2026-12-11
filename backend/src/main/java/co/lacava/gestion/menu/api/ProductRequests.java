@@ -33,6 +33,8 @@ final class ProductRequests {
     static final String SUPPLIER_SIZE = "El proveedor admite máximo 80 caracteres.";
     static final String SEASON_SIZE = "El nombre de la temporada admite máximo 40 caracteres.";
     static final String QUANTITY_POSITIVE = "La cantidad debe ser mayor que 0.";
+    static final String PORTION_KIND_SIZE = "El tipo de porción admite máximo 10 caracteres.";
+    static final String PORTIONS_POSITIVE = "Las porciones por presentación deben ser mayores que 0.";
 
     private ProductRequests() {
     }
@@ -55,11 +57,15 @@ final class ProductRequests {
             LocalDate seasonUntil,
             Boolean sellable,
             Boolean tracksStock,
-            @Valid InitialLotRequest initialLot) {
+            @Size(max = 10, message = PORTION_KIND_SIZE) String portionKind,
+            @Positive(message = PORTIONS_POSITIVE) Integer portionsPerPresentation,
+            @Valid InitialLotRequest initialLot,
+            Boolean requiresRecipe) {
 
         ProductData data() {
             return new ProductData(name, categoryId, price, description, icon, minStock, controlUnit,
-                    purchasePresentation, purchaseCost, supplier, seasonName, seasonUntil, sellable, tracksStock);
+                    purchasePresentation, purchaseCost, supplier, seasonName, seasonUntil, sellable, tracksStock,
+                    portionKind, portionsPerPresentation, requiresRecipe);
         }
 
         InitialLot lot() {
@@ -84,11 +90,15 @@ final class ProductRequests {
             @Size(max = 40, message = SEASON_SIZE) String seasonName,
             LocalDate seasonUntil,
             Boolean sellable,
-            Boolean tracksStock) {
+            Boolean tracksStock,
+            @Size(max = 10, message = PORTION_KIND_SIZE) String portionKind,
+            @Positive(message = PORTIONS_POSITIVE) Integer portionsPerPresentation,
+            Boolean requiresRecipe) {
 
         ProductData data() {
             return new ProductData(name, categoryId, price, description, icon, minStock, controlUnit,
-                    purchasePresentation, purchaseCost, supplier, seasonName, seasonUntil, sellable, tracksStock);
+                    purchasePresentation, purchaseCost, supplier, seasonName, seasonUntil, sellable, tracksStock,
+                    portionKind, portionsPerPresentation, requiresRecipe);
         }
     }
 

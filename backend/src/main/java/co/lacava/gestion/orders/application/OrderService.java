@@ -8,7 +8,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -23,6 +25,8 @@ import co.lacava.gestion.inventory.application.InsufficientStockException;
 import co.lacava.gestion.inventory.application.InventoryService;
 import co.lacava.gestion.inventory.application.LotAllocation;
 import co.lacava.gestion.inventory.domain.MovementType;
+import co.lacava.gestion.menu.application.ComboService;
+import co.lacava.gestion.menu.application.ComboService.Composition;
 import co.lacava.gestion.menu.application.ProductState;
 import co.lacava.gestion.menu.application.RecipeService;
 import co.lacava.gestion.menu.application.RecipeService.IngredientNeed;
@@ -32,11 +36,13 @@ import co.lacava.gestion.menu.infrastructure.ProductRepository;
 import co.lacava.gestion.orders.domain.CustomerOrder;
 import co.lacava.gestion.orders.domain.OrderItem;
 import co.lacava.gestion.orders.domain.OrderItemLot;
+import co.lacava.gestion.orders.domain.OrderItemSelection;
 import co.lacava.gestion.orders.domain.OrderStateMachine;
 import co.lacava.gestion.orders.domain.OrderStatus;
 import co.lacava.gestion.orders.infrastructure.CustomerOrderRepository;
 import co.lacava.gestion.orders.infrastructure.OrderItemLotRepository;
 import co.lacava.gestion.orders.infrastructure.OrderItemRepository;
+import co.lacava.gestion.orders.infrastructure.OrderItemSelectionRepository;
 import co.lacava.gestion.shared.error.BusinessException;
 import co.lacava.gestion.shared.error.FieldError;
 import co.lacava.gestion.shared.error.InvalidFieldsException;
@@ -76,6 +82,8 @@ public class OrderService {
     public static final String ORDER_NOT_FOUND = "El pedido no existe.";
     public static final String PRODUCT_NOT_FOUND = "El producto no existe.";
     public static final String PRODUCT_NOT_SELLABLE = "Este producto no se vende en el menú.";
+    public static final String SELECTION_GROUP_REQUIRED = "El grupo de la opción elegida es obligatorio.";
+    public static final String SELECTION_OPTION_REQUIRED = "El producto de la opción elegida es obligatorio.";
     public static final int CANCEL_REASON_MAX = 120;
     public static final String CANCEL_REASON_REQUIRED = "El motivo de cancelación es obligatorio.";
     public static final String CANCEL_REASON_TOO_LONG = "El motivo admite máximo " + CANCEL_REASON_MAX
@@ -99,12 +107,16 @@ public class OrderService {
     private final ApplicationEventPublisher events;
     private final NotificationService notifications;
     private final RecipeService recipes;
+    private final ComboService combos;
+    private final OrderItemSelectionRepository selectionsRepo;
 
     public OrderService(CustomerOrderRepository orders, OrderItemRepository items, OrderItemLotRepository itemLots,
             DiningTableRepository tables, AppUserRepository users, ProductRepository products,
             InventoryService inventory, TablePassService passes, OrderViews views, Clock clock,
             ApplicationEventPublisher events, NotificationService notifications, CashService cash,
-            RecipeService recipes) {
+            RecipeService recipes, ComboService combos, OrderItemSelectionRepository selectionsRepo) {
+        this.combos = combos;
+        this.selectionsRepo = selectionsRepo;
         this.cash = cash;
         this.recipes = recipes;
         this.events = events;
@@ -163,13 +175,13 @@ public class OrderService {
             throw BusinessException.conflict(TAB_CLOSED);
         }
 
-        // Cantidad pedida por producto, en orden ascendente de productId (D33).
+        // Cantidad pedida por producto de las líneas, en orden ascendente de productId (D33).
         TreeMap<Long, Integer> wanted = new TreeMap<>();
         for (Line line : data.lines) {
             wanted.merge(line.productId, line.quantity, Math::addExact);
         }
-        Map<Long, Product> productById = products.findAllById(wanted.keySet()).stream()
-                .collect(Collectors.toMap(Product::getId, Function.identity()));
+        Map<Long, Product> productById = new HashMap<>(products.findAllById(wanted.keySet()).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity())));
         for (Long productId : wanted.keySet()) {
             if (!productById.containsKey(productId)) {
                 throw BusinessException.notFound(PRODUCT_NOT_FOUND);
@@ -180,33 +192,110 @@ public class OrderService {
                 throw BusinessException.conflict(PRODUCT_NOT_SELLABLE);
             }
         }
-        checkAvailability(wanted, productById);
-        // Recetas (P6): insumos de las preparaciones con receta. Sin receta, nada cambia (D82).
-        Map<Long, List<IngredientNeed>> recipeOf = recipes.recipesOf(wanted.keySet());
+
+        // Combos (P7): selecciones por línea y productos que aportan (componentes fijos y opciones elegidas).
+        Map<Long, Composition> compositions = combos.compositionsOf(wanted.keySet());
+        List<List<Chosen>> chosenByLine = new ArrayList<>(data.lines.size());
+        Map<Long, Product> comboOfPart = new HashMap<>();
+        Set<Long> partIds = new TreeSet<>();
+        for (Line line : data.lines) {
+            Product combo = productById.get(line.productId);
+            Composition composition = compositions.get(combo.getId());
+            List<Chosen> chosen = resolveSelections(combo, composition, line.selections);
+            chosenByLine.add(chosen);
+            if (composition != null) {
+                for (ComboService.ComponentRef component : composition.components()) {
+                    partIds.add(component.productId());
+                    comboOfPart.putIfAbsent(component.productId(), combo);
+                }
+                for (Chosen choice : chosen) {
+                    partIds.add(choice.productId());
+                    comboOfPart.putIfAbsent(choice.productId(), combo);
+                }
+            }
+        }
+        partIds.removeAll(productById.keySet());
+        if (!partIds.isEmpty()) {
+            products.findAllById(partIds).forEach(p -> productById.put(p.getId(), p));
+        }
+        for (Map.Entry<Long, Product> entry : comboOfPart.entrySet()) {
+            Product part = productById.get(entry.getKey());
+            if (!part.isSellable()) {
+                throw partNotSellable(entry.getValue(), part);
+            }
+        }
+
+        // Recetas (P6) de todo lo que se consume directo o por receta; sin receta, nada cambia (D82).
+        Map<Long, List<IngredientNeed>> recipeOf = recipes.recipesOf(productById.keySet());
         Map<Long, Product> ingredientById = recipeOf.isEmpty() ? Map.of() : ingredientsOf(recipeOf);
-        checkIngredientAvailability(wanted, recipeOf, productById, ingredientById);
+
+        // D83: un producto marcado «requiere receta» sin líneas de receta no se vende (directo, componente u opción
+        // elegida); nada se guarda ni se consume porque se valida antes de crear el pedido.
+        for (int i = 0; i < data.lines.size(); i++) {
+            Product combo = productById.get(data.lines.get(i).productId);
+            requireRecipeConfigured(null, combo, recipeOf);
+            Composition composition = compositions.get(combo.getId());
+            if (composition != null) {
+                for (ComboService.ComponentRef component : composition.components()) {
+                    requireRecipeConfigured(combo, productById.get(component.productId()), recipeOf);
+                }
+            }
+            for (Chosen choice : chosenByLine.get(i)) {
+                requireRecipeConfigured(combo, productById.get(choice.productId()), recipeOf);
+            }
+        }
+
+        // Demanda aplanada: por ítem, una sola entrada por producto consumido (suma de todo lo que lo usa), para no
+        // repartir dos veces el mismo lote al mismo ítem (PK de order_item_lot) y consumir una vez por producto.
+        Flattened flat = new Flattened();
+        List<Map<Long, Acc>> needByLine = new ArrayList<>(data.lines.size());
+        try {
+            for (int i = 0; i < data.lines.size(); i++) {
+                Line line = data.lines.get(i);
+                Product combo = productById.get(line.productId);
+                Map<Long, Acc> need = new LinkedHashMap<>();
+                flat.addPart(need, combo, line.quantity, recipeOf);
+                Composition composition = compositions.get(combo.getId());
+                if (composition != null) {
+                    for (ComboService.ComponentRef component : composition.components()) {
+                        flat.addPart(need, productById.get(component.productId()),
+                                Math.multiplyExact(line.quantity, component.quantity()), recipeOf);
+                    }
+                }
+                for (Chosen choice : chosenByLine.get(i)) {
+                    flat.addPart(need, productById.get(choice.productId()), line.quantity, recipeOf);
+                }
+                needByLine.add(need);
+            }
+        } catch (ArithmeticException e) {
+            throw BusinessException.rule(QUANTITY_TOO_LARGE);
+        }
+        checkAvailability(productById, flat.direct, comboOfPart);
+        checkIngredientAvailability(flat, ingredientById);
 
         CustomerOrder order = orders.save(new CustomerOrder(table.getId(), waiterId, actorId, data.note,
                 clock.instant()));
         List<OrderItem> saved = new ArrayList<>(data.lines.size());
-        for (Line line : data.lines) {
+        for (int i = 0; i < data.lines.size(); i++) {
+            Line line = data.lines.get(i);
             Product product = productById.get(line.productId);
-            saved.add(items.save(new OrderItem(order.getId(), product.getId(), product.getName(), product.getPrice(),
-                    line.quantity, line.note)));
+            OrderItem item = items.save(new OrderItem(order.getId(), product.getId(), product.getName(),
+                    product.getPrice(), line.quantity, line.note));
+            saved.add(item);
+            List<Chosen> chosen = chosenByLine.get(i);
+            if (!chosen.isEmpty()) {
+                selectionsRepo.saveAll(chosen.stream().map(c -> new OrderItemSelection(item.getId(), c.groupName(),
+                        c.productId(), productById.get(c.productId()).getName(), c.sortOrder())).toList());
+            }
         }
 
         // Demanda por producto a consumir (directos con control + insumos de recetas), en orden ascendente de productId
         // (D33), con la parte de cada ítem para repartir los lotes en order_item_lot.
         TreeMap<Long, List<ItemNeed>> needs = new TreeMap<>();
-        for (OrderItem item : saved) {
-            Product product = productById.get(item.getProductId());
-            if (product.isTracksStock()) {
-                needs.computeIfAbsent(product.getId(), k -> new ArrayList<>())
-                        .add(new ItemNeed(item, item.getQuantity(), product));
-            }
-            for (IngredientNeed line : recipeOf.getOrDefault(product.getId(), List.of())) {
-                needs.computeIfAbsent(line.ingredientId(), k -> new ArrayList<>()).add(new ItemNeed(item,
-                        Math.multiplyExact(item.getQuantity(), line.quantity()), product));
+        for (int i = 0; i < saved.size(); i++) {
+            for (Map.Entry<Long, Acc> entry : needByLine.get(i).entrySet()) {
+                needs.computeIfAbsent(entry.getKey(), k -> new ArrayList<>())
+                        .add(new ItemNeed(saved.get(i), entry.getValue().quantity, entry.getValue().source));
             }
         }
         for (Map.Entry<Long, List<ItemNeed>> entry : needs.entrySet()) {
@@ -424,21 +513,14 @@ public class OrderService {
      * Verificación previa (sin bloquear ni cargar lotes) de los insumos de las recetas, con la demanda sumada por
      * insumo; la definitiva la hace {@code consume}. Mensaje: insumo, preparación, necesario y disponible (S6).
      */
-    private void checkIngredientAvailability(Map<Long, Integer> wanted, Map<Long, List<IngredientNeed>> recipeOf,
-            Map<Long, Product> productById, Map<Long, Product> ingredientById) {
-        if (recipeOf.isEmpty()) {
+    private void checkIngredientAvailability(Flattened flat, Map<Long, Product> ingredientById) {
+        if (flat.ingredient.isEmpty()) {
             return;
         }
-        TreeMap<Long, Integer> demand = new TreeMap<>();
-        for (Map.Entry<Long, Integer> entry : wanted.entrySet()) {
-            for (IngredientNeed line : recipeOf.getOrDefault(entry.getKey(), List.of())) {
-                demand.merge(line.ingredientId(), Math.multiplyExact(entry.getValue(), line.quantity()),
-                        Math::addExact);
-            }
-        }
-        // Un insumo que también se pide directo suma esa cantidad.
+        TreeMap<Long, Integer> demand = new TreeMap<>(flat.ingredient);
+        // Un insumo que también se consume directo suma esa cantidad.
         for (Long ingredientId : demand.keySet()) {
-            Integer direct = wanted.get(ingredientId);
+            Integer direct = flat.direct.get(ingredientId);
             if (direct != null) {
                 demand.merge(ingredientId, direct, Math::addExact);
             }
@@ -447,23 +529,41 @@ public class OrderService {
         for (Map.Entry<Long, Integer> entry : demand.entrySet()) {
             int stock = available.getOrDefault(entry.getKey(), 0);
             if (entry.getValue() > stock) {
-                Product ingredient = ingredientById.get(entry.getKey());
-                Product preparation = firstPreparationUsing(entry.getKey(), wanted, recipeOf, productById);
-                throw ingredientShort(ingredient, preparation, entry.getValue(), stock);
+                throw ingredientShort(ingredientById.get(entry.getKey()), flat.ingredientSource.get(entry.getKey()),
+                        entry.getValue(), stock);
             }
         }
     }
 
-    private static Product firstPreparationUsing(Long ingredientId, Map<Long, Integer> wanted,
-            Map<Long, List<IngredientNeed>> recipeOf, Map<Long, Product> productById) {
-        for (Long productId : wanted.keySet()) {
-            for (IngredientNeed line : recipeOf.getOrDefault(productId, List.of())) {
-                if (line.ingredientId().equals(ingredientId)) {
-                    return productById.get(productId);
-                }
+    /** Opción elegida de un grupo, ya validada. */
+    private record Chosen(String groupName, Long productId, int sortOrder) {
+    }
+
+    /** Cantidad de un producto consumido que necesita un ítem y la preparación (o producto) que la origina. */
+    private record Acc(int quantity, Product source) {
+    }
+
+    /** Demanda aplanada del pedido: directa, por receta, y la preparación de menor id que usa cada insumo. */
+    private static final class Flattened {
+        final TreeMap<Long, Integer> direct = new TreeMap<>();
+        final TreeMap<Long, Integer> ingredient = new TreeMap<>();
+        final TreeMap<Long, Product> ingredientSource = new TreeMap<>();
+
+        /** Suma lo que aporta {@code part} ({@code quantity} unidades) a lo que consume el ítem, por producto. */
+        void addPart(Map<Long, Acc> itemNeed, Product part, int quantity, Map<Long, List<IngredientNeed>> recipeOf) {
+            if (part.isTracksStock()) {
+                itemNeed.merge(part.getId(), new Acc(quantity, part),
+                        (a, b) -> new Acc(Math.addExact(a.quantity(), b.quantity()), a.source()));
+                direct.merge(part.getId(), quantity, Math::addExact);
+            }
+            for (IngredientNeed line : recipeOf.getOrDefault(part.getId(), List.of())) {
+                int needed = Math.multiplyExact(quantity, line.quantity());
+                itemNeed.merge(line.ingredientId(), new Acc(needed, part),
+                        (a, b) -> new Acc(Math.addExact(a.quantity(), b.quantity()), a.source()));
+                ingredient.merge(line.ingredientId(), needed, Math::addExact);
+                ingredientSource.merge(line.ingredientId(), part, (a, b) -> a.getId() <= b.getId() ? a : b);
             }
         }
-        throw new IllegalStateException("Insumo sin preparación: " + ingredientId);
     }
 
     /** Falla definitiva de {@code consume}: mensaje de insumo si lo necesitan recetas, el de siempre si es directo. */
@@ -490,26 +590,106 @@ public class OrderService {
     }
 
     /**
-     * CA2: producto retirado o fuera de temporada, o cantidad mayor que la vigente → 422 con el producto y lo
-     * disponible. Es una verificación previa sin bloqueo (no carga lotes); la definitiva la hace {@code consume}.
+     * CA2: producto retirado o fuera de temporada, o cantidad directa mayor que la vigente → 422 con el producto y lo
+     * disponible. Revisa los productos de las líneas y los de los combos (componentes y opciones elegidas); a estos
+     * últimos los nombra con su combo. Verificación previa sin bloqueo (no carga lotes); la definitiva la hace
+     * {@code consume}.
      */
-    private void checkAvailability(Map<Long, Integer> wanted, Map<Long, Product> productById) {
-        Map<Long, Integer> available = inventory.availableByProduct(wanted.keySet());
+    private void checkAvailability(Map<Long, Product> productById, Map<Long, Integer> directDemand,
+            Map<Long, Product> comboOfPart) {
+        Map<Long, Integer> available = inventory.availableByProduct(productById.keySet());
         LocalDate today = inventory.today();
-        for (Map.Entry<Long, Integer> entry : wanted.entrySet()) {
-            Product product = productById.get(entry.getKey());
+        for (Product product : new TreeMap<>(productById).values()) {
             int stock = available.getOrDefault(product.getId(), 0);
             // Sin control de existencias: existencia ilimitada, solo cuentan activo y temporada.
             boolean unlimited = !product.isTracksStock();
             ProductState state = ProductState.of(product.isActive(), product.getSeasonUntil(), today,
                     unlimited ? 1 : stock);
             if (state == ProductState.INACTIVE || state == ProductState.OUT_OF_SEASON) {
-                throw unavailable(product, stock, state);
+                Product combo = comboOfPart.get(product.getId());
+                throw combo != null ? partUnavailable(combo, product, stock, state) : unavailable(product, stock, state);
             }
-            if (!unlimited && entry.getValue() > stock) {
+            if (!unlimited && directDemand.getOrDefault(product.getId(), 0) > stock) {
                 throw notEnough(product, stock);
             }
         }
+    }
+
+    /** D83: 422 si {@code part} exige receta y no tiene ninguna línea; {@code combo} (si hay) se nombra en el mensaje. */
+    private static void requireRecipeConfigured(Product combo, Product part,
+            Map<Long, List<IngredientNeed>> recipeOf) {
+        if (!part.isRequiresRecipe() || !recipeOf.getOrDefault(part.getId(), List.of()).isEmpty()) {
+            return;
+        }
+        Map<String, Object> properties = problemProperties(part, 0, "Requiere receta");
+        String message = "«" + part.getName() + "» requiere receta y no tiene una configurada: no se puede vender.";
+        if (combo != null) {
+            properties.put("comboId", combo.getId());
+            properties.put("comboName", combo.getName());
+            message = "No se puede pedir «" + combo.getName() + "»: «" + part.getName()
+                    + "» requiere receta y no tiene una configurada.";
+        }
+        throw new BusinessException(HttpStatus.UNPROCESSABLE_CONTENT, message, properties);
+    }
+
+    private static BusinessException partNotSellable(Product combo, Product part) {
+        Map<String, Object> properties = problemProperties(part, 0, PRODUCT_NOT_SELLABLE);
+        properties.put("comboId", combo.getId());
+        properties.put("comboName", combo.getName());
+        return new BusinessException(HttpStatus.UNPROCESSABLE_CONTENT,
+                combo.getName() + " no se puede pedir: «" + part.getName() + "» no se vende en el menú.", properties);
+    }
+
+    private static BusinessException partUnavailable(Product combo, Product part, int available, ProductState state) {
+        Map<String, Object> properties = problemProperties(part, available, state.blockReason());
+        properties.put("comboId", combo.getId());
+        properties.put("comboName", combo.getName());
+        return new BusinessException(HttpStatus.UNPROCESSABLE_CONTENT, combo.getName() + " no se puede pedir: «"
+                + part.getName() + "» no está disponible (" + state.blockReason() + ").", properties);
+    }
+
+    /**
+     * P7: valida las selecciones de una línea contra la configuración vigente del combo (422) y las devuelve en el
+     * orden de los grupos: exactamente una por grupo, y cada una entre las opciones activas de su grupo.
+     */
+    private static List<Chosen> resolveSelections(Product combo, Composition composition,
+            List<NewOrder.Selection> given) {
+        List<ComboService.GroupRef> groups = composition == null ? List.of() : composition.groups();
+        if (groups.isEmpty()) {
+            if (!given.isEmpty()) {
+                throw BusinessException.rule("«" + combo.getName() + "» no tiene opciones para elegir.");
+            }
+            return List.of();
+        }
+        Map<Long, ComboService.GroupRef> groupById = groups.stream()
+                .collect(Collectors.toMap(ComboService.GroupRef::id, Function.identity()));
+        Map<Long, Long> choiceByGroup = new HashMap<>();
+        for (NewOrder.Selection selection : given) {
+            ComboService.GroupRef group = groupById.get(selection.groupId());
+            if (group == null) {
+                throw BusinessException.rule("El grupo de opciones elegido no pertenece a «" + combo.getName() + "».");
+            }
+            if (choiceByGroup.containsKey(group.id())) {
+                throw BusinessException.rule("El grupo «" + group.name() + "» de «" + combo.getName()
+                        + "» está repetido en la selección.");
+            }
+            if (!group.activeOptionIds().contains(selection.productId())) {
+                throw BusinessException.rule("La opción elegida no está disponible en el grupo «" + group.name()
+                        + "» de «" + combo.getName() + "».");
+            }
+            choiceByGroup.put(group.id(), selection.productId());
+        }
+        List<Chosen> chosen = new ArrayList<>(groups.size());
+        for (int i = 0; i < groups.size(); i++) {
+            ComboService.GroupRef group = groups.get(i);
+            Long optionId = choiceByGroup.get(group.id());
+            if (optionId == null) {
+                throw BusinessException.rule("Elige una opción del grupo «" + group.name() + "» de «"
+                        + combo.getName() + "».");
+            }
+            chosen.add(new Chosen(group.name(), optionId, i));
+        }
+        return chosen;
     }
 
     private AppUser activeWaiter(Long waiterId) {
@@ -551,7 +731,20 @@ public class OrderService {
                 if (note != null && note.length() > ITEM_NOTE_MAX) {
                     errors.add(new FieldError(prefix + "note", ITEM_NOTE_TOO_LONG));
                 }
-                lines.add(new Line(item.productId(), item.quantity() == null ? 0 : item.quantity(), note));
+                List<NewOrder.Selection> selections = new ArrayList<>();
+                List<NewOrder.Selection> given = item.selections() == null ? List.of() : item.selections();
+                for (int j = 0; j < given.size(); j++) {
+                    NewOrder.Selection s = given.get(j);
+                    String sp = prefix + "selections[" + j + "].";
+                    if (s == null || s.groupId() == null) {
+                        errors.add(new FieldError(sp + "groupId", SELECTION_GROUP_REQUIRED));
+                    } else if (s.productId() == null) {
+                        errors.add(new FieldError(sp + "productId", SELECTION_OPTION_REQUIRED));
+                    } else {
+                        selections.add(s);
+                    }
+                }
+                lines.add(new Line(item.productId(), item.quantity() == null ? 0 : item.quantity(), note, selections));
             }
         }
         String note = trimToNull(request.note());
@@ -595,7 +788,7 @@ public class OrderService {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    private record Line(Long productId, int quantity, String note) {
+    private record Line(Long productId, int quantity, String note, List<NewOrder.Selection> selections) {
     }
 
     private record Normalized(Long tableId, List<Line> lines, String note) {

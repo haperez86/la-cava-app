@@ -1,11 +1,40 @@
 <section class="card" aria-labelledby="issued-bills-title">
   <div class="section-title">
     <div>
-      <h3 id="issued-bills-title">Facturas emitidas hoy</h3>
+      <h3 id="issued-bills-title">{{ title() }}</h3>
       <p class="muted sub">Imprime la factura de venta si el cliente la solicita.</p>
     </div>
     <span class="pill" data-testid="bills-count">{{ bills().length }} factura(s)</span>
   </div>
+
+  <div class="filters">
+    <div class="field">
+      <label for="bills-from">Desde</label>
+      <input
+        id="bills-from"
+        type="date"
+        data-testid="bills-from"
+        [value]="from()"
+        [attr.aria-invalid]="rangeError() ? 'true' : null"
+        (change)="onFrom($any($event.target).value)"
+      />
+    </div>
+    <div class="field">
+      <label for="bills-to">Hasta</label>
+      <input
+        id="bills-to"
+        type="date"
+        data-testid="bills-to"
+        [value]="to()"
+        [attr.aria-invalid]="rangeError() ? 'true' : null"
+        (change)="onTo($any($event.target).value)"
+      />
+    </div>
+    <button type="button" class="btn" data-testid="bills-today" (click)="resetToToday()">Hoy</button>
+  </div>
+  @if (rangeError()) {
+    <p class="field-error" role="alert" data-testid="bills-range-error">{{ rangeError() }}</p>
+  }
 
   @if (loadError()) {
     <p class="form-error" role="alert" data-testid="bills-error">{{ loadError() }}</p>
@@ -54,7 +83,7 @@
             </tr>
           } @empty {
             <tr>
-              <td colspan="7" class="muted" data-testid="no-bills">{{ emptyText }}</td>
+              <td colspan="7" class="muted" data-testid="no-bills">{{ emptyText() }}</td>
             </tr>
           }
         </tbody>

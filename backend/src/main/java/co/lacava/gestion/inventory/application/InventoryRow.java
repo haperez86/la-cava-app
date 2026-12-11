@@ -18,5 +18,9 @@ public record InventoryRow(
         int expiredUnits,
         InventoryState state,
         boolean hasExpired,
-        boolean active) {
+        boolean active,
+        String portionKind,
+        Integer portionsPerPresentation,
+        Integer presentationsAvailable,
+        Integer looseQuantity) {
 }

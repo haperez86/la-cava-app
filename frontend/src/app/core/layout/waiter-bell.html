@@ -37,7 +37,9 @@
               <button type="button" class="item notice" data-testid="bell-notice" (click)="openNotice(n.id)">
                 <span class="message" data-testid="bell-message">{{ n.message }}</span>
                 <span class="info">
-                  <span class="pill busy" data-testid="bell-table">Mesa {{ n.tableNumber }}</span>
+                  @if (account(n); as label) {
+                    <span class="pill busy" data-testid="bell-table">{{ label }}</span>
+                  }
                   <small class="muted" data-testid="bell-time">{{ time(n.createdAt) }}</small>
                 </span>
               </button>
@@ -70,7 +72,9 @@
           <li class="item" data-testid="bell-item">
             <span class="info">
               <b data-testid="bell-order">Pedido #{{ n.orderId }}</b>
-              <span class="pill ready" data-testid="bell-table">Mesa {{ n.tableNumber }}</span>
+              @if (account(n); as label) {
+                <span class="pill ready" data-testid="bell-table">{{ label }}</span>
+              }
             </span>
             <button
               type="button"

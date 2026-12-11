@@ -8,6 +8,7 @@ import { AppNotification } from '../notifications/notification.model';
 import { ToastService } from '../notifications/toast.service';
 import { SseClient } from '../notifications/sse-client';
 import { NotificationService, UNREAD_URL, deliverOrderUrl, readNotificationUrl } from '../notifications/notification.service';
+import { ORDERS_URL } from '../../features/orders/orders.service';
 import { BELL_EMPTY, KITCHEN_EMPTY, WaiterBell } from './waiter-bell';
 
 describe('WaiterBell (LCV-HU-27)', () => {
@@ -77,6 +78,40 @@ describe('WaiterBell (LCV-HU-27)', () => {
     expect(q('bell')!.getAttribute('aria-expanded')).toBe('true');
     expect(qa('bell-order').map((e) => e.textContent?.trim())).toEqual(['Pedido #41', 'Pedido #42']);
     expect(qa('bell-table').map((e) => e.textContent?.trim())).toEqual(['Mesa 3', 'Mesa 7']);
+  });
+
+  it('F2-UI2 a customer ticket queries the order once and shows "Ticket N · Nombre", never "Mesa 0"', async () => {
+    stream.next(notice(1, 55, 0));
+    fixture.detectChanges();
+    press(q('bell')!);
+    expect(qa('bell-table')).toHaveLength(0);
+    const req = http.expectOne(`${ORDERS_URL}/55`);
+    req.flush({ id: 55, tableNumber: 0, accountLabel: 'Laura Gómez · Ticket 12', items: [] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    fixture.detectChanges();
+    expect(qa('bell-table').map((e) => e.textContent?.trim())).toEqual(['Ticket 12 · Laura Gómez']);
+    expect(root.textContent).not.toContain('Mesa 0');
+    http.expectNone(`${ORDERS_URL}/55`);
+  });
+
+  it('F2-UI2 if the order query fails the pill is hidden, never "Mesa 0"', async () => {
+    stream.next(notice(1, 56, 0));
+    fixture.detectChanges();
+    press(q('bell')!);
+    http.expectOne(`${ORDERS_URL}/56`).flush('x', { status: 500, statusText: 'Error' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(qa('bell-table')).toHaveLength(0);
+    expect(root.textContent).not.toContain('Mesa 0');
+  });
+
+  it('F2-UI2 a fixed table makes no query and keeps "Mesa N"', () => {
+    stream.next(notice(1, 57, 5));
+    fixture.detectChanges();
+    press(q('bell')!);
+    expect(qa('bell-table').map((e) => e.textContent?.trim())).toEqual(['Mesa 5']);
+    http.expectNone(`${ORDERS_URL}/57`);
   });
 
   it('CA1 an empty list shows a message', () => {

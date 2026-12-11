@@ -80,6 +80,8 @@ public interface StockLotRepository extends JpaRepository<StockLot, Long> {
 
     boolean existsByProductId(Long productId);
 
+    boolean existsByProductIdAndQuantityAvailableGreaterThan(Long productId, int quantity);
+
     List<StockLot> findByProductIdOrderByExpiresOnAscIdAsc(Long productId);
 
     interface ProductStock {

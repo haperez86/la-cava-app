@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ToastService } from '../../core/notifications/toast.service';
+import { businessToday } from '../../shared/dates/business-date';
 import { CANCEL_REASON_MAX_LENGTH, CANCEL_REASON_REQUIRED } from './cancel-order-dialog';
 import { Order, OrderStatus, OrderSummary } from './order.model';
 import { ORDERS_PAGE_SIZE, OrdersPage, SEARCH_DEBOUNCE_MS, orderCancelledMessage } from './orders-page';
@@ -52,7 +53,7 @@ describe('OrdersPage (LCV-HU-11)', () => {
 
   async function flushLists(rows: readonly Order[] = ROWS, summary: OrderSummary = SUMMARY): Promise<void> {
     http.expectOne((r) => r.url === ORDERS_URL).flush(pageOf(rows));
-    http.expectOne(SUMMARY_URL).flush(summary);
+    http.expectOne((r) => r.url === SUMMARY_URL).flush(summary);
     await settle();
     await fixture.whenStable();
   }
@@ -115,7 +116,7 @@ describe('OrdersPage (LCV-HU-11)', () => {
     expect(button('status-PENDING').getAttribute('aria-pressed')).toBe('true');
     expect(text('row-number')).toEqual(['#5']);
     // Los contadores ignoran el estado: no se vuelven a pedir.
-    http.expectNone(SUMMARY_URL);
+    http.expectNone((r) => r.url === SUMMARY_URL);
 
     button('status-all').click();
     const all = http.expectOne((r) => r.url === ORDERS_URL);
@@ -144,6 +145,76 @@ describe('OrdersPage (LCV-HU-11)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  async function setDate(testId: string, value: string): Promise<void> {
+    const input = root.querySelector<HTMLInputElement>(`[data-testid="${testId}"]`)!;
+    input.value = value;
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  it('F1 2.1 on entry the first requests (list and counters) carry from=to=today and the inputs show today', async () => {
+    // La petición inicial ya se vació en beforeEach: se vuelve a crear la página para inspeccionarla.
+    const second = TestBed.createComponent(OrdersPage);
+    const list = http.expectOne((r) => r.url === ORDERS_URL);
+    const summary = http.expectOne((r) => r.url === SUMMARY_URL);
+    const today = businessToday();
+    for (const request of [list, summary]) {
+      expect(request.request.params.get('from')).toBe(today);
+      expect(request.request.params.get('to')).toBe(today);
+    }
+    list.flush(pageOf([]));
+    summary.flush(SUMMARY);
+    await settle();
+    second.detectChanges();
+    const el = second.nativeElement as HTMLElement;
+    expect(el.querySelector<HTMLInputElement>('[data-testid="orders-from"]')!.value).toBe(today);
+    expect(el.querySelector<HTMLInputElement>('[data-testid="orders-to"]')!.value).toBe(today);
+  });
+
+  it('F1 2.1 changing Desde/Hasta reloads list and counters with the same range and goes back to page 0', async () => {
+    await setDate('orders-from', '2026-11-01');
+    const list = http.expectOne((r) => r.url === ORDERS_URL);
+    const summary = http.expectOne((r) => r.url === SUMMARY_URL);
+    for (const request of [list, summary]) {
+      expect(request.request.params.get('from')).toBe('2026-11-01');
+      expect(request.request.params.get('to')).toBe(businessToday());
+    }
+    expect(list.request.params.get('page')).toBe('0');
+    list.flush(pageOf(ROWS));
+    summary.flush(SUMMARY);
+    await settle();
+
+    await setDate('orders-to', '2026-11-01');
+    const single = http.expectOne((r) => r.url === ORDERS_URL);
+    expect(single.request.params.get('from')).toBe('2026-11-01');
+    expect(single.request.params.get('to')).toBe('2026-11-01');
+    single.flush(pageOf(ROWS));
+    http.expectOne((r) => r.url === SUMMARY_URL).flush(SUMMARY);
+  });
+
+  it('F1 2.1 an inverted range shows the error and does not query; status, search and Hoy keep working', async () => {
+    await setDate('orders-from', '2999-01-01');
+    http.expectNone((r) => r.url === ORDERS_URL);
+    http.expectNone((r) => r.url === SUMMARY_URL);
+    fixture.detectChanges();
+    expect(text('orders-range-error')).toEqual(['La fecha inicial no puede ser posterior a la final.']);
+
+    button('status-PENDING').click();
+    http.expectNone((r) => r.url === ORDERS_URL);
+
+    button('orders-today').click();
+    fixture.detectChanges();
+    const list = http.expectOne((r) => r.url === ORDERS_URL);
+    expect(list.request.params.get('from')).toBe(businessToday());
+    expect(list.request.params.get('status')).toBe('PENDING');
+    list.flush(pageOf([ROWS[0]]));
+    http.expectOne((r) => r.url === SUMMARY_URL).flush(SUMMARY);
+    await settle();
+    fixture.detectChanges();
+    expect(text('orders-range-error')).toEqual([]);
   });
 
   it('S15 the table lives in a scroll wrapper and the Cancelar button sits in the actions cell', () => {
@@ -216,5 +287,36 @@ describe('OrdersPage (LCV-HU-11)', () => {
     expect(toastsOf()).toEqual([['error', 'Solo se puede cancelar un pedido pendiente.']]);
     expect(root.querySelector('[role="dialog"]')).toBeNull();
     expect(root.querySelector('[data-testid="cancel-order"]')).toBeNull();
+  });
+});
+
+describe('OrdersPage selections (P7)', () => {
+  it('CA4 the order detail shows the selections under each item', async () => {
+    TestBed.configureTestingModule({ imports: [OrdersPage], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(OrdersPage);
+    const withSelection = order(6, 'PENDING', {
+      items: [
+        {
+          id: 60,
+          productId: 30,
+          productName: 'Combo Cerveza y Tapa',
+          unitPrice: 25000,
+          quantity: 1,
+          note: null,
+          subtotal: 25000,
+          selections: [{ groupName: 'Cerveza', productId: 41, productName: 'Club Colombia' }],
+        },
+      ],
+    });
+    http.expectOne((r) => r.url === ORDERS_URL).flush(pageOf([withSelection]));
+    http.expectOne((r) => r.url === SUMMARY_URL).flush(SUMMARY);
+    await settle();
+    await fixture.whenStable();
+    const found = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="item-selection"]'),
+    ).map((e) => e.textContent?.trim());
+    expect(found).toEqual(['Cerveza: Club Colombia']);
+    http.verify();
   });
 });
