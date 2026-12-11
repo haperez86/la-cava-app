@@ -264,7 +264,7 @@ Este registro no modifica el alcance de las secciones anteriores. El detalle de 
 | 1. Filtros por fechas | Aprobada (2026-12-10) | 2.1, 2.2, 2.3 y criterios comunes cumplidos | `de0bb01` |
 | 3. Inventario por unidades, porciones y shots | Aprobada (2026-12-10) | 2.7 y 2.8 cumplidos; 2.9 **parcial** (el descuento de componentes de combos depende de la Fase 2) | `b09f7a2`, `c77cb8d`, `f8ee591` |
 | 2. Combos | Aprobada (2026-12-10); validación manual local pendiente antes de la Fase 4 | 2.4, 2.5, 2.6 cumplidos; 2.9 cerrado | `752a421`, `9520219`, `1ab64de`, `b38dbaa`, `fd00570` |
-| 4. Carta de combos | Pendiente | — | — |
+| 4. Carta de combos | **Cerrada por el dueño (2026-12-10) con alcance parcial**: 3 de 8 combos configurados con datos de desarrollo (1, 2 y 8); los combos 3, 4, 5, 6 y 7 quedan pendientes de datos reales | Mecanismo validado (§2.4 a §2.6 sobre la carta); marca `requires_recipe` (D83, V23) | `919c7f0`, `11eb40a`, `af504d6` (los datos de desarrollo viven solo en la base local) |
 | 5. Pruebas integrales | Pendiente | 2.10 a 2.13 | — |
 
 El orden de ejecución aprobado por el dueño es 1 → 3 → 2 → 4 → 5 (invierte las fases 2 y 3 de la tabla del §3, sin cambiar el alcance). Ningún despliegue está autorizado.

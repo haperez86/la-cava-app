@@ -7,7 +7,7 @@ Referencia de alcance: `docs/plan-ajustes-funcionales.md`. Orden aprobado por el
 | 1. Filtros por fechas | **Aprobada por el dueño (2026-12-10).** Requisitos 2.1, 2.2 y 2.3 cumplidos; referencia: commit `de0bb01` |
 | 3. Inventario por unidades, porciones y shots | **Aprobada por el dueño (2026-12-10).** §2.7 y §2.8 cerrados; §2.9 parcial hasta la Fase 2 (descuento de componentes de combos). Implementada y verificada. Commits `b09f7a2`, `c77cb8d`, `f8ee591` |
 | 2. Combos y componentes seleccionables | P7 aprobada (2026-12-10, alternativa A). Implementada y verificada en `feat/lcv-ajustes-f2-combos` (ola 1: configuración; ola 2: selección en el pedido, descuento y comanda); **aprobada por el dueño (2026-12-10)**; validación manual local pendiente antes de la Fase 4. Completa el §2.9 |
-| 4. Carta de combos | No iniciada |
+| 4. Carta de combos | **Cerrada por el dueño (2026-12-10) con alcance parcial.** Combos 1, 2 y 8 configurados y validados con datos de desarrollo; combos 3 a 7 pendientes de datos reales. Ver «Cierre de la Fase 4» |
 | 5. Pruebas integrales | No iniciada |
 
 ## Fase 1 – Filtros por fechas
@@ -215,3 +215,29 @@ Los lotes 5 a 8 (misma cantidad inicial, sin uso) no cambiaron: la devolución f
 **Pruebas.** `OrderRequiresRecipeIntegrationTest` (venta con receta, sin receta, receta eliminada, sin marca, opción elegida y no elegida, componente fijo, histórico con cancelación a los mismos lotes, `orderable`) y `ProductRequiresRecipeIntegrationTest` (V23 con default y CHECK, productos existentes en `false`, reglas de marcado, conservar el valor al editar, la receta no cambia la marca).
 
 **Límites.** No se marcó ningún producto existente ni se tocaron recetas, precios o composiciones. Marcar es una acción explícita del dueño (la pantalla de edición va en un encargo de frontend aparte). Configurar una composición sobre un producto ya marcado no está bloqueado por esta mejora: si ese producto se vende como línea y no tiene receta propia, no se vendería.
+
+## Cierre de la Fase 4 – Carta de combos (2026-12-10)
+
+**Decisión del dueño:** con tres combos configurados y validados se da por cerrada la Fase 4. **Alcance real: 3 de 8 combos.** No es una carta comercial completa.
+
+### Qué quedó hecho
+- Mejoras previas, ya confirmadas: estado «Inactivo» y «Fuera de temporada» en el editor de combos (`11eb40a`) y marca `requires_recipe` (D83, V23, `919c7f0`).
+- Combos configurados en la base local **con datos ficticios de desarrollo** (productos y lotes con prefijo «DEV», precios y recetas provisionales, descripciones «DEV (Fase 4)»):
+
+| Combo | Composición | Productos nuevos (IDs) |
+|---|---|---|
+| 8 Alternativa sin alcohol ($13.000) | Grupo «Soda Hatsu» (3 sodas) y grupo «Bocado a tu elección» (Tapa española, Mini choripán, Patacones, Arepitas, Tabla mini de quesos) | 3 sodas (26-28), 3 preparaciones (29-31), 9 insumos (17-25) |
+| 1 Copa de vino ($15.000) | Tabla mini de quesos fija y grupo «Vino» (3 referencias por porciones, 5 copas por botella ficticias); sin Tapa española | 3 vinos (32-34) |
+| 2 Cerveza ($15.000) | Tapa española fija y grupo «Cerveza» (3 referencias DEV, en lugar de Club Colombia y Poker, que siguen en el catálogo) | 3 cervezas (35-37) |
+
+- Productos reutilizados sin duplicar: Tapa española (14) y Tabla mini de quesos (11), ambos con `requires_recipe=true` y su receta provisional (la tabla solo lleva queso; faltan frutas, charcutería y frutos secos).
+- Validaciones por API en cada combo: combo activo, miembros pedibles, 422 sin selección, venta individual de todos los miembros, total exacto del combo, descuento de la porción o unidad elegida y de los insumos de las preparaciones, cancelación con devolución a los mismos lotes, y pedidos, lotes y otros combos históricos idénticos. Comprobación visual con Playwright a 390 px de los selectores de los combos 1 y 8 y de los editores.
+- Respaldos locales previos a cada paso en la carpeta del usuario (`lacava-backup-antes-f4-*`).
+
+### Pendiente (no cerrado)
+1. **Combos 3, 4, 5, 6 y 7** sin composición. Necesitan: bebidas de temporada iniciales (3); sangría, cuba libre, guaro tropical y vino caliente como preparaciones con receta e insumos (4 a 7).
+2. **Datos reales.** Todo lo «DEV» (sodas, vinos, cervezas, insumos, recetas, precios y la equivalencia de copas por botella) es ficticio y **no** debe cargarse en producción. Faltan referencias, precios individuales, recetas, rendimientos y lotes reales.
+3. **Etiquetas comerciales** (Vino, Cerveza, Cócteles, Sin alcohol): sin campo ni decisión de modelo; pendiente de aprobación.
+4. **Producción:** no se cargó nada. `MenuInitializer` solo crea los 8 combos vacíos; no hay importador de productos, recetas ni lotes.
+5. Recetas provisionales de Tapa española (14) y Tabla mini de quesos (11) por revisar comercialmente.
+6. Pedidos de prueba #17 a #22 cancelados y datos `DEV` quedan en la base local `lacava`; la guarda de «composición sobre un producto ya marcado» no se implementó (ver D83).
