@@ -14,6 +14,8 @@ backend/.env
 .*/
 # Excepción: el Maven Wrapper la necesita para que ./mvnw funcione en otro clon
 !.mvn/
+# Excepción: los workflows de GitHub Actions (HU-49)
+!.github/
 # IDE / SO
 *.iml
 .DS_Store
