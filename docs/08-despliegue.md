@@ -438,7 +438,7 @@ ssh-keyscan -t ed25519 lacava.innovaql.com
 
 Después de guardarlos, borra la copia local de la llave privada de CI o guárdala en tu gestor de contraseñas. Nunca la subas al repositorio.
 
-**Estado (2026-12-13).** La llave de CI ya está en `authorized_keys` con `restrict` y se probó con `ssh -i ~/.ssh/lacava_ci deploy@lacava.innovaql.com "mktemp -d"`. El environment `production` existe con un *Required reviewer* (el dueño) y despliegue solo desde `main`; los secretos `DEPLOY_SSH_KEY` y `DEPLOY_KNOWN_HOSTS` están cargados. Falta la primera ejecución real del workflow en GitHub.
+**Estado (2026-12-13).** La llave de CI ya está en `authorized_keys` con `restrict` y se probó con `ssh -i ~/.ssh/lacava_ci deploy@lacava.innovaql.com "mktemp -d"`. El environment `production` existe con un *Required reviewer* (el dueño) y despliegue solo desde `main`; los secretos `DEPLOY_SSH_KEY` y `DEPLOY_KNOWN_HOSTS` están cargados. **Primera ejecución exitosa (2026-12-13):** run Deploy #2 (PR #22), aprobado en el environment; en el servidor `VERSION=ba8d80d`, `previous=7bd8f95`, health `UP` y `db` `UP`, sin errores en `journalctl`. El primer intento había fallado en «Backend tests» porque `backend/mvnw` no tenía permiso de ejecución en git (100644); se corrigió a 100755 (`git update-index --chmod=+x backend/mvnw`). Si un script nuevo se llama directo (`./script`) en el workflow, debe estar versionado con `+x`.
 
 **Cómo se usa**
 
