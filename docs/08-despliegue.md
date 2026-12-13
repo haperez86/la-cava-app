@@ -438,6 +438,8 @@ ssh-keyscan -t ed25519 lacava.innovaql.com
 
 Después de guardarlos, borra la copia local de la llave privada de CI o guárdala en tu gestor de contraseñas. Nunca la subas al repositorio.
 
+**Estado (2026-12-13).** La llave de CI ya está en `authorized_keys` con `restrict` y se probó con `ssh -i ~/.ssh/lacava_ci deploy@lacava.innovaql.com "mktemp -d"`. El environment `production` existe con un *Required reviewer* (el dueño) y despliegue solo desde `main`; los secretos `DEPLOY_SSH_KEY` y `DEPLOY_KNOWN_HOSTS` están cargados. Falta la primera ejecución real del workflow en GitHub.
+
 **Cómo se usa**
 
 - **Automático:** merge a `main` → corre el job `test` → el job `deploy` queda esperando aprobación (*Review deployments*) → al aprobar, compila, sube e instala.
