@@ -184,6 +184,15 @@ check "deploy.sh exits 0 (fake ssh/scp)" env PATH="$FAKES:$PATH" bash "$DEPLOY_D
 check "runs the pinned installer with app and port" contains "$DEPLOY_LOG" "sudo '/opt/deploy/remote-install-lacava' 'lacava' '8081'"
 check "no sudo bash of a script from /tmp" bash -c "! grep -qE 'sudo bash|/tmp/deploy-' '$DEPLOY_DIR/deploy.sh'"
 check "remote dir comes from mktemp -d" contains "$DEPLOY_LOG" "mktemp -d"
+begin "LCV-HU-49 CA4 ssh -t only with a terminal"
+: > "$DEPLOY_LOG"
+env PATH="$FAKES:$PATH" DEPLOY_FORCE_TTY=1 bash "$DEPLOY_DIR/deploy.sh" "$conf" "$SCRATCH/lacava-v1.tar.gz" >/dev/null 2>&1 < /dev/null
+check "with a terminal the install uses ssh -t" bash -c "grep -qE '^ssh -t ' <(grep 'sudo ' '$DEPLOY_LOG')"
+: > "$DEPLOY_LOG"
+env -u DEPLOY_FORCE_TTY PATH="$FAKES:$PATH" bash "$DEPLOY_DIR/deploy.sh" "$conf" "$SCRATCH/lacava-v1.tar.gz" >/dev/null 2>&1 < /dev/null
+check "without a terminal the install runs" contains "$DEPLOY_LOG" "sudo '/opt/deploy/remote-install-lacava'"
+check "without a terminal there is no -t" bash -c "! grep 'ssh ' '$DEPLOY_LOG' | grep -qE ' -t '"
+
 begin "deploy.sh uploads and installs, never builds"
 check "no maven or npm in deploy.sh" bash -c "! grep -qE 'mvnw|npm ' '$DEPLOY_DIR/deploy.sh'"
 check "no Proto leftovers in the deploy files" bash -c "! grep -rilE 'protosport|proto_inventario|/opt/proto|proto.conf' '$DEPLOY_DIR/apps' '$DEPLOY_DIR/env' '$DEPLOY_DIR/systemd' '$DEPLOY_DIR/nginx/site.conf.template' '$DEPLOY_DIR/render.sh' '$DEPLOY_DIR/build-release.sh' '$DEPLOY_DIR/remote-install.sh' '$DEPLOY_DIR/deploy.sh'"

@@ -45,7 +45,7 @@ Archivos del repositorio que intervienen (carpeta `deploy/`):
 Quedaron registrados al desplegar Proto y afectan a todo el servidor:
 
 1. **Rotar la contraseña de `root`**: quedó expuesta. Se cambia entrando por la consola web de Hostinger (el SSH de `root` está deshabilitado).
-2. **Regenerar la clave SSH** del PC: la passphrase de la actual se perdió. Genera una nueva (`ssh-keygen -t ed25519`) y reemplaza la llave pública en `/home/deploy/.ssh/authorized_keys`.
+2. **Regenerar la clave SSH** del PC: la passphrase de la anterior se perdió. **Ya se regeneró** (`lacava_nueva`, 2026-12-13). **Falta retirar la llave antigua** (comentario `lacava-deploy`, termina en `...CCaIo2XyjwCyflfFionMy`) de `/home/deploy/.ssh/authorized_keys`, como `root` desde la consola de Hostinger: edita el archivo y borra solo esa línea, conservando la llave nueva y, si ya la agregaste, la de CI (sección 6.6).
 3. **Re-emitir el certificado de Proto antes de febrero de 2027** (`sudo certbot renew --dry-run` indica si la renovación automática funciona).
 
 ### 2.2. Ya hecho para Proto (no se repite)
@@ -402,6 +402,49 @@ ls -l /var/backups/postgresql/lacava/ | tail -3     # el archivo debe existir y 
 4. **Receta del combo** (Menú → Editar → Receta → Guardar receta): con cantidades revisadas y probadas por el dueño. Las cantidades del recetario son orientativas y no se cargan automáticamente.
 
 **Reversa.** El rollback automático (sección 6.2) restaura el jar anterior, pero ese jar no conoce V19 y Flyway se negará a arrancar («applied migration not resolved locally»). Si la versión nueva falla después de migrar: se detiene el servicio, se restaura el respaldo del paso 1 (sección 7.4) y se vuelve a desplegar el paquete anterior (sección 6.3). Quitar una receta no requiere reversa de base: en el editor, guardar la lista vacía devuelve el producto a vender sin descontar. No se intenta deshacer V19 a mano.
+
+### 6.6. Despliegue automático (GitHub Actions)
+
+Al hacer merge a `main` (o lanzándolo a mano) el workflow `.github/workflows/deploy.yml` prueba el código y, si todo pasa y una persona aprueba, despliega con los mismos scripts de siempre (`build-release.sh` y `deploy.sh`). El paquete se compila en el runner de GitHub, nunca en el servidor (D84). El servidor no cambia: mismo usuario `deploy`, mismo instalador fijado y mismo `sudo` restringido.
+
+**1. Llave SSH de CI** (en tu PC, sin passphrase porque la usa un runner; por eso se restringe en el servidor):
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/lacava_ci -N "" -C github-actions
+```
+
+**2. Autorizarla en el servidor.** Como `root` desde la consola de Hostinger, agrega **una línea** a `/home/deploy/.ssh/authorized_keys` con el prefijo `restrict` seguido de la llave pública (`cat ~/.ssh/lacava_ci.pub` en tu PC):
+
+```
+restrict ssh-ed25519 <contenido-de-lacava_ci.pub> github-actions
+```
+
+`restrict` desactiva pty, reenvío de puertos, de agente y de X11. Por eso `deploy.sh` solo usa `ssh -t` cuando hay terminal (uso manual desde el PC) y en CI no.
+
+> **Requisito del `sudo` (decisión pendiente del dueño).** La regla actual de `/etc/sudoers.d/deploy-lacava` (sección 2.4) no lleva `NOPASSWD`, así que `sudo` pide la contraseña de `deploy`. En CI no hay terminal ni quien la escriba, y el paso «Instalando en el servidor» no podrá completarse hasta resolverlo. Este cambio **no toca el sudo**. Las opciones son: (a) agregar `NOPASSWD:` solo a la línea del instalador fijado (`deploy ALL=(root) NOPASSWD: /opt/deploy/remote-install-lacava lacava 8081 *`), que sigue limitado a un único comando con argumentos fijos; o (b) mantener el sudo como está y seguir desplegando a mano. Hasta decidirlo, el job `deploy` fallará en ese paso (la subida del paquete sí funciona).
+
+**3. `known_hosts`** (en tu PC; verifica que la huella coincida con la del servidor antes de guardarla):
+
+```bash
+ssh-keyscan -t ed25519 lacava.innovaql.com
+```
+
+**4. Environment `production`** en GitHub: *Settings → Environments → New environment → `production`*. Activa **Required reviewers** (tú) y crea dos secretos **del environment** (no del repositorio):
+
+| Secreto | Contenido |
+|---|---|
+| `DEPLOY_SSH_KEY` | La llave **privada** `~/.ssh/lacava_ci` completa, con sus líneas de `BEGIN` y `END`. |
+| `DEPLOY_KNOWN_HOSTS` | La salida de `ssh-keyscan -t ed25519 lacava.innovaql.com` del paso 3. |
+
+Después de guardarlos, borra la copia local de la llave privada de CI o guárdala en tu gestor de contraseñas. Nunca la subas al repositorio.
+
+**Cómo se usa**
+
+- **Automático:** merge a `main` → corre el job `test` → el job `deploy` queda esperando aprobación (*Review deployments*) → al aprobar, compila, sube e instala.
+- **A mano:** *Actions → Deploy → Run workflow* (rama `main`). También requiere aprobación.
+- **Resultado:** en la pestaña *Actions*, abre la ejecución; el log del paso «Deploy» es la misma salida de `deploy.sh`, incluido el rollback automático de la sección 6.2 si la versión nueva no responde `UP`. Confirma además con el health (sección 8).
+
+**Rollback con el artifact.** Cada despliegue deja el paquete `lacava-<versión>.tar.gz` como artifact de la ejecución (se conserva 30 días). Para volver a una versión anterior: descarga el artifact de esa ejecución (*Actions → ejecución → Artifacts*), descomprímelo (GitHub entrega un `.zip` con el `.tar.gz` dentro) y despliégalo desde el PC con `bash deploy/deploy.sh deploy/apps/lacava.conf <ruta>/lacava-<versión>.tar.gz`. Recuerda que la vuelta atrás **no deshace migraciones** (sección 6.1).
 
 ## 7. Respaldo de la base
 

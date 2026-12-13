@@ -1,0 +1,120 @@
+# LCV-HU-49 (D84): test on every push to main, then deploy with the same scripts used by hand (HU-44).
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time; a running deploy is never cancelled.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: lacava_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # The test database is wiped by the tests (flyway clean): test-only database.
+      - name: Backend tests
+        working-directory: backend
+        env:
+          DB_TEST_URL: jdbc:postgresql://localhost:5432/lacava_test
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+        run: ./mvnw -B verify
+
+      - name: Frontend tests
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test -- --watch=false
+
+      - name: Deploy script tests
+        run: bash deploy/tests/run-tests.sh
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # Secrets travel through env, never interpolated into the script.
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Build release package
+        run: bash deploy/build-release.sh deploy/apps/lacava.conf
+
+      - name: Locate package
+        id: package
+        run: |
+          shopt -s nullglob
+          packages=(deploy/out/lacava-*.tar.gz)
+          if [ "${#packages[@]}" -ne 1 ]; then
+            echo "Expected exactly one package in deploy/out, found ${#packages[@]}" >&2
+            exit 1
+          fi
+          echo "path=${packages[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy
+        env:
+          PACKAGE: ${{ steps.package.outputs.path }}
+        run: bash deploy/deploy.sh deploy/apps/lacava.conf "$PACKAGE"
+
+      # Kept for rollback.
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-package
+          path: ${{ steps.package.outputs.path }}
+          retention-days: 30
