@@ -42,7 +42,7 @@ trap cleanup_remote EXIT
 scp -P "$SSH_PORT" "$PACKAGE" "$DEPLOY_HOST:$remote_dir/$file"
 
 echo "==> Instalando en el servidor"
-# -t only with a terminal (sudo may ask for the deploy user's password); CI has none and ssh -t would warn.
+# -t only with a terminal (manual use from a PC); CI has none and ssh -t would warn. The installer's sudo is NOPASSWD.
 # DEPLOY_FORCE_TTY=1 forces it (used by the tests, which have no real tty).
 tty_flag=()
 if [[ -t 0 || "${DEPLOY_FORCE_TTY:-}" == "1" ]]; then tty_flag=(-t); fi

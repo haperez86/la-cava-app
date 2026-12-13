@@ -333,7 +333,7 @@ Origen: el dueño pidió subir la app al servidor. Se copia y adapta el desplieg
   - **CA3.** El job `deploy` depende de `test`, usa `environment: production` (con *Required reviewers*), instala la llave SSH y los `known_hosts` desde secretos, ejecuta `build-release.sh` y `deploy.sh`, y publica el `.tar.gz` como artifact con retención de 30 días (para rollback).
   - **CA4.** `deploy.sh` usa `ssh -t` solo si hay terminal (`[ -t 0 ]`); el uso manual desde el PC no cambia. La prueba de `deploy/tests/run-tests.sh` cubre ambos casos.
   - **CA5.** Nada se compila en el servidor; `remote-install.sh` y el `sudo` del servidor no cambian; ningún secreto real aparece en el repositorio.
-  - **Pendiente:** el `sudo` de `deploy` pide contraseña; hasta que el dueño decida (`NOPASSWD` solo para el instalador fijado, o seguir a mano) el paso de instalación no completa en CI. La HU no se marca ✅ hasta una ejecución real (ver `docs/08-despliegue.md` §6.6).
+  - **Pendiente:** la HU queda 🔄 hasta que el workflow corra en GitHub (llave de CI, secretos y environment `production`, `docs/08-despliegue.md` §6.6) y un despliegue real termine bien.
   - **CA6.** `docs/08-despliegue.md` documenta la llave de CI restringida, los secretos del environment, el lanzamiento manual, la lectura del resultado y el rollback con el artifact.
 
 Antes de instalar (pendientes de seguridad del VPS, registrados al desplegar Proto): rotar la contraseña de root (expuesta), regenerar la clave SSH (passphrase perdida) y re-emitir el certificado de Proto antes de febrero de 2027.

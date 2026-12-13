@@ -106,11 +106,6 @@ jobs:
           fi
           echo "path=${packages[0]}" >> "$GITHUB_OUTPUT"
 
-      - name: Deploy
-        env:
-          PACKAGE: ${{ steps.package.outputs.path }}
-        run: bash deploy/deploy.sh deploy/apps/lacava.conf "$PACKAGE"
-
       # Kept for rollback.
       - name: Upload package
         uses: actions/upload-artifact@v7
@@ -118,3 +113,8 @@ jobs:
           name: release-package
           path: ${{ steps.package.outputs.path }}
           retention-days: 30
+
+      - name: Deploy
+        env:
+          PACKAGE: ${{ steps.package.outputs.path }}
+        run: bash deploy/deploy.sh deploy/apps/lacava.conf "$PACKAGE"

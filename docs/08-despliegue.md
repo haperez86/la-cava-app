@@ -56,12 +56,12 @@ Paquetes (Java 21, PostgreSQL, Nginx, certbot), usuario `deploy` con sudo, SSH s
 
 - Repositorio en la rama a publicar, con las pruebas en verde.
 - Java 21, Node 20+ y Git Bash (los scripts son `bash`).
-- Acceso SSH como `deploy` al VPS (por llave) y su contraseña de `sudo`.
+- Acceso SSH como `deploy` al VPS (por llave). Su `sudo` es `NOPASSWD` solo para el instalador fijado (sección 2.4), así que `deploy.sh` no pide contraseña.
 - Acceso a la consola web de Hostinger como `root`, solo si hace falta.
 
 ### 2.4. `sudo` restringido del usuario `deploy`
 
-En Proto, `deploy` tiene un sudo restringido (`/etc/sudoers.d/deploy`) que solo permite un instalador fijado (`root:root`, no editable por `deploy`). El instalador de Proto (`/opt/deploy/remote-install`) comprueba la versión en el health, y el de La Cava solo exige `"status":"UP"`, por eso La Cava tiene **su propio instalador fijado**, sin ampliar permisos ni usar `NOPASSWD: ALL`. Se prepara una sola vez, como `root` desde la consola web de Hostinger (el `sudo` de `deploy` es restringido y no permite estos pasos). Antes, desde el PC, sube el instalador a un directorio temporal:
+En Proto, `deploy` tiene un sudo restringido (`/etc/sudoers.d/deploy`) que solo permite un instalador fijado (`root:root`, no editable por `deploy`). El instalador de Proto (`/opt/deploy/remote-install`) comprueba la versión en el health, y el de La Cava solo exige `"status":"UP"`, por eso La Cava tiene **su propio instalador fijado**, sin ampliar permisos ni usar `NOPASSWD: ALL`. La regla del instalador es `NOPASSWD`, pero **solo** para ese comando fijo; el resto de las reglas de `deploy` no lo son. Se prepara una sola vez, como `root` desde la consola web de Hostinger (el `sudo` de `deploy` es restringido y no permite estos pasos). Antes, desde el PC, sube el instalador a un directorio temporal:
 
 ```bash
 # En el PC
@@ -81,7 +81,7 @@ visudo -f /etc/sudoers.d/deploy-lacava
 Contenido de `/etc/sudoers.d/deploy-lacava` (formas fijas, sin comodines salvo el nombre del paquete; ajusta las rutas si `which systemctl journalctl` indica otras):
 
 ```
-deploy ALL=(root) /opt/deploy/remote-install-lacava lacava 8081 *
+deploy ALL=(root) NOPASSWD: /opt/deploy/remote-install-lacava lacava 8081 *
 deploy ALL=(root) /usr/bin/systemctl restart lacava, /usr/bin/systemctl start lacava, /usr/bin/systemctl stop lacava, /usr/bin/systemctl is-active lacava, /usr/bin/systemctl status lacava --no-pager
 deploy ALL=(root) /usr/bin/journalctl -u lacava -n 200 --no-pager
 ```
@@ -228,7 +228,7 @@ bash deploy/build-release.sh deploy/apps/lacava.conf
 
    Compila el backend (`-DskipTests`), hace `npm ci && npm run build` y deja `deploy/out/lacava-<versión>.tar.gz`. La versión es el commit corto (con `-dirty` si hay cambios sin commit). El paquete trae `app.jar`, `dist/`, `VERSION` y `remote-install.sh`. El jar es el mismo para todos los perfiles: `lacava.service` activa `prod`.
 
-2. Despliega (pide la contraseña de `sudo` de `deploy`):
+2. Despliega (no pide contraseña: el `sudo` del instalador fijado es `NOPASSWD`):
 
 ```bash
 bash deploy/deploy.sh deploy/apps/lacava.conf deploy/out/lacava-<versión>.tar.gz
@@ -421,7 +421,7 @@ restrict ssh-ed25519 <contenido-de-lacava_ci.pub> github-actions
 
 `restrict` desactiva pty, reenvío de puertos, de agente y de X11. Por eso `deploy.sh` solo usa `ssh -t` cuando hay terminal (uso manual desde el PC) y en CI no.
 
-> **Requisito del `sudo` (decisión pendiente del dueño).** La regla actual de `/etc/sudoers.d/deploy-lacava` (sección 2.4) no lleva `NOPASSWD`, así que `sudo` pide la contraseña de `deploy`. En CI no hay terminal ni quien la escriba, y el paso «Instalando en el servidor» no podrá completarse hasta resolverlo. Este cambio **no toca el sudo**. Las opciones son: (a) agregar `NOPASSWD:` solo a la línea del instalador fijado (`deploy ALL=(root) NOPASSWD: /opt/deploy/remote-install-lacava lacava 8081 *`), que sigue limitado a un único comando con argumentos fijos; o (b) mantener el sudo como está y seguir desplegando a mano. Hasta decidirlo, el job `deploy` fallará en ese paso (la subida del paquete sí funciona).
+> **`sudo` sin contraseña, solo para el instalador.** La regla de `/etc/sudoers.d/deploy-lacava` (sección 2.4) es `NOPASSWD` únicamente para `/opt/deploy/remote-install-lacava lacava 8081 *` (verificado en el servidor con `sudo -l -U deploy`). Por eso la llave de CI con `restrict` (sin terminal) puede ejecutar el instalador sin que nadie escriba una contraseña, y no hace falta cambiar el sudo.
 
 **3. `known_hosts`** (en tu PC; verifica que la huella coincida con la del servidor antes de guardarla):
 
